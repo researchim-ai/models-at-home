@@ -1,3 +1,4 @@
+import type { SetupProfile, SetupStatus } from '../../electron/setup'
 export interface OpenDialogResult {
   canceled: boolean
   filePaths: string[]
@@ -14,6 +15,7 @@ export interface AppConfigShape {
   backendMode: BackendMode
   dockerAutoBuild: boolean
   dockerGpu: boolean
+  nativeProfile?: 'cpu' | 'cuda128'
 }
 
 export type BootPhase =
@@ -24,6 +26,7 @@ export type BootPhase =
   | { phase: 'building-image'; line?: string }
   | { phase: 'starting-container' }
   | { phase: 'waiting-container-health'; attempt: number }
+  | { phase: 'installing-native'; line?: string }
   | { phase: 'starting-python' }
   | { phase: 'python-starting'; line?: string }
   | { phase: 'ready'; mode: 'native' | 'docker'; port: number }
@@ -32,6 +35,18 @@ export type BootPhase =
 export type Unsubscribe = () => void
 
 export interface ElectronAPI {
+  cosmosSetup: {
+    status: () => Promise<SetupStatus|null>
+    install: () => Promise<{success:boolean;python?:string;error?:string}>
+    cancel: () => Promise<{success:boolean}>
+    onProgress: (cb:(status:SetupStatus)=>void) => Unsubscribe
+  }
+  setup: {
+    status: () => Promise<SetupStatus | null>
+    install: (profile: SetupProfile) => Promise<{success:boolean;python?:string;error?:string}>
+    cancel: () => Promise<{success:boolean}>
+    onProgress: (cb: (status: SetupStatus) => void) => Unsubscribe
+  }
   backend: {
     status: () => Promise<{
       running: boolean
@@ -75,6 +90,10 @@ export interface ElectronAPI {
   shell: {
     openExternal: (url: string) => Promise<void>
     showInFolder: (p: string) => Promise<void>
+  }
+  lab?: {
+    saveArchive: (runId:string) => Promise<{canceled:boolean;path?:string;bytes?:number}>
+    onArchiveProgress: (cb:(value:{runId:string;bytes:number;total:number})=>void) => Unsubscribe
   }
   dialog: {
     pickDirectory: () => Promise<OpenDialogResult>

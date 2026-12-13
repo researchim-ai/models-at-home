@@ -31,6 +31,37 @@ LLAMA_CHAT_ENDPOINT = "http://127.0.0.1:8787/v1/chat/completions"
 AGENT_DEBUG_LOG = SESSIONS_DIR / "agent_debug.log"
 
 
+def _workspace_tools():
+    """Bind legacy agent tools to the same writable workspace as Studio routes."""
+    from homellm.app import agent_tools
+    agent_tools.PROJECT_ROOT = PROJECT_ROOT
+    for field, directory in {'RUNS_DIR': '.runs', 'DATASETS_DIR': 'datasets',
+                             'MODELS_DIR': 'models', 'OUTPUT_DIR': 'out', 'CONFIGS_DIR': 'configs'}.items():
+        setattr(agent_tools, field, PROJECT_ROOT / directory)
+    agent_tools.RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    agent_tools._spawn_run = _spawn_agent_run
+    agent_tools.stop_run = agent_stop_run
+    return agent_tools
+
+
+def _spawn_agent_run(run_id: str, cmd: list[str], env: dict, stage: str, config: dict):
+    """Track agent-launched workers through the same lifecycle as Studio jobs."""
+    from backend.services import processes
+    from backend.routes.training import _raise_if_exited_early
+    run = safe_id(PROJECT_ROOT / '.runs', run_id)
+    run.mkdir(parents=True, exist_ok=True)
+    atomic_json(run / 'config.json', config)
+    atomic_json(run / 'metrics.json', {'status': 'starting', 'stage': stage, 'current_step': 0})
+    (run / 'command.txt').write_text(' '.join(cmd))
+    process = processes.launch(run, cmd, cwd=PROJECT_ROOT, env=env)
+    _raise_if_exited_early(process, run)
+    relative = lambda path: str(path.relative_to(PROJECT_ROOT))
+    return {'run_id': run_id, 'pid': process.pid, 'command': cmd, 'run_dir': relative(run),
+            **{f'{name}_path': relative(run / filename) for name, filename in {
+                'config': 'config.json', 'metrics': 'metrics.json',
+                'stdout': 'stdout.log', 'stderr': 'stderr.log'}.items()}}
+
+
 def _log_agent_debug(finish_reason: str | None, content: str, reasoning: str) -> None:
     """Append a compact record of each model turn so parse failures are
     diagnosable from a real run (finish_reason='length' => truncation, etc.)."""
@@ -463,24 +494,22 @@ def agent_capabilities():
 def agent_runs(status: str = "all"):
     """List agent-initiated (and other) training runs with live status."""
     try:
-        from homellm.app.agent_tools import list_runs
-
-        return list_runs(status=status)
+        return _workspace_tools().list_runs(status=status)
     except Exception as e:
         raise HTTPException(500, str(e))
 
 
 @router.post("/runs/{run_id}/stop")
 def agent_stop_run(run_id: str):
-    """Stop a run started by the agent."""
-    try:
-        from homellm.app.agent_tools import stop_run
-
-        return stop_run(run_id)
-    except FileNotFoundError as e:
-        raise HTTPException(404, str(e))
-    except Exception as e:
-        raise HTTPException(500, str(e))
+    """Use Studio process identity checks instead of signalling a bare PID."""
+    from backend.services import processes
+    run = safe_id(PROJECT_ROOT / '.runs', run_id)
+    if not (run / 'config.json').is_file():
+        raise HTTPException(404, 'Run not found')
+    was_running = processes.is_owned(run)
+    processes.stop(run)
+    return {'run_id': run_id, 'stopped': was_running,
+            'reason': None if was_running else 'Run is already stopped'}
 
 
 @router.post("/chat")
@@ -506,6 +535,7 @@ def _run_agent_stream(req: ChatRequest, session_file: Path):
             session = _normalize_session(json.loads(session_file.read_text()), session_file.stem)
             session["messages"].append({"role": "user", "content": req.message})
             atomic_json(session_file, session)
+            _workspace_tools()
             from homellm.app.agent_runtime import run_agent_turn
 
             text, trace = run_agent_turn(

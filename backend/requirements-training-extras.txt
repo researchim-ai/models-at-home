@@ -1,0 +1,9 @@
+# Optional acceleration/logging tools formerly inherited from Conda.
+# Resolve with the chosen runtime constraints; Benchmarking caps protobuf <6,
+# so its workspace uses the newest compatible logging releases, not incompatible ones.
+deepspeed==0.20.2; sys_platform == "linux"
+wandb>=0.23,<1
+tensorboard>=2.19,<3
+tiktoken>=0.9,<1
+ninja
+xformers==0.0.33.post2; sys_platform == "linux"

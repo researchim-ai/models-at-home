@@ -87,7 +87,7 @@ export interface TrainingConfig {
   lora_target_modules: string[]
 
   // GRPO-specific
-  grpo_algorithm: 'grpo' | 'dapo' | 'dr_grpo' | 'sdpo'
+  grpo_algorithm: string
   grpo_group_size: number
   grpo_temperature: number
   grpo_max_new_tokens: number
@@ -101,7 +101,10 @@ export interface TrainingConfig {
   grpo_max_steps?: number
   grpo_max_optim_steps?: number
   grpo_reward_fn: string
+  grpo_secondary_reward?: import('./endpoints/pipelines').SecondaryReward
+  grpo_reward_rules?: Array<Record<string, unknown>>
   grpo_dataset_path?: string
+  llm_grpo_worker_version?: number
 
   // Distributed
   parallel_mode: string
@@ -183,6 +186,7 @@ export interface ModelInfo {
   path: string
   size_bytes: number
   type: 'local' | 'trained' | 'checkpoint' | 'lora'
+  cache_managed?: boolean
   architecture?: string
   modified_at: string
 }

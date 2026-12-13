@@ -12,6 +12,7 @@ def notebook_client(client, workspace, monkeypatch):
     directory = workspace / 'notebooks'
     directory.mkdir()
     monkeypatch.setattr(notebooks, 'NOTEBOOKS_DIR', directory)
+    monkeypatch.setattr(notebooks, 'bundled_runtime_root', lambda: None)
     yield client, directory
     runtime.shutdown()
 

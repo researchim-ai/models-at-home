@@ -69,7 +69,8 @@ export function useDeleteRun() {
 export function useContinueTraining() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) => api.continueTraining(runId),
+    mutationFn: (request: string | {runId: string; max_steps: number; max_prompts?: number}) => typeof request === 'string'
+      ? api.continueTraining(request) : api.continueTraining(request.runId, {max_steps: request.max_steps, max_prompts: request.max_prompts}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['training', 'runs'] }),
   })
 }

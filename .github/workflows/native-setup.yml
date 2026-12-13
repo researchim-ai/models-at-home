@@ -1,0 +1,43 @@
+name: Native Python installation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'electron/**'
+      - 'backend/requirements*.txt'
+      - 'models-at-home/pyproject.toml'
+      - 'src/components/EnvironmentSetup.tsx'
+      - 'src/components/BackendBoot.tsx'
+      - 'src/test/native-setup.test.ts'
+      - '.github/workflows/native-setup.yml'
+permissions:
+  contents: read
+jobs:
+  managed-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+      # No setup-python: the installer must provision its own Python.
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Download managed Python, install CPU stack, verify backward and API
+        run: npx vitest run src/test/native-setup.test.ts --reporter=verbose
+        env:
+          MAH_SETUP_SMOKE: '1'
+          MAH_SETUP_SMOKE_ROOT: '${{ runner.temp }}/mah setup проверка/runtime'
+      - name: Preserve installation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-install-${{ matrix.os }}
+          path: '${{ runner.temp }}/mah setup проверка/runtime/install.log'
+          if-no-files-found: ignore

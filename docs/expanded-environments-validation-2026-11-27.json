@@ -1,0 +1,256 @@
+{
+  "python": "/tmp/mah-env-integration-venv/bin/python",
+  "results": [
+    {
+      "provider": "reasoning-gym",
+      "task": "leg_counting",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "basic_arithmetic",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "chain_sum",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "letter_counting",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "word_sorting",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "palindrome_generation",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "caesar_cipher",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "base_conversion",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "number_sorting",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "lcm",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "gcd",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "binary_alternation",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "decimal_arithmetic",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-gym",
+      "task": "family_relationships",
+      "passed": true,
+      "version": "0.1.25",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "planning",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "dynamic_programming",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "finite_automaton_execution",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "arithmetics",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "graph_pathfinding",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "code_analysis",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "string_transduction",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "set_expression",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "reasoning-core",
+      "task": "table_qa",
+      "passed": true,
+      "version": "0.5.0",
+      "exported": 3,
+      "reference_verified": true,
+      "repeatable": true
+    },
+    {
+      "provider": "textarena",
+      "game": "TicTacToe-v0",
+      "policy": "baseline",
+      "passed": true,
+      "version": "0.7.4",
+      "episodes": 4,
+      "exported": 13,
+      "model_endpoint": null,
+      "winners_only": true
+    },
+    {
+      "provider": "textarena",
+      "game": "TicTacToe-v0",
+      "policy": "model",
+      "passed": true,
+      "version": "0.7.4",
+      "episodes": 4,
+      "exported": 16,
+      "model_endpoint": "scripted HTTP test policy",
+      "winners_only": true
+    },
+    {
+      "provider": "textarena",
+      "game": "Nim-v0",
+      "policy": "model",
+      "passed": true,
+      "version": "0.7.4",
+      "episodes": 4,
+      "exported": 8,
+      "model_endpoint": "scripted HTTP test policy",
+      "winners_only": false
+    },
+    {
+      "provider": "textarena",
+      "game": "ConnectFour-v0",
+      "policy": "model",
+      "passed": true,
+      "version": "0.7.4",
+      "episodes": 4,
+      "exported": 32,
+      "model_endpoint": "scripted HTTP test policy",
+      "winners_only": false
+    }
+  ]
+}

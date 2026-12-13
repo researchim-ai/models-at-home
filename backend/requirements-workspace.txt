@@ -1,0 +1,2 @@
+# Compatibility entry point: every built-in feature shares the Studio runtime.
+-r requirements-unified.txt

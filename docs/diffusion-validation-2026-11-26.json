@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-26",
+  "backend_tests_passed": 352,
+  "ui_tests_passed": 108,
+  "ui_tests_skipped": 1,
+  "typecheck": "passed",
+  "vite_build": "passed",
+  "native_ddpm_and_mdlm": {
+    "device": "cpu",
+    "actual_training_and_generation": true,
+    "resume_bitwise_matches_uninterrupted": true,
+    "browser_dataset_preflight_train_export": true,
+    "browser_ddpm_generation": true
+  },
+  "sd15": {
+    "fixture": "real tiny random StableDiffusionPipeline, no production weights",
+    "device": "cpu",
+    "diffusers_versions": ["0.35.2", "0.43.0"],
+    "full_and_lora_train_export_reload_generation_resume": "passed"
+  },
+  "llada_illada": {
+    "fixture": "actual upstream classes with tiny hidden dimensions and real tokenizers",
+    "device": "cpu",
+    "full_and_lora_train_export_reload_generation_resume": "passed",
+    "tokenizer_ids_preserved_across_export": true,
+    "production_8b_weights_tested": false
+  },
+  "sdxl_flux_full_pretrained_execution": "not tested",
+  "windows_macos_installers_cold_docker": "not tested"
+}

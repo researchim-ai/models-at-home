@@ -11,6 +11,8 @@ module.exports = {
     if (!runtime) throw new Error('ML runtime missing: set MAH_RUNTIME_ROOT before packaging')
   },
   extraResources: [
+    { from: 'requirements-benchmarking.txt', to: 'requirements-benchmarking.txt' },
+    { from: 'requirements-diffusion.txt', to: 'requirements-diffusion.txt' },
     { from:'examples/research-lab',to:'examples/research-lab' },
     { from: 'examples/world-local', to: 'examples/world-local' },
     { from: 'requirements-world-local.txt', to: 'requirements-world-local.txt' },
@@ -23,7 +25,7 @@ module.exports = {
     {
       from: runtime || 'models-at-home', to: 'models-at-home',
       filter: ['**/*', '!**/__pycache__/**', '!**/*.pyc', '!**/*.egg-info/**',
-        '!models/**', '!datasets/**', '!out/**', '!logs/**', '!.runs/**', '!.cache/**',
+        '!models/**', '!datasets/**', '!.lab/**', '!.trash/**', '!environment-runtimes/**', '!environment-assets/**', '!out/**', '!logs/**', '!.runs/**', '!.cache/**',
         '!.git/**', '!.venv/**', '!venv/**', '!**/.ipynb_checkpoints/**'],
     },
   ],

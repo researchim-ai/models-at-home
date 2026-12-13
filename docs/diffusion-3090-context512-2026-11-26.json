@@ -1,0 +1,30 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "physical_gpu_index": 1,
+  "vram_total_gib": 23.80169677734375,
+  "torch": "2.7.0+cu126",
+  "network_attempts": 0,
+  "pretrained_weights": false,
+  "results": [
+    {
+      "model_id": "native_mdlm",
+      "size": "small",
+      "parameters": 925700,
+      "steps": 20,
+      "batch": 16,
+      "resolution": null,
+      "sequence_length": 512,
+      "actual_train_sequence_length": 512,
+      "wall_seconds": 2.266,
+      "steps_per_second": 12.344,
+      "peak_allocated_gib": 0.3758,
+      "peak_reserved_gib": 0.4219,
+      "evaluation": "fully masked long synthetic text",
+      "before": 5.861334323883057,
+      "after": 1.2895628213882446,
+      "generation_passed": true,
+      "generated_text": "bcdc",
+      "resume_bitwise": null
+    }
+  ]
+}

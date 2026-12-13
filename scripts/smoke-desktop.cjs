@@ -189,13 +189,17 @@ async function main() {
         }
       }
       if (route === '/world-models') {
-        await waitFor('DIAMOND · CS:GO')
+        await waitFor('Готовые модели')
+        await evaluate(`[...document.querySelectorAll('[role="tab"]')].find(b=>b.textContent==='Готовые модели').click()`)
+        await waitFor('DIAMOND · Atari (Breakout / Pong)')
         assert.equal(await evaluate(`Boolean(document.querySelector('option[value="genie4"]'))`), false)
         assert.equal(await evaluate(`Boolean(document.querySelector('option[value="diamond_atari"]'))`), true)
         console.log('PASS packaged embedded DIAMOND/local Cosmos catalog')
         if (process.env.MAH_SMOKE_LOCAL_WORLD === '1') {
           const weights = process.env.MAH_SMOKE_DIAMOND_PATH
           assert(weights, 'MAH_SMOKE_DIAMOND_PATH is required')
+          await evaluate(`(() => {const select=document.querySelector('select[aria-label="Foundation model"]');select.value='diamond_atari';select.dispatchEvent(new Event('change',{bubbles:true}));})()`)
+          await waitFor('Screenshot Atari')
           for (const [id,value] of [['world-play-path',weights],['world-play-denoising','1']]) {
             await evaluate(`(() => { const field=document.getElementById(${JSON.stringify(id)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(value)});field.dispatchEvent(new Event('input',{bubbles:true})); })()`)
           }

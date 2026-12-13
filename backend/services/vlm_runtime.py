@@ -1,6 +1,7 @@
 """Compatibility layer for VLM training and inference in the installed runtime."""
 from pathlib import Path
 import json
+from backend.services.accelerators.attention import resolve_attention
 
 
 def adapter_source(source):
@@ -12,13 +13,12 @@ def adapter_source(source):
 
 def load_model(source, config, device):
     import torch
-    from homellm.training import vlm_common as common
     from transformers import AutoModelForImageTextToText
     dtype = torch.float32 if device != 'cuda' or config.get('mixed_precision') == 'no' else (
         torch.float16 if config.get('mixed_precision') == 'fp16' else torch.bfloat16)
     if device == 'cuda' and dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
         raise ValueError('This GPU does not support bf16; select fp16 or no mixed precision')
-    attention = common.resolve_attn_implementation(config, device)
+    attention = resolve_attention(config, device)
     if dtype == torch.float32 and attention == 'flash_attention_2':
         attention = 'sdpa'
     kwargs = dict(trust_remote_code=True, torch_dtype=dtype,
@@ -67,6 +67,13 @@ def runtime_types(config=None):
     from homellm.training.vlm_data import VLMJsonlDataset, VLMDataCollator
 
     class Dataset(VLMJsonlDataset):
+        def __init__(self,*args,**kwargs):
+            import inspect
+            self.field_map=kwargs.pop('field_map',config.get('vlm_columns'))
+            if 'field_map' in inspect.signature(VLMJsonlDataset.__init__).parameters:
+                kwargs['field_map']=self.field_map
+            super().__init__(*args,**kwargs)
+
         def _load(self):
             from homellm.training.vlm_data import (_extract_image_refs, _build_messages_from_record,
                                                   _extract_target_text)
@@ -179,6 +186,8 @@ def apply_adapters(model, config):
 
 
 def configure(config):
+    if config.get('optimizer', 'adamw') in ('adamw', 'adamw_hf'):
+        config['optimizer']='adamw_torch'
     from homellm.training import vlm_sft
     vlm_sft.load_vlm_model = load_model
     vlm_sft.VLMJsonlDataset, vlm_sft.VLMDataCollator = runtime_types(config)

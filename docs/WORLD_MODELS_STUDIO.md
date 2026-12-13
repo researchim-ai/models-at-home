@@ -1,5 +1,10 @@
 # World Models Studio
 
+Страница открывается на вкладке **Датасеты**. Здесь доступны каталог реальных
+наборов, выбор числа эпизодов, скачивание и преобразование видео/Parquet, локальная
+библиотека, предпросмотр кадров и действий и передача готового контракта в обучение.
+[Подготовка датасетов и проверенные источники](WORLD_DATASETS.md).
+
 Встроенная локальная DIAMOND-проба и дополнительные pretrained Cosmos описаны отдельно: [WORLD_FOUNDATION_MODELS.md](WORLD_FOUNDATION_MODELS.md).
 
 Отдельная страница `/world-models` и API `/api/world-models` обучают компактную модель динамики среды с нуля. До этого изменения world models в репозитории не было.
@@ -45,7 +50,7 @@ GRU objective: MSE будущих кадров и состояний, SmoothL1 r
 
 Экспорт: `world.json` (конфигурация, train statistics, наличие supervision) и `model.safetensors`. Checkpoints дополнительно содержат `training_state.pt` (AdamW, scaler, Torch/CUDA RNG, sampler RNG, шаг, fingerprint конфигурации/JSONL/**содержимого кадров**) и `complete.json`, записываемый последним. Продолжение через Историю/API использует только полные checkpoints; разрешает большее число шагов, но отклоняет несовместимые параметры и изменённые данные. Learning rate постоянный. На одинаковом CPU и плане проверено побитовое совпадение непрерывного и восстановленного запуска для обеих архитектур.
 
-Workers используют общий изолированный ML Python проекта: `MAH_VLM_PYTHON`, локальную `.venv-vlm` или Python API. Нужны Torch, NumPy, Pillow и safetensors плюс зависимости API. Новые пакеты специально для world models не требуются. Демо включено в Electron resources и Docker build context/image. Сквозные прогоны ниже выполнены с native backend; полная пересборка тяжёлого Docker image в них не выполнялась.
+Workers используют общий изолированный ML Python проекта: Python API (единый профиль; явные overrides — advanced-настройка). Нужны Torch, NumPy, Pillow и safetensors плюс зависимости API. Новые пакеты специально для world models не требуются. Демо включено в Electron resources и Docker build context/image. Сквозные прогоны ниже выполнены с native backend; полная пересборка тяжёлого Docker image в них не выполнялась.
 
 ## Проверка и границы
 

@@ -25,7 +25,7 @@ class StudioBlueprintConfig(BlueprintLMConfig):
 
 class StudioBlueprintForCausalLM(BlueprintForCausalLM):
     config_class = StudioBlueprintConfig
-    _tied_weights_keys = ['lm_head.weight']
+    _tied_weights_keys = {}
     _supports_gradient_checkpointing = True
 
     def __init__(self, config):

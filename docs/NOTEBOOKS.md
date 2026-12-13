@@ -2,7 +2,8 @@
 
 Откройте **Ноутбуки** в боковом меню. Выберите урок, прочитайте объяснение и нажмите
 **Запустить всё** либо кнопку рядом с ячейкой. Shift + Enter выполняет текущую ячейку
-Python. Код, Markdown, ошибки и графики отображаются в приложении; браузер с JupyterLab
+Python. Редактор Python поддерживает подсветку, номера строк, автоотступы, поиск, undo/redo
+и Shift+Enter. Код, Markdown, ошибки и графики отображаются в приложении; браузер с JupyterLab
 для этого не нужен.
 
 ## Что входит
@@ -22,7 +23,7 @@ VLM; VLA; world models; блоки архитектуры; looped transformers; 
 
 Дополнительно доступны 10 подробных разборов (20 `.ipynb` на двух языках): Attention,
 RoPE, LoRA, Universal Transformers, CLIP, DPO, DeepSeekMath/GRPO, DDPM, Flow Matching
-и ACT. Вместе с вводными уроками это 52 учебных ноутбука. Выберите подборку
+и ACT. Вместе с вводными уроками и разделом интерпретируемости это 66 учебных ноутбуков. Выберите подборку
 **Разборы статей · с экспериментами**, затем тему или найдите оригинальное название
 статьи/автора. В карточке показаны авторы и год первого arXiv submission.
 
@@ -31,6 +32,44 @@ RoPE, LoRA, Universal Transformers, CLIP, DPO, DeepSeekMath/GRPO, DDPM, Flow Mat
 пояснения к ответам и точную границу воспроизведения. Это собственные учебные
 реализации механизмов; benchmark-результаты статей не воспроизводятся.
 [Программа и порядок изучения](PAPER_STUDIES.md).
+
+## Механистическая интерпретируемость
+
+Отдельная подборка **Механистическая интерпретируемость** содержит семь разборов
+на русском и английском (14 `.ipynb`): residual stream/QK/OV, induction heads,
+tuned lens, activation patching, superposition, sparse autoencoders и проверка
+attribution graphs. В каждом есть первоисточник, формы тензоров, математический
+разбор, числовая проверка, исполняемые эксперименты и задания с пояснениями.
+
+Примеры работают на CPU без скачивания весов: часть механизмов задана явно,
+часть исследуется на маленьких обучаемых моделях. Это позволяет знать правильный
+ответ и проверять отрицательные контроли. Это не воспроизведение GPT-2 IOI или
+полного Circuit Tracing на большой языковой модели.
+[Статьи, порядок изучения и дальнейшие темы](MECHANISTIC_INTERPRETABILITY.md).
+
+## Учебная структура и математика
+
+В библиотеке видны отдельные секции: основы, данные, LLM, RL/предпочтения, VLM, VLA,
+World Models, архитектуры, Research Lab, ресурсы и inference. Подборки «Основы» и
+«Разборы статей» и «Механистическая интерпретируемость» работают вместе с фильтром темы и поиском. В открытом уроке оглавление
+собирается из заголовков Markdown; кнопки прокручивают к соответствующим ячейкам.
+
+Формулы отображаются локально через KaTeX (в том числе offline), без CDN. Поддерживаются
+`$...$` и отдельные блоки `$$...$$`, GFM-таблицы и подсветка Python в Markdown-примерах.
+HTML из Markdown не исполняется; доверенные LaTeX-команды, способные загружать ресурсы,
+отключены. При ошибке формулы показывается её исходник вместо падения редактора.
+
+Во всех 16 вводных уроках есть математическая опора: формула, обозначения, интерпретация
+и оговорки. В каждом из 10 разборов статей дополнительно есть таблица notation/shapes,
+вывод по шагам и запускаемый числовой пример, результат которого можно вычислить вручную.
+Например, attention проверяет веса 1/4 и 3/4, LoRA — конкретное BA-обновление,
+Universal Transformer — full gradient 12 против truncated gradient 4, DPO — log(2)
+и gradient −1/2. Это проверяемые учебные свойства, а не результаты benchmark статей.
+
+Рекомендуемый цикл: прочитать обозначения → выписать shapes → рассчитать числовой
+пример самостоятельно → запустить проверку → выполнить основной эксперимент →
+изменить один фактор и объяснить результат. Пояснения к заданиям находятся после
+самих заданий. Не считайте успешно выполненную ячейку доказательством понимания.
 
 ## Редактирование и файлы
 
@@ -97,3 +136,14 @@ are in `notebooks/papers/{ru,en}/`. The generator does not touch personal notebo
 Run `python -m pytest backend/tests/test_paper_notebooks.py -q`: every unique study runs
 in a fresh Python kernel, every code cell must finish successfully, all expected plots
 must return PNG, and both language versions must have identical executable code.
+
+Math/content source is `scripts/notebook_mathematics.py`, shared by both notebook
+generators. `src/test/notebook-learning.test.tsx` strictly typesets every shipped
+formula, tests Markdown tables and safe LaTeX rendering, and checks real Python-editor
+highlighting and editing. The kernel tests also execute the hand-calculation assertions.
+
+Rebuild interpretability studies with `python scripts/build_interpretability_notebooks.py`.
+Files live in `notebooks/interpretability/{ru,en}/` inside the ML workspace. Run
+`python -m pytest backend/tests/test_interpretability_notebooks.py -q` to validate both
+languages, catalog metadata, actual kernel execution and PNG outputs. The strict
+frontend math-rendering test covers all three collections (66 notebooks).

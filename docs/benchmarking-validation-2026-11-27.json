@@ -1,0 +1,105 @@
+{
+  "success": true,
+  "workspace": "/tmp/mah-benchmark-smoke-wq7auv1w",
+  "run_id": "lab_20261127_190208_be5b47aa",
+  "harness_version": "0.4.13",
+  "device": "cpu",
+  "weights": "random tiny GPT2; integration only; scores are not a quality claim",
+  "dataset_source": "actual upstream ARC Easy and GSM8K downloaded by lm-eval",
+  "tasks": [
+    {
+      "id": "arc_easy",
+      "status": "completed",
+      "seconds": 7.8751321519994235,
+      "versions": {
+        "arc_easy": 1.0
+      },
+      "fewshot": {
+        "arc_easy": 0
+      },
+      "sample_counts": {
+        "arc_easy": {
+          "original": 2376,
+          "effective": 2
+        }
+      },
+      "config_sha256": "b36d571e3ec655bde774f21f04d74f35240dbfbb8e18ca674f0b64aa674873a2"
+    },
+    {
+      "id": "gsm8k",
+      "status": "completed",
+      "seconds": 6.688592231999792,
+      "versions": {
+        "gsm8k": 3.0
+      },
+      "fewshot": {
+        "gsm8k": 0
+      },
+      "sample_counts": {
+        "gsm8k": {
+          "original": 1319,
+          "effective": 2
+        }
+      },
+      "config_sha256": "23a22af2ceda47105e8b0c9913c4b7a9f3d4b2f21c65ffcbb5faee112f035e2a"
+    }
+  ],
+  "rows": [
+    {
+      "benchmark": "arc_easy",
+      "task": "arc_easy",
+      "metric": "acc,none",
+      "value": 0.0,
+      "stderr": 0.0,
+      "samples": 2,
+      "group": false,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "arc_easy",
+      "task": "arc_easy",
+      "metric": "acc_norm,none",
+      "value": 0.0,
+      "stderr": 0.0,
+      "samples": 2,
+      "group": false,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "gsm8k",
+      "task": "gsm8k",
+      "metric": "exact_match,strict-match",
+      "value": 0.0,
+      "stderr": 0.0,
+      "samples": 2,
+      "group": false,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "gsm8k",
+      "task": "gsm8k",
+      "metric": "exact_match,flexible-extract",
+      "value": 0.0,
+      "stderr": 0.0,
+      "samples": 2,
+      "group": false,
+      "higher_is_better": true
+    }
+  ],
+  "sample_records": 6,
+  "unique_examples": 4,
+  "artifact_sha256": "e578f1729e874a932c6d25d953e5799142d41573b15fd477bd70c575e198dbef",
+  "queue_status": "completed",
+  "protocol_sha256": "754c752b309da2fc2b49401b68b8ab90db6d1604504ad0cbf34c475c3b633cb3",
+  "validation": {
+    "backend_full_tests_passed": 516,
+    "frontend_full_tests_passed": 150,
+    "frontend_full_tests_skipped": 1,
+    "final_benchmark_backend_tests_passed": 10,
+    "final_benchmark_ui_tests_passed": 6,
+    "typescript": "passed",
+    "vite_production_build": "passed",
+    "browser_check": "actual ARC Easy run completed through UI; history, reports, and raw harness download verified",
+    "large_gpu_runs_tested": false
+  }
+}

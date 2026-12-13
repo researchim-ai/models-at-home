@@ -84,8 +84,8 @@ class Session:
             env = dict(os.environ)
             env.pop('MAH_API_TOKEN', None)
             env.pop('JUPYTER_TOKEN', None)
-            repo = Path(__file__).resolve().parents[2]
-            env['PYTHONPATH'] = os.pathsep.join([str(repo), str(self.root), env.get('PYTHONPATH', '')])
+            from backend.paths import runtime_pythonpath
+            env['PYTHONPATH'] = runtime_pythonpath(os.pathsep.join([str(self.root), env.get('PYTHONPATH', '')]))
             self.manager.start_kernel(cwd=str(self.root), env=env, stdout=subprocess_devnull(), stderr=subprocess_devnull())
             client = self.manager.blocking_client()
             client.start_channels()

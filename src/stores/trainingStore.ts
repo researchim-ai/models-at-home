@@ -127,6 +127,8 @@ export const stagePresets: Record<TrainingStage, Partial<TrainingConfig>> = {
     grpo_train_batch_size: 2,
     grpo_max_prompts: 1000,
     grpo_reward_fn: 'exact_match',
+    grpo_secondary_reward: undefined,
+    grpo_reward_rules: [],
   },
 }
 

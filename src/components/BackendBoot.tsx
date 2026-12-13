@@ -1,3 +1,4 @@
+import { EnvironmentSetup } from './EnvironmentSetup'
 import { useEffect, useMemo, useState } from 'react'
 import { useDockerStore } from '@/stores/dockerStore'
 import {
@@ -28,6 +29,8 @@ function phaseLabel(phase: BootPhase): { title: string; detail: string; icon: Re
       return { title: 'Запуск контейнера', detail: 'Поднимаю контейнер с GPU passthrough', icon: <PlayCircle className="h-6 w-6" /> }
     case 'waiting-container-health':
       return { title: 'Ожидание готовности', detail: `FastAPI внутри контейнера запускается (попытка ${phase.attempt})`, icon: <Heart className="h-6 w-6" /> }
+    case 'installing-native':
+      return { title: 'Установка Native-окружения', detail: 'Скачиваю Python и зависимости. Прогресс и отмена доступны ниже.', icon: <Package className="h-6 w-6" /> }
     case 'starting-python':
       return { title: 'Запуск Python', detail: 'Нативный режим — запускаю uvicorn', icon: <Cpu className="h-6 w-6" /> }
     case 'python-starting':
@@ -96,8 +99,8 @@ export function BackendBoot({ children }: BackendBootProps) {
   const isDocker = ['checking-docker', 'docker-no-image', 'building-image', 'starting-container', 'waiting-container-health'].includes(bootPhase.phase)
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-background p-8 overflow-auto">
-      <div className="flex flex-col items-center gap-6 max-w-2xl w-full text-center">
+    <div className="flex h-screen w-screen items-start justify-center bg-background p-8 overflow-auto">
+      <div className="flex flex-col items-center gap-6 max-w-2xl w-full text-center my-auto">
         <div className="relative">
           <div className={`flex h-20 w-20 items-center justify-center rounded-2xl ${failed ? 'bg-destructive/10' : 'bg-primary/10'}`}>
             <div className={failed ? 'text-destructive' : 'text-primary'}>
@@ -133,6 +136,7 @@ export function BackendBoot({ children }: BackendBootProps) {
           </div>
         )}
 
+        {(failed || bootPhase.phase === 'installing-native') && <EnvironmentSetup />}
         {takingLong && <p className="text-xs text-muted-foreground">Запуск занимает больше времени. Дождись завершения текущего этапа.</p>}
         {failed && (
           <>

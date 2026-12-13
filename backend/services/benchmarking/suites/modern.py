@@ -1,0 +1,15 @@
+MODERN=[
+ ('AIME 2024','aime24','math','exact_match,none',False,True,'aime',32768,0),
+ ('AIME 2025','aime25','math','exact_match,none',False,True,'aime',32768,0),
+ ('AIME 2026','mah_aime26','math','exact_match,none',False,True,'aime',32768,0),
+ ('MATH-500 · Math-Verify','math500_math_verify','math','math_verify,none',False,True,'hendrycks_math',4096,0),
+ ('GPQA Diamond · CoT','gpqa_diamond_cot_zeroshot','reasoning','exact_match,flexible-extract',False,True,'gpqa',8192,0),
+ ('GPQA Diamond · MC','gpqa_diamond_zeroshot','reasoning','acc,none',False,False,'gpqa',0,0),
+ ('MuSR','leaderboard_musr','reasoning','acc_norm,none',True,False,'leaderboard/musr',0,0),
+ ('LongBench v2','longbench2','long_context','acc,none',True,False,'longbench2',0,0),
+ ('MMLU-ProX · Russian','mmlu_prox_ru','language','exact_match,custom-extract',True,True,'mmlu_prox/ru',4096,5),
+ ('IFBench · OOD','ifbench','instructions','prompt_level_loose_acc,none',False,True,'',4096,0),
+ ('HumanEval+','evalplus_humaneval','coding','pass@1_plus,none',False,True,'',1024,0),
+ ('MBPP+','evalplus_mbpp','coding','pass@1_plus,none',False,True,'',1024,0),
+ ('LiveCodeBench · v6','livecodebench_v6','coding','pass@1,none',False,True,'',4096,0),
+]

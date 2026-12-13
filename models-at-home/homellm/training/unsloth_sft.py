@@ -31,6 +31,38 @@ def is_unsloth_available() -> bool:
         return False
 
 
+def create_sft_trainer(trainer_class, arguments_class, training_options, model, tokenizer, dataset, max_length):
+    """Route SFT fields to their actual API owner in modern and legacy TRL."""
+    import inspect
+    argument_fields = inspect.signature(arguments_class.__init__).parameters
+    trainer_fields = inspect.signature(trainer_class.__init__).parameters
+    options = dict(training_options)
+    trainer_options = dict(model=model, train_dataset=dataset)
+    if 'processing_class' in trainer_fields:
+        trainer_options['processing_class'] = tokenizer
+    elif 'tokenizer' in trainer_fields:
+        trainer_options['tokenizer'] = tokenizer
+    else:
+        raise RuntimeError('Unsupported SFTTrainer API: no tokenizer/processing_class argument')
+    if 'max_length' in argument_fields:
+        options['max_length'] = max_length
+    elif 'max_seq_length' in argument_fields:
+        options['max_seq_length'] = max_length
+    elif 'max_seq_length' in trainer_fields:
+        trainer_options['max_seq_length'] = max_length
+    else:
+        raise RuntimeError('Unsupported SFT API: sequence length cannot be configured')
+    for key, value in [('dataset_text_field', 'text'), ('packing', False)]:
+        if key in argument_fields:
+            options[key] = value
+        elif key in trainer_fields:
+            trainer_options[key] = value
+        else:
+            raise RuntimeError(f'Unsupported SFT API: {key} cannot be configured')
+    trainer_options['args'] = arguments_class(**options)
+    return trainer_class(**trainer_options)
+
+
 def run_unsloth_sft(
     config: Dict[str, Any],
     metrics_logger: Any,
@@ -87,7 +119,7 @@ def run_unsloth_sft(
     lora_dropout = config.get("lora_dropout", 0.0)
     
     # Quantization
-    load_in_4bit = config.get("load_in_4bit", True)
+    load_in_4bit = config.get("tuning_method") == "qlora"
     
     # === Загрузка модели через Unsloth ===
     logger.info(f"🦥 Unsloth: Loading model from {base_model_path}")
@@ -98,6 +130,7 @@ def run_unsloth_sft(
         max_seq_length=max_seq_length,
         dtype=dtype,
         load_in_4bit=load_in_4bit,
+        full_finetuning=not use_lora,
         trust_remote_code=True,
     )
     
@@ -120,12 +153,12 @@ def run_unsloth_sft(
             r=lora_r,
             lora_alpha=lora_alpha,
             lora_dropout=lora_dropout,
-            target_modules=[
+            target_modules=config.get('lora_target_modules') or [
                 "q_proj", "k_proj", "v_proj", "o_proj",
                 "gate_proj", "up_proj", "down_proj",
             ],
             bias="none",
-            use_gradient_checkpointing="unsloth",  # Unsloth smart checkpointing
+            use_gradient_checkpointing="unsloth" if config.get('grad_checkpoint', True) else False,
             random_state=42,
             max_seq_length=max_seq_length,
         )
@@ -298,7 +331,7 @@ def run_unsloth_sft(
     epochs = config.get("epochs", 1)
     max_steps = config.get("max_steps", -1)  # -1 = все эпохи
     
-    training_args = TrainingArguments(
+    training_options = dict(
         output_dir=str(output_dir),
         num_train_epochs=epochs,
         max_steps=max_steps if max_steps > 0 else -1,
@@ -307,29 +340,26 @@ def run_unsloth_sft(
         learning_rate=config.get("learning_rate", 2e-4),
         weight_decay=config.get("weight_decay", 0.01),
         warmup_steps=config.get("warmup_steps", 100),
-        lr_scheduler_type=config.get("lr_schedule", "cosine"),
+        lr_scheduler_type=('cosine_with_min_lr' if config.get('min_lr_ratio', 0) > 0 and config.get('lr_schedule', 'cosine') == 'cosine' else config.get('lr_schedule', 'cosine')),
+        lr_scheduler_kwargs=({'min_lr_rate': config['min_lr_ratio']} if config.get('min_lr_ratio', 0) > 0 and config.get('lr_schedule', 'cosine') == 'cosine' else {}),
         logging_steps=config.get("log_every", 10),
         save_steps=config.get("save_every", 500),
         save_total_limit=3,
         bf16=mixed_precision == "bf16" and is_bfloat16_supported(),
         fp16=mixed_precision == "fp16",
-        optim="adamw_8bit",  # Unsloth рекомендует 8bit optimizer
+        optim={'adamw': 'adamw_torch', 'adamw_8bit': 'adamw_8bit'}[config.get('optimizer', 'adamw')],
         seed=42,
         max_grad_norm=config.get("max_grad_norm", 1.0),
+        adam_beta1=config.get('betas', (0.9, 0.95))[0],
+        adam_beta2=config.get('betas', (0.9, 0.95))[1],
+        adam_epsilon=config.get('eps', 1e-8),
         report_to="none",  # Мы сами логируем
     )
     
     # === Создаём Trainer ===
-    trainer = SFTTrainer(
-        model=model,
-        tokenizer=tokenizer,
-        train_dataset=dataset,
-        args=training_args,
-        dataset_text_field="text",
-        max_seq_length=max_seq_length,
-        packing=False,  # Без packing для простоты
-    )
-    
+    trainer = create_sft_trainer(SFTTrainer, TrainingArguments, training_options,
+                                 model, tokenizer, dataset, max_seq_length)
+
     # === Callback для метрик ===
     from transformers import TrainerCallback
     
@@ -338,10 +368,13 @@ def run_unsloth_sft(
             self.metrics_logger = metrics_logger
             self.start_time = start_time
         
+        def on_train_begin(self, args, state, control, **kwargs):
+            self.metrics_logger.update(total_steps=state.max_steps)
+
         def on_log(self, args, state, control, logs=None, **kwargs):
-            if logs is None:
+            if not logs or 'loss' not in logs or state.global_step <= 0:
                 return
-            
+
             step = state.global_step
             loss = logs.get("loss", 0.0)
             lr = logs.get("learning_rate", 0.0)

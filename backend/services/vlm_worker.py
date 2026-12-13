@@ -21,18 +21,14 @@ def main():
             from homellm.training.vlm_common import MetricsLogger
             train(config, MetricsLogger(Path(args.metrics)))
             return
-        if config.get('training_backend') == 'unsloth':
-            import unsloth  # Must patch Transformers/TRL before either is imported.
+        from backend.services.accelerators.runtime import prepare_worker
+        prepare_worker(config)
         configure(config)
         from homellm.training.vlm_common import MetricsLogger
-        if config['stage'] == 'vlm_pretrain':
-            from homellm.training.vlm_pretrain import run_vlm_pretrain as run
-        elif config['stage'] == 'vlm_sft':
-            from homellm.training.vlm_sft import run_vlm_sft as run
-        elif config['stage'] == 'vlm_grpo':
-            from backend.services.vlm_grpo import run
-        else:
-            raise ValueError(f"Unsupported VLM stage: {config['stage']}")
+        from importlib import import_module
+        from backend.services.pipelines.stages import stage_for
+        stage = stage_for('vlm', config['stage'])
+        run = getattr(import_module(stage.implementation), stage.entrypoint)
         run(config, MetricsLogger(Path(args.metrics)))
     except Exception as exc:
         import traceback

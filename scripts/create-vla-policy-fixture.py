@@ -1,6 +1,8 @@
 """Build reduced real policy fixtures for CPU integration tests. Downloads configs/processors only."""
 import argparse
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 
 def main():
@@ -27,13 +29,16 @@ def main():
             output_features={'action':PolicyFeature(type=FeatureType.ACTION,shape=(2,))})
         model=SmolVLAPolicy(config);model.save_pretrained(root/'policy')
     else:
-        from transformers import AutoConfig,AutoModelForVision2Seq,AutoProcessor,LlamaConfig
+        from transformers import LlamaTokenizerFast,LlamaConfig
+        from backend.vendor.openvla.configuration_prismatic import OpenVLAConfig
+        from backend.vendor.openvla.modeling_prismatic import OpenVLAForActionPrediction
+        from backend.vendor.openvla.processing_prismatic import PrismaticImageProcessor,PrismaticProcessor
         source='openvla/openvla-7b'
-        c=AutoConfig.from_pretrained(source,trust_remote_code=True)
+        c=OpenVLAConfig.from_pretrained(source)
         c.text_config=LlamaConfig(vocab_size=32064,hidden_size=32,intermediate_size=64,num_hidden_layers=1,num_attention_heads=4,num_key_value_heads=2,max_position_embeddings=512,pad_token_id=32000)
         c.timm_model_ids=['vit_tiny_patch16_224'];c.timm_override_act_layers=[None];c.image_sizes=[32];c.use_fused_vision_backbone=False;c.norm_stats={};c._attn_implementation='eager'
-        model=AutoModelForVision2Seq.from_config(c,trust_remote_code=True);model.save_pretrained(root/'policy')
-        processor=AutoProcessor.from_pretrained(source,trust_remote_code=True);image=processor.image_processor
+        model=OpenVLAForActionPrediction(c);model.save_pretrained(root/'policy')
+        processor=PrismaticProcessor(PrismaticImageProcessor.from_pretrained(source),LlamaTokenizerFast.from_pretrained(source));image=processor.image_processor
         processor.image_processor=type(image)(use_fused_vision_backbone=False,input_sizes=[(3,32,32)],interpolations=['bicubic'],means=[image.means[0]],stds=[image.stds[0]])
         type(processor.image_processor).register_for_auto_class('AutoImageProcessor')
         type(processor).register_for_auto_class('AutoProcessor')

@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-29",
+  "repository": "models-at-home",
+  "python": "3.12.9",
+  "device": "NVIDIA GeForce RTX 3090",
+  "physical_gpu_index": 1,
+  "runtime_setup": "Isolated copies of the prior compatible test venv, sharing unchanged Torch/CUDA files with an existing local runtime. New packages resolved and installed normally with uv 0.9.27. Not a clean Torch installation.",
+  "versions": {
+    "modern": {
+      "torch": "2.9.1",
+      "torchvision": "0.24.1",
+      "transformers": "5.17.0",
+      "accelerate": "1.16.0",
+      "datasets": "4.8.5",
+      "peft": "0.22.0",
+      "bitsandbytes": "0.50.2",
+      "trl": "1.15.0",
+      "unsloth": "2026.11.12",
+      "unsloth-zoo": "2026.11.12",
+      "liger-kernel": "0.8.5",
+      "torchao": "0.15.0",
+      "triton": "3.5.1",
+      "xformers": "0.0.33.post2",
+      "numpy": "2.5.5",
+      "scikit-learn": null,
+      "scipy": null,
+      "pandas": "3.1.1"
+    },
+    "legacy": {
+      "torch": "2.9.1",
+      "torchvision": "0.24.1",
+      "transformers": "4.57.3",
+      "accelerate": "1.16.0",
+      "datasets": "4.8.5",
+      "peft": "0.18.1",
+      "bitsandbytes": "0.50.2",
+      "trl": "0.24.0",
+      "unsloth": "2026.11.12",
+      "unsloth-zoo": "2026.11.12",
+      "liger-kernel": "0.8.4",
+      "torchao": "0.15.0",
+      "triton": "3.5.1",
+      "xformers": "0.0.33.post2",
+      "numpy": "2.2.6",
+      "scikit-learn": "1.6.1",
+      "scipy": "1.15.3",
+      "pandas": "2.3.3"
+    }
+  },
+  "profiles": [
+    {
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "unsloth",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "profile": "llm-sft",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 15.74,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.2800724506378174,
+          2.2693192958831787
+        ]
+      }
+    },
+    {
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "qlora",
+      "backend": "unsloth",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "profile": "llm-sft-qlora",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 15.68,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.2952544689178467,
+          2.2828128337860107
+        ]
+      }
+    },
+    {
+      "scheduler_preservation_checked": false,
+      "tied_embeddings": false,
+      "budget_extension_checked": true,
+      "success": true,
+      "backend": "unsloth",
+      "method": "qlora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.1470302939414978,
+        0.11490842700004578,
+        0.20794492959976196,
+        0.19756698608398438,
+        0.17453008890151978,
+        0.20872198045253754
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12424316629767418,
+        0.13896965980529785,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.11182433366775513
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality",
+      "profile": "grpo-qlora",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 56.29
+    },
+    {
+      "scheduler_preservation_checked": false,
+      "tied_embeddings": false,
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "unsloth",
+      "method": "full",
+      "algorithm": "grpo",
+      "precision": "fp16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        2.5785059928894043,
+        1.3384308815002441,
+        2.4353280067443848,
+        1.8809679746627808,
+        3.057701826095581,
+        0.9680740833282471
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.09110181778669357
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality",
+      "profile": "grpo-full-fp16",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 68.5
+    },
+    {
+      "liger": true,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "transformers",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "profile": "llm-liger",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 6.72,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.280111074447632,
+          2.271914005279541
+        ]
+      },
+      "instance_patch_and_fused_ce_log_asserted": true
+    },
+    {
+      "family": "qwen3_vl",
+      "method": "qlora",
+      "backend": "unsloth",
+      "stage": "vlm_sft",
+      "algorithm": "grpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": "?square",
+      "profile": "vlm-sft",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 49.31,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.728074789047241,
+          2.7276968955993652
+        ],
+        "reward_history": []
+      }
+    },
+    {
+      "family": "qwen3_vl",
+      "method": "lora",
+      "backend": "unsloth",
+      "stage": "vlm_grpo",
+      "algorithm": "sdpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": "?square",
+      "profile": "vlm-sdpo",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 102.34,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          -0.11716858204454184,
+          -0.040992533788084984
+        ],
+        "grad_norm_history": [
+          0.06701583415269852,
+          0.06369869410991669
+        ],
+        "reward_std_history": [
+          0.5345224738121033,
+          0.5175491571426392
+        ],
+        "reward_history": [
+          0.5,
+          0.375
+        ],
+        "kl_history": [
+          1.0207295453312781e-07,
+          1.473263617768339e-07
+        ],
+        "sdpo_distill_history": [
+          6.091599127344693e-07,
+          6.210095051528697e-07
+        ],
+        "sdpo_teacher_forwards": 16,
+        "native_loss_class": "homellm.training.rl.loss.SDPOLoss",
+        "rl_engine": "homellm_native",
+        "trainable_params": 448,
+        "training_warning": null
+      },
+      "bitwise_equal_weights": true
+    },
+    {
+      "rmsnorm_forward_backward": true,
+      "swiglu_forward_backward": true,
+      "fused_ce_forward_backward": true,
+      "legacy_fused_grpo_forward_backward": true,
+      "existing_qwen3_instance_backward": true,
+      "success": true,
+      "device": "NVIDIA GeForce RTX 3090",
+      "versions": {
+        "torch": "2.9.1",
+        "transformers": "5.17.0",
+        "liger-kernel": "0.8.5",
+        "triton": "3.5.1"
+      },
+      "profile": "liger-kernels",
+      "environment": "modern",
+      "exit_code": 0,
+      "seconds": 3.22
+    },
+    {
+      "rmsnorm_forward_backward": true,
+      "swiglu_forward_backward": true,
+      "fused_ce_forward_backward": true,
+      "legacy_fused_grpo_forward_backward": true,
+      "existing_qwen3_instance_backward": true,
+      "success": true,
+      "device": "NVIDIA GeForce RTX 3090",
+      "versions": {
+        "torch": "2.9.1",
+        "transformers": "4.57.3",
+        "liger-kernel": "0.8.4",
+        "triton": "3.5.1"
+      },
+      "profile": "legacy-liger-kernels",
+      "environment": "legacy",
+      "exit_code": 0,
+      "seconds": 4.02
+    },
+    {
+      "liger": true,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "transformers",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "profile": "legacy-liger-sft",
+      "environment": "legacy",
+      "exit_code": 0,
+      "seconds": 7.93,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.280111074447632,
+          2.272143602371216
+        ]
+      },
+      "instance_patch_and_fused_ce_log_asserted": true
+    },
+    {
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "unsloth",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "profile": "legacy-unsloth-sft",
+      "environment": "legacy",
+      "exit_code": 0,
+      "seconds": 15.34,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.2801,
+          2.2801
+        ]
+      }
+    }
+  ],
+  "checks": {
+    "backend": {
+      "passed": 600,
+      "skipped": 3,
+      "warnings": 49,
+      "runtime": "legacy final",
+      "command": "python -m pytest backend/tests -q"
+    },
+    "frontend": {
+      "passed": 165,
+      "skipped": 1,
+      "files": 27,
+      "command": "npm run test -- --run"
+    },
+    "installer_targeted": {
+      "passed": 17,
+      "skipped": 1,
+      "command": "npx vitest run src/test/native-setup.test.ts src/test/environment-setup.test.tsx src/test/runtime-controls.test.tsx"
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "npm run typecheck"
+    },
+    "production_build": {
+      "passed": true,
+      "command": "npx vite build",
+      "scope": "frontend and Electron bundles; no installer packaging"
+    },
+    "pip_check": {
+      "modern": "passed",
+      "legacy": "passed"
+    },
+    "resolvers": {
+      "modern_with_tested_constraints": "passed",
+      "native_with_selected_torch_and_tested_constraints": "passed",
+      "legacy_with_optional_unsloth": "passed",
+      "documented_modern_install_including_api_and_dev": "passed"
+    },
+    "cpu_home": {
+      "passed": true,
+      "command": "python scripts/smoke-training.py --cpu --architecture home",
+      "checks": [
+        "pretrain 2 steps",
+        "resume 2 to 4",
+        "export and inference",
+        "chat/instruct SFT"
+      ]
+    },
+    "diff_check": "passed"
+  },
+  "issues_found_and_resolved": [
+    "Legacy requirements disagreed with the modern optional worker profile.",
+    "Liger 0.8.5 metadata permits Transformers 4 but its monkey_patch.py requires >=5; split Liger 0.8.5 modern / 0.8.4 legacy, then validated both on GPU.",
+    "Qwen3 was routed to Qwen2 patch; existing instances were not passed to the patcher. Correct exact dispatch and PEFT base-model instance patch validated.",
+    "TorchAO 0.14.1 skips binary extensions under Torch 2.9.1. Selected 0.15.0 according to the upstream compatibility table.",
+    "Native dependency installation did not constrain the chosen Torch ABI; all profiles now preserve the selected Torch pair.",
+    "Docker installed arbitrary optional accelerators via --no-deps and hid failures; replaced with constrained explicit optional Unsloth, removed automatic vLLM install.",
+    "Initial full suite in the copied ML environment lacked optional lm_eval, math_verify and nbformat; installed these test dependencies and reran the full suite successfully."
+  ],
+  "limits": [
+    "Tiny random local models and synthetic GRPO length rewards. No pretrained quality or long-run stability claim.",
+    "Single physical RTX 3090 and CPU; no multi-GPU, Windows/macOS or clean-machine install certification.",
+    "Torch/CUDA binaries reused unchanged; full Docker image build and Electron installer packaging not executed.",
+    "PEFT 0.22 disables its TorchAO integration below 0.16. Tested QLoRA uses bitsandbytes, not TorchAO-quantized checkpoint training.",
+    "No throughput or VRAM improvement benchmark.",
+    "Active user .venv, Conda environment and running backend configuration were not upgraded or switched."
+  ],
+  "sources": [
+    {
+      "package": "unsloth",
+      "latest_stable_seen": "2026.11.12",
+      "metadata_url": "https://pypi.org/pypi/unsloth/json",
+      "requires_python": "<3.15,>=3.9"
+    },
+    {
+      "package": "unsloth-zoo",
+      "latest_stable_seen": "2026.11.12",
+      "metadata_url": "https://pypi.org/pypi/unsloth-zoo/json",
+      "requires_python": "<3.15,>=3.9"
+    },
+    {
+      "package": "liger-kernel",
+      "latest_stable_seen": "0.8.5",
+      "metadata_url": "https://pypi.org/pypi/liger-kernel/json",
+      "requires_python": ">=3.10"
+    },
+    {
+      "package": "accelerate",
+      "latest_stable_seen": "1.16.0",
+      "metadata_url": "https://pypi.org/pypi/accelerate/json",
+      "requires_python": ">=3.11.0"
+    },
+    {
+      "package": "transformers",
+      "latest_stable_seen": "5.24.1",
+      "metadata_url": "https://pypi.org/pypi/transformers/json",
+      "requires_python": ">=3.11.0"
+    },
+    {
+      "package": "trl",
+      "latest_stable_seen": "1.19.0",
+      "metadata_url": "https://pypi.org/pypi/trl/json",
+      "requires_python": ">=3.11"
+    },
+    {
+      "package": "datasets",
+      "latest_stable_seen": "5.2.0",
+      "metadata_url": "https://pypi.org/pypi/datasets/json",
+      "requires_python": ">=3.10.0"
+    },
+    {
+      "package": "torch",
+      "latest_stable_seen": "2.15.0",
+      "metadata_url": "https://pypi.org/pypi/torch/json",
+      "requires_python": ">=3.11"
+    },
+    {
+      "package": "torchao",
+      "latest_stable_seen": "0.18.0",
+      "metadata_url": "https://pypi.org/pypi/torchao/json",
+      "requires_python": null
+    },
+    {
+      "package": "diffusers",
+      "latest_stable_seen": "0.43.0",
+      "metadata_url": "https://pypi.org/pypi/diffusers/json",
+      "requires_python": ">=3.11.0"
+    }
+  ],
+  "upstream_torchao_matrix": "https://github.com/pytorch/ao/issues/2919"
+}

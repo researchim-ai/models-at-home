@@ -1,0 +1,369 @@
+{
+  "success": true,
+  "workspace": "/tmp/mah-benchmark-smoke-9xkkyp0m",
+  "run_id": "lab_20261127_205109_ce47e7cf",
+  "harness_version": "0.4.13",
+  "device": "cpu",
+  "weights": "random tiny GPT2; integration only; scores are not a quality claim",
+  "dataset_source": "actual upstream modern datasets; official IFBench, Math-Verify and Docker code scorers",
+  "tasks": [
+    {
+      "id": "mah_aime26",
+      "status": "completed",
+      "seconds": 6.573092160997476,
+      "versions": {
+        "mah_aime26": 0.0
+      },
+      "fewshot": {
+        "mah_aime26": 0
+      },
+      "sample_counts": {
+        "mah_aime26": {
+          "original": 30,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "27c08ba94a162f41572cc0132800682ab9fbfd4560f4ac9f060e0be74df0b05d",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "7ed4488d39ad1ede6e3f0794fb3645db2302a320f94ba70fb500d22e820ad4c3"
+    },
+    {
+      "id": "aime25",
+      "status": "completed",
+      "seconds": 6.218442417000915,
+      "versions": {
+        "aime25": 0.0
+      },
+      "fewshot": {
+        "aime25": 0
+      },
+      "sample_counts": {
+        "aime25": {
+          "original": 30,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "ce8712772e5a561782da6a3c1eb0c9478a3b2ba1a2f84c6f8567824a09de5788",
+      "generation_kwargs": {
+        "until": [
+          "Question:",
+          "</s>",
+          "<|im_end|>",
+          "<|eot_id|>"
+        ],
+        "do_sample": false,
+        "temperature": 0.0,
+        "max_gen_toks": 16
+      },
+      "context_overflows": 0,
+      "config_sha256": "8b3ab1cf6d49b45e6b0ee67d1f060353bf351fd4c6e9d2f5b901f836a2e9c161"
+    },
+    {
+      "id": "math500_math_verify",
+      "status": "completed",
+      "seconds": 2.2173018290013715,
+      "versions": {
+        "math500_math_verify": "Math-Verify-0.9.0"
+      },
+      "fewshot": {
+        "math500_math_verify": 0
+      },
+      "sample_counts": {
+        "math500_math_verify": {
+          "original": 500,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "5a039f1cc5191d7e919e3332bfe4df97c2925bc1c66ecc9b6448055ee212e318",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "7a7fb52aa84ca4bfa0e5c20230ac0d6a48f16890a70426ceb4eea9234a05716f"
+    },
+    {
+      "id": "ifbench",
+      "status": "completed",
+      "seconds": 0.07813359200008563,
+      "versions": {
+        "ifbench": "488918665d53f867fa908a293769ec6e71e74aec"
+      },
+      "fewshot": {
+        "ifbench": 0
+      },
+      "sample_counts": {
+        "ifbench": {
+          "original": 300,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "8d2196dda3025f1d00a00551286629fed84e1d73f89b92f579171135e9afc4b4",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "0af2d29b027ef5ab3f022317af0f5ff18ed78d2a8a2aa950e46c9885a3f7894d"
+    },
+    {
+      "id": "evalplus_humaneval",
+      "status": "completed",
+      "seconds": 0.8465978329986683,
+      "versions": {
+        "evalplus_humaneval": "evalplus-0.3.1"
+      },
+      "fewshot": {
+        "evalplus_humaneval": 0
+      },
+      "sample_counts": {
+        "evalplus_humaneval": {
+          "original": 164,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "dee5b6eb0ddb4fa7de56b90941ce08281ddab99d6f368fc5d5682d14464bb033",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "789a9a2d972b2311df148e2694c15fa6862b476aa1cdcd5b1465ff014317d034"
+    },
+    {
+      "id": "evalplus_mbpp",
+      "status": "completed",
+      "seconds": 1.2071504009982164,
+      "versions": {
+        "evalplus_mbpp": "evalplus-0.3.1"
+      },
+      "fewshot": {
+        "evalplus_mbpp": 0
+      },
+      "sample_counts": {
+        "evalplus_mbpp": {
+          "original": 378,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "da120a7c17da4fcbdf1ffaeae61ad67b1f1378a499950119b583688450c372f8",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "5fbf2e65749a55ff4e9b90781541640bc914c3087757f543f63e2c7566fb7729"
+    },
+    {
+      "id": "livecodebench_v6",
+      "status": "completed",
+      "seconds": 2.258642370998132,
+      "versions": {
+        "livecodebench_v6": "28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24"
+      },
+      "fewshot": {
+        "livecodebench_v6": 0
+      },
+      "sample_counts": {
+        "livecodebench_v6": {
+          "original": null,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "36badde81491788cd97683dc7dbb6407cfc27f6e2e8ccd09ac000347941450aa",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 0,
+      "config_sha256": "21e648c734106887c885819f3525495eea9a6ffba66a690723ed07413ebfa6fd"
+    }
+  ],
+  "rows": [
+    {
+      "benchmark": "mah_aime26",
+      "task": "mah_aime26",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "aime25",
+      "task": "aime25",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "math500_math_verify",
+      "task": "math500_math_verify",
+      "metric": "math_verify,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "ifbench",
+      "task": "ifbench",
+      "metric": "prompt_level_strict_acc,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "ifbench",
+      "task": "ifbench",
+      "metric": "prompt_level_loose_acc,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "ifbench",
+      "task": "ifbench",
+      "metric": "inst_level_strict_acc,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "ifbench",
+      "task": "ifbench",
+      "metric": "inst_level_loose_acc,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "evalplus_humaneval",
+      "task": "evalplus_humaneval",
+      "metric": "pass@1_base,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "evalplus_humaneval",
+      "task": "evalplus_humaneval",
+      "metric": "pass@1_plus,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "evalplus_mbpp",
+      "task": "evalplus_mbpp",
+      "metric": "pass@1_base,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "evalplus_mbpp",
+      "task": "evalplus_mbpp",
+      "metric": "pass@1_plus,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "livecodebench_v6",
+      "task": "livecodebench_v6",
+      "metric": "pass@1,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    }
+  ],
+  "sample_records": 7,
+  "unique_examples": 7,
+  "artifact_sha256": "271247cad201a95a8c7fb317a27ebd292cebb961320ac7309d4ce35199491fde",
+  "queue_status": "completed",
+  "protocol_sha256": "df86184acfc3bc9fc27aa8a3b254bbb865012b0ab38aceec37bb0ca1e2ecee7a",
+  "checks": {
+    "backend_full_passed": 527,
+    "frontend_full_passed": 153,
+    "frontend_skipped": 1,
+    "benchmark_backend_passed": 19,
+    "benchmark_ui_passed": 9,
+    "typescript": "passed",
+    "vite_build": "passed",
+    "positive_and_negative_scorer_controls": "passed; actual Docker EvalPlus and LiveCodeBench; MBPP tuple preservation; IFBench; Math-Verify",
+    "visual_check": "modern catalog, authors/datasets links and methodology tab verified",
+    "antlr_runtime": "4.9.3; Hydra/OmegaConf functional",
+    "large_gpu_runs": false,
+    "gated_gpqa_and_full_longbench_runs": false
+  }
+}

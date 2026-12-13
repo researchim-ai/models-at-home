@@ -11,14 +11,17 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from backend.services.posttraining import REGISTRY
+
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--gpu-id', type=int, default=1)
     parser.add_argument('--method', choices=['full', 'lora', 'qlora'], default='full')
     parser.add_argument('--stage', choices=['vlm_sft', 'vlm_pretrain', 'vlm_grpo'], default='vlm_sft')
     parser.add_argument('--family', choices=['qwen3_vl', 'qwen3_5'], default='qwen3_vl')
     parser.add_argument('--backend', choices=['transformers', 'unsloth'], default='transformers')
-    parser.add_argument('--algorithm', choices=['grpo', 'dr_grpo', 'dapo', 'sdpo'], default='grpo')
+    parser.add_argument('--algorithm', choices=tuple(REGISTRY), default='grpo')
     parser.add_argument('--model-path', help='Optional real pretrained local checkpoint instead of random tiny weights')
     parser.add_argument('--result', help='Write a compact machine-readable proof of the completed smoke')
     parser.add_argument('--reward-target', default='red', help='Reference answer for GRPO smoke')
@@ -56,9 +59,10 @@ def main():
             "{% if add_generation_prompt %}{{ '<assistant> ' }}{% endif %}")
         tokenizer.chat_template = template
         from transformers import (Qwen3VLConfig, Qwen3VLForConditionalGeneration, Qwen3VLProcessor,
-                                  Qwen2VLImageProcessor, Qwen3VLVideoProcessor)
+                                  Qwen2VLImageProcessor, Qwen3VLVideoProcessor, Qwen2TokenizerFast)
         template = template.replace('<image> ', '<|vision_start|><|image_pad|><|vision_end|> ')
         tokenizer.chat_template = template
+        tokenizer = Qwen2TokenizerFast(tokenizer_object=tokenizer.backend_tokenizer, unk_token='[UNK]', pad_token='[PAD]', eos_token='[EOS]', bos_token='[BOS]', chat_template=template)
         processor = Qwen3VLProcessor(tokenizer=tokenizer, image_processor=Qwen2VLImageProcessor(
             size={'shortest_edge': 256, 'longest_edge': 256}, patch_size=2, temporal_patch_size=2, merge_size=2),
             video_processor=Qwen3VLVideoProcessor(), chat_template=template)
@@ -67,9 +71,10 @@ def main():
                   'num_position_embeddings': 64, 'deepstack_visual_indexes': []}
         text = {'vocab_size': len(vocabulary), 'hidden_size': 32, 'intermediate_size': 64,
                 'num_hidden_layers': 2, 'num_attention_heads': 4, 'num_key_value_heads': 2,
-                'head_dim': 8, 'max_position_embeddings': 256, 'pad_token_id': 1,
+                'head_dim': 8, 'max_position_embeddings': 1024, 'pad_token_id': 1,
                 'eos_token_id': 2, 'bos_token_id': 3,
-                'rope_parameters': {'rope_type': 'default', 'mrope_section': [1, 1, 2]}}
+                'rope_parameters': {'rope_type': 'default', 'mrope_section': [1, 1, 2]},
+                'rope_scaling': {'rope_type':'default','mrope_section':[1,1,2]}}
         config_class, model_class = Qwen3VLConfig, Qwen3VLForConditionalGeneration
         if args.family == 'qwen3_5':
             from transformers import Qwen3_5Config, Qwen3_5ForConditionalGeneration
@@ -109,8 +114,8 @@ def main():
         try:
             settings = {'stage': args.stage, 'model_path': str(base),
                 'dataset_path': str(data), 'batch_size': 1, 'gradient_accumulation': 1, 'max_steps': 2,
-                'warmup_steps': 0, 'seq_len': 128, 'save_every': 1, 'log_every': 1,
-                'mixed_precision': 'bf16' if args.backend == 'unsloth' or args.method == 'qlora' else 'no', 'gpu_ids': [1],
+                'warmup_steps': 0, 'seq_len': 512, 'save_every': 1, 'log_every': 1,
+                'mixed_precision': 'bf16' if args.backend == 'unsloth' or args.method == 'qlora' else 'no', 'gpu_ids': [args.gpu_id],
                 'training_backend': args.backend, 'grpo_algorithm': args.algorithm,
                 'grpo_group_size': 8, 'grpo_max_new_tokens': 8, 'grpo_reward_fn': args.reward_fn, 'grpo_kl_weight': 0.04,
                 'tuning_method': args.method, 'use_lora': args.method != 'full', 'lora_r': 2, 'lora_alpha': 4,
@@ -136,6 +141,7 @@ def main():
                 stats = json.loads((root / '.runs' / run_id / 'metrics.json').read_text())
                 assert any(value > 0 for value in stats['grad_norm_history']), 'GRPO produced no policy gradient'
                 assert any(value > 0 for value in stats['reward_std_history']), f"All group rewards are equal; no reward-driven learning signal: {stats.get('sample_outputs')}"
+                assert stats['native_algorithm'] == args.algorithm, stats
                 assert stats['rl_engine'] == 'homellm_native', stats
                 assert stats['native_loss_class'].startswith('homellm.training.rl.loss.'), stats
                 assert stats['reward_history'] and stats['kl_history'], stats

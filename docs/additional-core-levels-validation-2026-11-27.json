@@ -1,0 +1,32 @@
+[
+  {
+    "task": "planning",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "planning",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "dynamic_programming",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "dynamic_programming",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "finite_automaton_execution",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "finite_automaton_execution",
+    "difficulty": 2,
+    "passed": true
+  }
+]

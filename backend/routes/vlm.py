@@ -16,6 +16,9 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from backend.services.pipelines.stages import stage_for
+from backend.services.posttraining import objective
+from backend.routes.policy import SecondaryReward, VisionReward, ObjectiveId, validate_native_policy
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
@@ -81,14 +84,15 @@ class VLMTrainingRequest(BaseModel):
     min_pixels: int | None = Field(default=None, gt=0)
     max_pixels: int | None = Field(default=None, gt=0)
     training_backend: Literal['transformers', 'unsloth'] = 'transformers'
-    grpo_algorithm: Literal['grpo', 'dr_grpo', 'dapo', 'sdpo'] = 'grpo'
+    grpo_algorithm: ObjectiveId = 'grpo'
     grpo_group_size: int = Field(default=4, ge=2, le=64)
     grpo_max_new_tokens: int = Field(default=256, gt=0)
     grpo_temperature: float = Field(default=1.0, gt=0, le=2)
     grpo_kl_weight: float = Field(default=0.04, ge=0)
     grpo_clip_eps_low: float = Field(default=0.2, gt=0, lt=1)
     grpo_clip_eps_high: float = Field(default=0.2, gt=0)
-    grpo_reward_fn: Literal['exact_match', 'contains'] = 'exact_match'
+    grpo_secondary_reward: SecondaryReward | None = None
+    grpo_reward_fn: VisionReward = 'exact_match'
     grpo_max_refill_rounds: int = Field(default=3, ge=0, le=100)
     grpo_overlong_buffer: int = Field(default=0, ge=0)
     grpo_overlong_penalty: float = Field(default=-1.0, le=0)
@@ -104,7 +108,7 @@ class VLMTrainingRequest(BaseModel):
     @classmethod
     def normalize_aliases(cls, values):
         values = dict(values)
-        if values.get('grpo_algorithm') == 'dapo':
+        if isinstance(values.get('grpo_algorithm'), str) and objective(values['grpo_algorithm']).base == 'dapo':
             values.setdefault('grpo_kl_weight', 0.0)
             values.setdefault('grpo_clip_eps_high', 0.28)
         if "lora_r" in values:
@@ -145,12 +149,13 @@ def start_vlm_training(req: VLMTrainingRequest):
     (run_dir / "metrics.json").write_text(json.dumps({"status": "initializing", "step": 0, "loss": 0}))
 
     env = os.environ.copy()
+    env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     env.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
     if req.gpu_ids:
         env["CUDA_VISIBLE_DEVICES"] = ",".join(str(g) for g in req.gpu_ids)
 
     env['CUDA_VISIBLE_DEVICES'] = ','.join(str(g) for g in req.gpu_ids) if req.gpu_ids else env.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
-    cmd = [worker_python, str(Path(__file__).parent.parent / 'services' / 'vlm_worker.py'), "--config", str(run_dir / "config.json"), "--metrics", str(run_dir / "metrics.json")]
+    cmd = stage_for('vlm', req.stage).command(worker_python, run_dir)
 
     proc = processes.launch(run_dir, cmd, cwd=PROJECT_ROOT, env=env)
     _raise_if_exited_early(proc, run_dir)
@@ -173,6 +178,7 @@ def preflight_vlm(req: VLMTrainingRequest):
     except ValueError as exc:
         return failed(str(exc))
     env = os.environ.copy()
+    env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
     env.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
     env['CUDA_VISIBLE_DEVICES'] = ','.join(map(str, req.gpu_ids)) if req.gpu_ids else env.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
     try:
@@ -442,9 +448,7 @@ def _normalize_and_validate_vlm_config(config: dict) -> None:
     if config.get('max_steps', 0) <= 0:
         raise ValueError('max_steps must be positive')
     if config.get('stage') == 'vlm_grpo':
-        if config.get('grpo_algorithm') == 'sdpo' and (config.get('sdpo_ema_rate') or
-            config.get('sdpo_full_logit_distillation') or config.get('sdpo_distillation_topk')):
-            raise ValueError('Native VLM SDPO currently supports selected-token distillation without EMA; full-logit/top-k/EMA transport is not implemented')
+        validate_native_policy(config)
         if config.get('grpo_overlong_buffer', 0) > config['grpo_max_new_tokens']:
             raise ValueError('grpo_overlong_buffer must not exceed completion budget')
         if config.get('seq_len', 2048) <= config.get('grpo_max_new_tokens', 256):

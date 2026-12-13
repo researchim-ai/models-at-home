@@ -67,6 +67,16 @@ def _patch_unsloth_left_pack_padding():
         return False
 
 
+def grpo_batch_options(config, world_size=1):
+    """TRL batches contain completions; the Studio prompt batch counts groups."""
+    prompts = int(config['grpo_prompt_batch_size'])
+    group = int(config['grpo_group_size'])
+    micro = int(config['grpo_train_batch_size'])
+    if min(prompts, group, micro, world_size) <= 0 or (prompts * group) % micro:
+        raise ValueError('GRPO prompt_batch_size * group_size must be divisible by train_batch_size')
+    return dict(per_device_train_batch_size=micro, generation_batch_size=prompts * group * world_size)
+
+
 def run_unsloth_grpo(
     config: Dict[str, Any],
     metrics_logger: Any,
@@ -257,8 +267,9 @@ def run_unsloth_grpo(
             logger.warning("=" * 60)
             logger.info(f"🦥 Multi-GPU ({world_size} GPUs): Training with DDP (без vLLM)")
         else:
-            load_kwargs["fast_inference"] = True  # Включаем vLLM только для single GPU!
-            logger.info(f"🦥 Single GPU: Enabling fast_inference (vLLM) with max_lora_rank={lora_r}, gpu_util={gpu_memory_utilization}")
+            # The standard Unsloth runtime does not require a second vLLM engine.
+            load_kwargs["fast_inference"] = bool(config.get("grpo_use_vllm", False))
+            logger.info("Unsloth rollout engine: %s", "vLLM" if load_kwargs["fast_inference"] else "model.generate")
     else:
         # Full fine-tuning: vLLM не поддерживается
         load_kwargs["full_finetuning"] = full_finetuning
@@ -314,7 +325,7 @@ def run_unsloth_grpo(
             lora_dropout=lora_dropout,  # Unsloth требует 0 для оптимизаций
             target_modules=target_modules,
             bias="none",
-            use_gradient_checkpointing="unsloth",  # Unsloth smart checkpointing
+            use_gradient_checkpointing="unsloth" if config.get('grad_checkpoint', True) else False,
             random_state=42,
             max_seq_length=max_seq_length,
         )
@@ -542,15 +553,19 @@ The assistant first thinks about the reasoning process in the mind and then prov
         weight_decay=config.get("weight_decay", 0.001),  # Как в примере Unsloth
         warmup_steps=config.get("warmup_steps", 50),
         warmup_ratio=config.get("warmup_ratio", 0.1),
-        lr_scheduler_type=config.get("lr_schedule", "linear"),  # linear как в примере Unsloth
+        lr_scheduler_type=('cosine_with_min_lr' if config.get('min_lr_ratio', 0) > 0 and config.get('lr_schedule', 'cosine') == 'cosine' else config.get('lr_schedule', 'cosine')),
+        lr_scheduler_kwargs=({'min_lr_rate': config['min_lr_ratio']} if config.get('min_lr_ratio', 0) > 0 and config.get('lr_schedule', 'cosine') == 'cosine' else {}),
         logging_steps=config.get("log_every", 1),  # Чаще логируем для наглядности
         save_steps=config.get("save_every", 500),
         save_total_limit=3,
         bf16=mixed_precision == "bf16" and is_bfloat16_supported(),
         fp16=mixed_precision == "fp16",
-        optim="adamw_8bit",
+        optim={'adamw': 'adamw_torch', 'adamw_8bit': 'adamw_8bit'}[config.get('optimizer', 'adamw')],
         seed=42,
         max_grad_norm=config.get("max_grad_norm", 1.0),
+        adam_beta1=config.get('betas', (0.9, 0.95))[0],
+        adam_beta2=config.get('betas', (0.9, 0.95))[1],
+        adam_epsilon=config.get('eps', 1e-8),
         report_to="none",
         
         # GRPO specific
@@ -571,12 +586,16 @@ The assistant first thinks about the reasoning process in the mind and then prov
     # Проверяем какие параметры поддерживаются в GRPOConfig
     import inspect
     grpo_sig = inspect.signature(GRPOConfig.__init__)
+    if 'generation_batch_size' not in grpo_sig.parameters:
+        raise RuntimeError('This Unsloth adapter requires a TRL GRPOConfig with generation_batch_size support')
+    grpo_kwargs.update(grpo_batch_options(config, world_size))
     
     # Epsilon для PPO clipping
     if "epsilon" in grpo_sig.parameters:
         grpo_kwargs["epsilon"] = clip_eps
     elif "epsilon_low" in grpo_sig.parameters:
         grpo_kwargs["epsilon_low"] = clip_eps
+    if "epsilon_high" in grpo_sig.parameters:
         grpo_kwargs["epsilon_high"] = config.get("grpo_clip_eps_high", clip_eps)
     
     # max_prompt_length и max_completion_length (как в примере Unsloth)
@@ -1216,7 +1235,7 @@ The assistant first thinks about the reasoning process in the mind and then prov
         def on_train_end(self, args, state, control, **kwargs):
             total_time = time.time() - self.start_time
             self.metrics_logger.update(
-                status="completed",
+                status="saving_model",
                 total_training_time=total_time,
                 final_step=state.global_step,
             )

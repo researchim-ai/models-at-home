@@ -20,3 +20,10 @@ __pycache__/
 venv/
 .idea/
 .vscode/
+
+**/environment-runtimes
+**/environment-assets
+
+**/.lab
+**/.trash
+**/.runs

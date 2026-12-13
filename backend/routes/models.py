@@ -39,6 +39,15 @@ def list_local_models():
                     "architecture": arch,
                     "modified_at": datetime.fromtimestamp(d.stat().st_mtime).isoformat(),
                 })
+    from backend.services.model_downloads import cached
+    known = {row['path'] for row in models}
+    for saved in cached(PROJECT_ROOT):
+        if saved['path'] in known:
+            continue
+        known.add(saved['path'])
+        models.append(dict(name=saved['repo_id'], path=saved['path'], type='local', cache_managed=True,
+            size_bytes=saved['completed_bytes'], architecture=_detect_architecture(Path(saved['path'])),
+            modified_at=datetime.fromtimestamp(Path(saved['path']).stat().st_mtime).isoformat()))
     return {"models": models}
 
 
@@ -198,6 +207,11 @@ def get_chat_template(model_path: str):
 
 
 def _detect_architecture(path: Path) -> str | None:
+    if (path / 'diffusion.json').is_file():
+        try:return 'diffusion_' + json.loads((path / 'diffusion.json').read_text()).get('model_id', 'native')
+        except (ValueError,OSError):return 'diffusion'
+    if (path / 'model_index.json').is_file():
+        return 'diffusion_pipeline'
     config_file = path / "config.json"
     if config_file.exists():
         try:
@@ -206,3 +220,49 @@ def _detect_architecture(path: Path) -> str | None:
         except Exception:
             pass
     return None
+
+
+class BackgroundDownloadRequest(BaseModel):
+    repo_id: str = Field(default='', max_length=200)
+    revision: str = Field(default='', max_length=200)
+    world_model_id: str = Field(default='', max_length=100)
+    diffusion_model_id: str = Field(default='', max_length=100)
+    game: str = Field(default='Breakout', pattern='^(Breakout|Pong)$')
+    start: bool = True
+
+
+@router.post('/downloads')
+def ensure_download(req: BackgroundDownloadRequest):
+    from backend.services import model_downloads
+    # Existing local checkpoints require no network activity.
+    if not req.world_model_id and not req.diffusion_model_id and req.repo_id:
+        candidate = Path(req.repo_id).expanduser()
+        if not candidate.is_absolute():
+            candidate = PROJECT_ROOT / candidate
+        if candidate.is_dir():
+            return dict(id='', status='ready', path=str(candidate.resolve()), local=True)
+    try:
+        spec = model_downloads.plan(req.repo_id, req.revision, req.world_model_id, req.game, req.diffusion_model_id)
+        return model_downloads.ensure(PROJECT_ROOT, spec, req.start)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+
+
+@router.get('/downloads/{job_id}')
+def download_status(job_id: str):
+    from backend.services import model_downloads
+    from backend.paths import safe_id
+    safe_id(PROJECT_ROOT / '.downloads', job_id)
+    try:
+        return model_downloads.get(PROJECT_ROOT, job_id)
+    except KeyError:
+        raise HTTPException(404, 'Download not found; select the model again')
+
+
+@router.post('/downloads/{job_id}/cancel')
+def cancel_download(job_id: str):
+    from backend.services import model_downloads
+    try:
+        return model_downloads.cancel(PROJECT_ROOT, job_id)
+    except KeyError:
+        raise HTTPException(404, 'Download not found')

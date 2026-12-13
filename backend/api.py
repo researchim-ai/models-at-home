@@ -5,6 +5,7 @@ Replaces Streamlit as the UI communication layer.
 from __future__ import annotations
 
 import os
+import logging
 import secrets
 import sys
 from pathlib import Path
@@ -18,22 +19,33 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
 PROJECT_ROOT = get_project_root(Path(__file__).parent.parent / "models-at-home")
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.routes import (
-    training, models, datasets, chat, agent, system, vlm, vla, world_models, world_foundation, world_play, world_resources, study,
-    blueprints, notebooks,
+    training, pipelines, models, datasets, chat, agent, system, vlm, vla, world_models, world_foundation, world_play, world_resources, study,
+    blueprints, notebooks, diffusion, environments, lab,
 )
 from backend.ws import router as ws_router
 
 
+def warm_ml_imports():
+    # Transformers uses lazy module exports. Resolve the shared model base once
+    # before the first concurrent estimator/research/chat requests arrive.
+    try:
+        from transformers import PreTrainedModel
+        import homellm.models
+    except Exception as error:
+        logging.getLogger(__name__).warning('Optional ML runtime is not ready: %s', error)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await run_in_threadpool(warm_ml_imports)
     await run_in_threadpool(processes.recover, PROJECT_ROOT / ".runs")
+    lab.queue.start_scheduler(PROJECT_ROOT)
     try:
         yield
     finally:
+        await run_in_threadpool(lab.queue.stop_scheduler, PROJECT_ROOT)
         await run_in_threadpool(notebooks.notebook_runtime.shutdown)
         await run_in_threadpool(world_play.service.close)
         await run_in_threadpool(processes.shutdown)
@@ -73,6 +85,7 @@ async def check_origin(request, call_next):
     return await call_next(request)
 
 app.include_router(system.router, prefix="/api/system", tags=["system"])
+app.include_router(pipelines.router, prefix="/api/training", tags=["training"])
 app.include_router(training.router, prefix="/api/training", tags=["training"])
 app.include_router(models.router, prefix="/api/models", tags=["models"])
 app.include_router(datasets.router, prefix="/api/datasets", tags=["datasets"])
@@ -87,4 +100,7 @@ app.include_router(vlm.router, prefix="/api/vlm", tags=["vlm"])
 app.include_router(study.router, prefix="/api/study", tags=["study"])
 app.include_router(blueprints.router, prefix="/api/blueprints", tags=["blueprints"])
 app.include_router(notebooks.router, prefix="/api/notebooks", tags=["notebooks"])
+app.include_router(diffusion.router, prefix="/api/diffusion", tags=["diffusion"])
+app.include_router(environments.router, prefix="/api/environments", tags=["environments"])
+app.include_router(lab.router, prefix="/api/lab", tags=["lab"])
 app.include_router(ws_router)

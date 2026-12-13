@@ -1,8 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const driver = vi.hoisted(() => ({ listContainers: vi.fn(), getContainer: vi.fn(), stop: vi.fn(), remove: vi.fn() }))
+const driver = vi.hoisted(() => ({ listContainers: vi.fn(), listImages: vi.fn(), getContainer: vi.fn(), stop: vi.fn(), remove: vi.fn() }))
 vi.mock('dockerode', () => ({ default: class {
   listContainers = driver.listContainers
+  listImages = driver.listImages
   getContainer = driver.getContainer
 } }))
 import { DockerManager } from '../../electron/docker'
@@ -27,4 +28,12 @@ it('refuses to replace an unmanaged container even with the exact name', async (
   await expect(new DockerManager('/tmp/runtime').ensureContainerRemoved()).rejects.toThrow('unmanaged container')
   expect(driver.stop).not.toHaveBeenCalled()
   expect(driver.remove).not.toHaveBeenCalled()
+})
+
+
+it('does not treat the legacy Streamlit image as a ready Electron API backend', async () => {
+  driver.listImages.mockResolvedValue([{ Labels: {} }])
+  expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(false)
+  driver.listImages.mockResolvedValue([{ Labels: { 'com.modelsathome.studio.backend-schema': '2' } }])
+  expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(true)
 })

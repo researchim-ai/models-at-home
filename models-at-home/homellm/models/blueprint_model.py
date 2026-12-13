@@ -35,7 +35,7 @@ class BlueprintLMConfig(PretrainedConfig):
 class BlueprintForCausalLM(PreTrainedModel, GenerationMixin):
     config_class = BlueprintLMConfig
     base_model_prefix = "blueprint_model"
-    _tied_weights_keys = ["lm_head.weight"]
+    _tied_weights_keys = {}
 
     def __init__(self, config: BlueprintLMConfig):
         super().__init__(config)
@@ -45,9 +45,17 @@ class BlueprintForCausalLM(PreTrainedModel, GenerationMixin):
         self.model, hidden_size = build_model_from_blueprint(self._blueprint)
         self.lm_head = nn.Linear(hidden_size, config.vocab_size, bias=False)
         
+        self._tied_weights_keys = {}
+        if config.tie_word_embeddings:
+            for block in self._blueprint.blocks:
+                if block.type == 'token_embedding' and self.lm_head.weight.shape == self.model.modules_dict[block.id].weight.shape:
+                    self._tied_weights_keys = {'lm_head.weight': f'model.modules_dict.{block.id}.weight'}
+                    break
         self.post_init()
 
-    def tie_weights(self):
+    def tie_weights(self, **kwargs):
+        if hasattr(super(), 'get_expanded_tied_weights_keys'):
+            return super().tie_weights(**kwargs)
         # An explicit final projection may change width; only compatible heads tie.
         if self.config.tie_word_embeddings:
             embedding = self.get_input_embeddings()

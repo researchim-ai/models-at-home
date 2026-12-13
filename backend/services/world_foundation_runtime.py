@@ -29,6 +29,9 @@ def preflight(c):
         image = seed_image(c)
         if info['provider'] == 'cosmos3':
             import importlib.util
+            missing=[name for name in ('diffusers','transformers','accelerate','cosmos_guardrail') if importlib.util.find_spec(name) is None]
+            if missing:
+                raise ValueError('Для Cosmos отсутствуют пакеты: '+', '.join(missing)+'. Установите полный Native Studio runtime (backend/requirements-native.txt) в используемый Python.')
             if c.get('model_path'):
                 root = Path(c['model_path'])
                 index = json.loads((root / 'model_index.json').read_text())
@@ -64,10 +67,11 @@ def preflight(c):
             from huggingface_hub import HfApi
             import os
             if not os.environ.get('HF_HUB_OFFLINE'):
-                from huggingface_hub.errors import GatedRepoError
+                from huggingface_hub.errors import GatedRepoError, HfHubHTTPError
                 try:
                     HfApi().auth_check('nvidia/Cosmos-1.0-Guardrail', repo_type='model')
-                except GatedRepoError as exc:
+                except (GatedRepoError,HfHubHTTPError) as exc:
+                    if not isinstance(exc,GatedRepoError) and getattr(getattr(exc,'response',None),'status_code',None) not in (401,403):raise
                     raise ValueError('Нужен доступ к nvidia/Cosmos-1.0-Guardrail на Hugging Face. Разрешите доступ в этом репозитории, затем выполните hf auth login в ML-окружении или задайте HF_TOKEN для backend.') from exc
             check('Runtime', 'pass', f'Cosmos3OmniPipeline; {torch.cuda.get_device_name(0)}')
             check('Weights', 'warning', 'Preflight does not load multi-GB weights. Generation/download use the exact selected revision; Hub access and guardrail model access are required.')

@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-26",
+  "scope": "Isolated Cosmos runtime installation, GPU numerical checks and preflight; guarded video generation not completed",
+  "versions": {
+    "torch": "2.9.1+cu128",
+    "torchvision": "0.24.1+cu128",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "cosmos-guardrail": "0.3.2",
+    "huggingface-hub": "1.33.0"
+  },
+  "isolated_installation": "NativeSetup cosmos flavor, managed CPython 3.12 and official cu128 wheels",
+  "worker_connection": "models/.world-runtime.json; API process restart not required",
+  "tiny_checkpoint_roundtrip_cuda": {
+    "checkpoint_roundtrip": true,
+    "parameters": 65328,
+    "prediction_shape": [
+      1,
+      4,
+      2,
+      4,
+      4
+    ],
+    "device": "cuda:0",
+    "dtype": "torch.bfloat16",
+    "gpu": "NVIDIA GeForce RTX 3090 Ti"
+  },
+  "pretrained_numerical_cuda": {
+    "model": "Cosmos3-Edge",
+    "pretrained": true,
+    "device": "NVIDIA GeForce RTX 3090 Ti",
+    "parameters": 3369657024,
+    "prediction_shape": [
+      1,
+      48,
+      2,
+      4,
+      4
+    ],
+    "action_influence_max_abs": 0.82763671875,
+    "finite": true,
+    "peak_memory_gb": 6.29535436630249,
+    "scope": "Numerical denoising/action-conditioning test only; no decoded media or full guarded video generation"
+  },
+  "runtime_preflight": {
+    "ready": false,
+    "checks": [
+      {
+        "name": "Preflight",
+        "status": "error",
+        "detail": "Нужен доступ к nvidia/Cosmos-1.0-Guardrail на Hugging Face. Разрешите доступ в этом репозитории, затем выполните hf auth login в ML-окружении или задайте HF_TOKEN для backend."
+      }
+    ]
+  },
+  "guardrail_access_http_status": 401,
+  "full_guarded_video_generation": "blocked by required Hugging Face Guardrail access/authentication",
+  "api_environment": {
+    "transformers": "4.57.3",
+    "torch": "2.7.0+cu126",
+    "backward_finite": true,
+    "unchanged": true
+  },
+  "tests": {
+    "frontend_passed": 94,
+    "frontend_optional_native_smoke_skipped": 1,
+    "backend_passed": 16,
+    "typecheck": "passed",
+    "vite_build": "passed"
+  },
+  "limitations": [
+    "Actual installation tested on Linux x64 / RTX 3090 Ti; Windows GPU installation not executed",
+    "Numerical forward is not a full guarded video-generation or training-quality test"
+  ]
+}

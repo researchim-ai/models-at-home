@@ -109,7 +109,7 @@ def _identity(c,hw):
 
 def profile_key(model_id,operation,c,hw):
     device,gpu=_identity(c,hw)
-    fields=('architecture','action_type','action_dim','discrete_classes','state_dim','image_size','sequence_length','latent_dim','hidden_dim','batch_size','mixed_precision','upsample','denoising_steps','num_frames','height','width','cpu_offload','task','game')
+    fields=('architecture','action_type','action_dim','discrete_classes','state_dim','image_size','sequence_length','latent_dim','hidden_dim','batch_size','mixed_precision','denoising_steps','num_frames','height','width','cpu_offload','task','game')
     return hashlib.sha256(json.dumps(dict(version=1,model=model_id,operation=operation,device=device,
         hardware=gpu['uuid'] if device=='cuda' and gpu else hw['cpu_name']+str(hw['cpu_threads']),
         gpu_ids=c.get('gpu_ids') or [0],cpu_threads=hw['cpu_threads'],recipe={k:c[k] for k in fields if k in c}),sort_keys=True).encode()).hexdigest()
@@ -200,11 +200,10 @@ def estimate(model_id,operation,c,hw,use_measurement=True):
         disk=(math.ceil(c['max_steps']/c['save_every'])*checkpoint+parameters*4/GIB)*1.2
         hints+=['Уменьшите batch, длину окна или размер кадра при нехватке памяти.','Несколько GPU не суммируются: текущий trainer использует одну выбранную GPU.']
     else:
-        parameters={'diamond_csgo':381638406 if c.get('upsample',True) else 330000000,'diamond_atari':4405955,
+        parameters={'diamond_atari':4405955,
             'cosmos3_edge':3369657024,'cosmos3_nano':16000000000,'cosmos3_super':64000000000}[model_id]
         train_lower=parameters*16/GIB
         if model_id=='diamond_atari':memory=[.25,.9];ram=[.45,1.2];disk=.12
-        elif model_id=='diamond_csgo':memory=[1.9,3.5] if c.get('upsample',True) else [1.6,2.7];ram=[2.,4.5];disk=3.1
         else:
             weights={'cosmos3_edge':8.2,'cosmos3_nano':36.,'cosmos3_super':130.}[model_id]
             work=(c.get('height',256)*c.get('width',448)/(256*448))*max(1,c.get('num_frames',49)/49)

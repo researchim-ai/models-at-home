@@ -1,0 +1,2 @@
+# Shared Studio Python; no feature-specific environment is needed.
+-r backend/requirements-unified.txt

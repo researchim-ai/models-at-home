@@ -1,0 +1,57 @@
+{
+  "workspace": "/tmp/mah-research-smoke-d7xmmipy",
+  "scope": "tiny/random CPU models and scripted policy; integration checks, not trained-model quality or GPU validation",
+  "checks": [
+    {
+      "operation": "/lab/evaluation",
+      "run_id": "lab_20261127_184553_b6066183",
+      "completed": true
+    },
+    {
+      "operation": "/lab/evaluation",
+      "run_id": "lab_20261127_184554_cb8331cd",
+      "completed": true
+    },
+    {
+      "operation": "/lab/evaluation",
+      "run_id": "lab_20261127_184554_3043415b",
+      "completed": true
+    },
+    {
+      "operation": "/lab/evaluation",
+      "run_id": "lab_20261127_184557_52c182d2",
+      "completed": true
+    },
+    {
+      "operation": "/lab/evaluation",
+      "run_id": "lab_20261127_184557_03324a69",
+      "completed": true
+    },
+    {
+      "operation": "/lab/interpretability",
+      "run_id": "lab_20261127_184557_03e1d257",
+      "completed": true
+    },
+    {
+      "operation": "/lab/data/versions",
+      "run_id": "agentdata_20261127_184600_37f540ba",
+      "completed": true
+    },
+    {
+      "operation": "/lab/data/mix",
+      "run_id": "agentdata_20261127_184600_a453b46b",
+      "completed": true
+    },
+    {
+      "operation": "/lab/data/audit",
+      "run_id": "lab_20261127_184600_c6c4c48e",
+      "completed": true
+    }
+  ],
+  "saved_prediction_accuracy": 0.5,
+  "queue_run_id": "lab_20261127_184601_f4ec2308",
+  "archive_bytes": 23112,
+  "archive_sha256": "d15fc5f0f282ae030dfe5cc972d44e245977c18921ff7ef35027ce51c402a11e",
+  "registered_experiments": 12,
+  "success": true
+}

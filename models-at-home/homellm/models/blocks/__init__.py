@@ -37,9 +37,10 @@ def _check_liger_available() -> bool:
             LigerLayerNorm,
             liger_rotary_pos_emb,
         )
-        _LIGER_RMSNORM = LigerRMSNorm
-        _LIGER_SWIGLU = LigerSwiGLUMLP
-        _LIGER_LAYERNORM = LigerLayerNorm
+        from homellm.models.device_safe_liger import DeviceSafeRMSNorm, DeviceSafeSwiGLU, DeviceSafeLayerNorm
+        _LIGER_RMSNORM = DeviceSafeRMSNorm
+        _LIGER_SWIGLU = DeviceSafeSwiGLU
+        _LIGER_LAYERNORM = DeviceSafeLayerNorm
         _LIGER_ROPE = liger_rotary_pos_emb
         _LIGER_AVAILABLE = True
         logger.info("✅ Liger Kernel доступен для Home моделей")
@@ -387,6 +388,8 @@ class RotaryEmbedding(nn.Module):
 
     def _set_cos_sin_cache(self, seq_len, device, dtype):
         self.max_seq_len_cached = seq_len
+        self._cache_device = torch.device(device)
+        self._cache_dtype = dtype
         t = torch.arange(self.max_seq_len_cached, device=device, dtype=self.inv_freq.dtype)
         freqs = torch.outer(t, self.inv_freq)
         # Different from paper, but using a different permutation in order to obtain the same calculation
@@ -396,8 +399,13 @@ class RotaryEmbedding(nn.Module):
 
     def forward(self, x, seq_len=None):
         # x: [bs, num_attention_heads, seq_len, head_size]
-        if seq_len > self.max_seq_len_cached:
-            self._set_cos_sin_cache(seq_len=seq_len, device=x.device, dtype=x.dtype)
+        seq_len = x.shape[-2] if seq_len is None else seq_len
+        if (seq_len > self.max_seq_len_cached or self._cache_device != x.device or self._cache_dtype != x.dtype):
+            # HF5 builds on meta and materializes non-persistent buffers without values.
+            # Buffers can be reused by a later attribution/backward pass.
+            with torch.inference_mode(False), torch.no_grad():
+                self.inv_freq = 1.0 / (self.base ** (torch.arange(0,self.dim,2,device=x.device,dtype=torch.float32)/self.dim))
+                self._set_cos_sin_cache(seq_len=max(seq_len,self.max_position_embeddings), device=x.device, dtype=x.dtype)
 
         return (
             self.cos_cached[:seq_len].to(dtype=x.dtype),

@@ -10,6 +10,11 @@ from textwrap import dedent
 ROOT = Path(__file__).resolve().parents[1] / 'models-at-home' / 'notebooks' / 'papers'
 PAPERS = []
 
+try:
+    from .notebook_mathematics import PAPER_MATH, math_cells
+except ImportError:
+    from notebook_mathematics import PAPER_MATH, math_cells
+
 
 def paper(slug, title, year, authors, url, topic, section, name, goal, context, math, steps, interpretation, exercises, answers, scope, prerequisite):
     PAPERS.append(dict(slug=slug, title=title, year=year, authors=authors, url=url, topic=topic, section=section,
@@ -638,8 +643,8 @@ paper('10-act', 'Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardw
  ['Вводный VLA, action chunks, Gaussian latent и KL.', 'Introductory VLA, action chunks, Gaussian latents, and KL.'])
 
 
-def build():
-    for index, item in enumerate(PAPERS):
+def build(items=None, root=ROOT, track='papers'):
+    for index, item in enumerate(PAPERS if items is None else items):
         for language_index, language in enumerate(('ru', 'en')):
             ru = language_index == 0
             def text(field):
@@ -655,6 +660,8 @@ def build():
             add('markdown', ('## Задача и идея\n\n' if ru else '## Problem and idea\n\n') + text('context'))
             add('markdown', ('## Граница воспроизведения\n\n' if ru else '## Reproduction boundary\n\n') + text('scope') + '\n\n' + ('Код написан для этого урока по математическим идеям статьи. Это не скопированный авторский репозиторий. Успех assertions подтверждает указанные свойства реализации, но не результаты статьи.' if ru else 'The code is an original educational implementation of mathematical ideas from the paper, not a copy of an author repository. Passing assertions verifies the stated implementation properties, not the paper’s results.'))
             add('markdown', ('## Формула → тензоры\n\n' if ru else '## Formula → tensors\n\n') + text('math'))
+            for kind, source in math_cells(item['slug'], language_index, item.get('math_detail')):
+                add(kind, source)
             add('code', dedent('''
                 %matplotlib inline
                 import math
@@ -667,6 +674,8 @@ def build():
                 plt.rcParams.update({'figure.figsize': (7, 3), 'axes.spines.top': False, 'axes.spines.right': False})
                 print('PyTorch:', torch.__version__, '| CPU | seed=42')
             ''').strip())
+            add('markdown', '## ' + ('Проверим расчёт вручную' if ru else 'Check the hand calculation'))
+            add('code', (item.get('math_detail') or PAPER_MATH[item['slug']])['numeric'])
             for explanation, code in item['steps']:
                 heading, body = explanation[language_index].split('. ', 1)
                 add('markdown', '## ' + heading + '\n\n' + body)
@@ -677,13 +686,13 @@ def build():
             add('markdown', ('## Что записать в лабораторный журнал\n\n' if ru else '## What to record in your lab notes\n\n') + ('- Гипотеза и изменённый параметр.\n- Seed, размер данных, число шагов и используемая precision.\n- Значения проверок до и после, график и объяснение расхождения с прогнозом.\n- Что этот эксперимент **не** позволяет заключить.\n\nСвязанный раздел доступен по кнопке «Открыть раздел студии» над уроком.' if ru else '- Hypothesis and changed parameter.\n- Seed, data size, step budget, and precision.\n- Before/after diagnostics, plot, and explanation of unexpected results.\n- What this experiment **does not** establish.\n\nUse “Open Studio workspace” above the lesson to continue in the related tools.'))
             metadata = {'kernelspec': {'display_name': 'Python 3', 'language': 'python', 'name': 'python3'},
                         'language_info': {'name': 'python'}, 'studio': {'lesson': True, 'language': language,
-                        'track': 'papers', 'title': text('name'), 'description': text('goal'), 'topic': item['topic'],
+                        'track': track, 'title': text('name'), 'description': text('goal'), 'topic': item['topic'],
                         'minutes': 50, 'level': 'intermediate', 'section': item['section'],
                         'paper': {'title': item['title'], 'authors': item['authors'], 'year': item['year'], 'url': item['url']}}}
-            path = ROOT / language / f"{item['slug']}.ipynb"
+            path = root / language / f"{item['slug']}.ipynb"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({'nbformat': 4, 'nbformat_minor': 5, 'metadata': metadata, 'cells': cells}, ensure_ascii=False, indent=2) + '\n')
-    print(f'Built {len(PAPERS) * 2} paper notebooks')
+    print(f'Built {len(PAPERS if items is None else items) * 2} {track} notebooks')
 
 
 if __name__ == '__main__':

@@ -48,7 +48,8 @@ def _check_liger_available():
     # LigerRMSNorm
     try:
         from liger_kernel.transformers import LigerRMSNorm
-        _LIGER_RMSNORM = LigerRMSNorm
+        from .device_safe_liger import DeviceSafeRMSNorm
+        _LIGER_RMSNORM = DeviceSafeRMSNorm
         logger.debug("✅ LigerRMSNorm доступен для Home моделей")
     except ImportError:
         _LIGER_RMSNORM = None
@@ -298,7 +299,7 @@ class FeedForward(nn.Module):
         gate = self.w1(x)  # gate_proj
         up = self.w3(x)    # up_proj
         
-        if self._liger_silumul is not None:
+        if self._liger_silumul is not None and gate.is_cuda:
             # 🦁 Liger fused path: silu(gate) * up в одном kernel
             hidden = self._liger_silumul.apply(gate, up)
         else:
@@ -359,6 +360,7 @@ class HomeModel(PreTrainedModel):
         )
         self.register_buffer("rope_cos", cos, persistent=False)
         self.register_buffer("rope_sin", sin, persistent=False)
+        self._rope_device = cos.device
         
         # Логируем Liger оптимизации
         if use_liger:
@@ -409,6 +411,13 @@ class HomeModel(PreTrainedModel):
         
         presents = [] if use_cache else None
         # Ensure RoPE buffers are on the same device as hidden_states
+        if self._rope_device != hidden_states.device:
+            with torch.inference_mode(False), torch.no_grad():
+                cos,sin=precompute_freqs_cis(self.config.hidden_size//self.config.num_attention_heads,
+                    self.config.max_position_embeddings,self.config.rope_theta)
+                self.rope_cos=cos.to(hidden_states.device)
+                self.rope_sin=sin.to(hidden_states.device)
+                self._rope_device=hidden_states.device
         cos_sin = (
             self.rope_cos.to(hidden_states.device),
             self.rope_sin.to(hidden_states.device),
@@ -455,7 +464,7 @@ class HomeModel(PreTrainedModel):
 class HomeForCausalLM(PreTrainedModel, GenerationMixin):
     config_class = HomeConfig
     base_model_prefix = "model"
-    _tied_weights_keys = ["lm_head.weight"]
+    _tied_weights_keys = {"lm_head.weight": "model.embed_tokens.weight"}
     _supports_gradient_checkpointing = True
     # Атрибуты для совместимости с vLLM TransformersForCausalLM
     _supports_cache_class = True
@@ -493,8 +502,10 @@ class HomeForCausalLM(PreTrainedModel, GenerationMixin):
         if hasattr(self.model, '_gradient_checkpointing_func'):
             delattr(self.model, '_gradient_checkpointing_func')
     
-    def tie_weights(self):
+    def tie_weights(self, **kwargs):
         """Привязать веса lm_head к embed_tokens."""
+        if hasattr(super(), 'get_expanded_tied_weights_keys'):
+            return super().tie_weights(**kwargs)
         self.lm_head.weight = self.model.embed_tokens.weight
 
     def get_input_embeddings(self):

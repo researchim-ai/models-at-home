@@ -1,0 +1,161 @@
+{
+  "date": "2026-11-27",
+  "platform": "Linux",
+  "openenv": [
+    {
+      "mode": "baseline",
+      "passed": true,
+      "real_server": true,
+      "model_is_scripted": false,
+      "runtime": "openenv-0.10.0",
+      "counts": {
+        "train": 3,
+        "validation": 0
+      },
+      "invalid": 0
+    },
+    {
+      "mode": "model",
+      "passed": true,
+      "real_server": true,
+      "model_is_scripted": true,
+      "runtime": "openenv-0.10.0",
+      "counts": {
+        "train": 3,
+        "validation": 0
+      },
+      "invalid": 0
+    },
+    {
+      "mode": "docker",
+      "passed": true,
+      "real_server": true,
+      "model_is_scripted": true,
+      "runtime": "openenv-0.10.0",
+      "counts": {
+        "train": 4,
+        "validation": 0
+      },
+      "invalid": 0
+    }
+  ],
+  "docker_direct_tool_check": {
+    "passed": true,
+    "image": "openenv/echo_env",
+    "digest": "sha256:347ce974ebbd0d3e8fb52809947ba91872e0e11d3ec857a5a920972aaacb2842",
+    "schema": {
+      "additionalProperties": false,
+      "description": "Call a specific tool via MCP.\n\nThis action triggers MCP's tools/call operation with the\nspecified tool name and arguments.",
+      "properties": {
+        "metadata": {
+          "additionalProperties": true,
+          "description": "Additional metadata for the action",
+          "title": "Metadata",
+          "type": "object"
+        },
+        "type": {
+          "const": "call_tool",
+          "default": "call_tool",
+          "description": "Action type discriminator",
+          "title": "Type",
+          "type": "string"
+        },
+        "tool_name": {
+          "description": "Name of the tool to call",
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "description": "Arguments to pass to the tool",
+          "title": "Arguments",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool_name"
+      ],
+      "title": "CallToolAction",
+      "type": "object"
+    },
+    "observation": {
+      "metadata": {},
+      "tool_name": "echo_message",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Hello Studio",
+            "annotations": null,
+            "meta": null
+          }
+        ],
+        "structured_content": {
+          "result": "Hello Studio"
+        },
+        "meta": {
+          "fastmcp": {
+            "wrap_result": true
+          }
+        },
+        "data": "Hello Studio",
+        "is_error": false
+      },
+      "error": null
+    }
+  },
+  "runtime_installer": {
+    "passed": true,
+    "ready": {
+      "openenv": "0.10.0",
+      "python": "/tmp/mah-openenv-installed-proof/bin/python"
+    }
+  },
+  "managed_collector": {
+    "passed": true,
+    "source": "scripted local collector; not an actual NeMo/Harbor/Verifiers run",
+    "saved_connection": "e97fb6ac69954f1390a49d60df73f9d4",
+    "run_id": "agentdata_20261127_134320_04b88206",
+    "counts": {
+      "train": 3,
+      "validation": 0
+    },
+    "metadata": {
+      "provider": "scripted-collector-proof",
+      "reward": 1
+    }
+  },
+  "browser_merge": {
+    "run_id": "agentdata_20261127_133550_93c9387f",
+    "passed": true,
+    "counts": {
+      "train": 39,
+      "validation": 0
+    },
+    "sources": [
+      "agentdata_20261127_133324_b8c1b2b7",
+      "agentdata_20261127_133301_e025661c",
+      "agentdata_20261127_133301_a9a79111"
+    ],
+    "duplicates": 0,
+    "search_and_full_record_checked": true
+  },
+  "browser_managed_collector": {
+    "run_id": "agentdata_20261127_134453_7cddd6c4",
+    "status": "completed",
+    "counts": {
+      "train": 3,
+      "validation": 0
+    },
+    "invalid": 0,
+    "source": "scripted local collector, selected from a saved connection in the UI"
+  },
+  "regression": {
+    "backend_passed": 399,
+    "frontend_passed": 124,
+    "frontend_skipped": 1,
+    "typecheck": "passed",
+    "production_build": "passed",
+    "additional_notes": "One optional installer smoke remains skipped in the existing frontend suite. Live OpenEnv installation and protocol checks were executed separately on Linux."
+  }
+}

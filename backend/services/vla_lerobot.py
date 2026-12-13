@@ -9,7 +9,7 @@ from backend.services.vla_policies import LEROBOT_VERSION
 def classes(kind):
     from importlib.metadata import version
     if version('lerobot') != LEROBOT_VERSION:
-        raise ValueError(f'Use lerobot=={LEROBOT_VERSION} in the isolated policy environment')
+        raise ValueError(f'Use lerobot=={LEROBOT_VERSION} in the Studio environment')
     if kind=='act':
         from lerobot.policies.act.configuration_act import ACTConfig
         from lerobot.policies.act.modeling_act import ACTPolicy

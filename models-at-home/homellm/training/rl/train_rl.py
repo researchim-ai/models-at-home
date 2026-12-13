@@ -361,9 +361,9 @@ def main():
                     run_unsloth_grpo(ui_config, metrics_logger)
                     return  # Успешно завершено
                 else:
-                    logger.warning("⚠️ Unsloth not available, falling back to models-at-home backend")
+                    raise RuntimeError("Unsloth was selected but is unavailable in this Python environment")
             except ImportError as e:
-                logger.warning(f"⚠️ Could not import unsloth_grpo: {e}. Falling back to models-at-home backend.")
+                raise RuntimeError("Selected Unsloth GRPO runtime could not be imported; no backend substitution was performed") from e
         
         # Извлекаем reward правила
         reward_rules = ui_config.get("grpo_reward_rules", [])
@@ -400,7 +400,7 @@ def main():
         config.max_new_tokens = ui_config["grpo_max_new_tokens"]
         config.temperature = ui_config["grpo_temperature"]
         config.learning_rate = ui_config["grpo_learning_rate"]
-        config.min_lr_ratio = float(ui_config.get("grpo_min_lr_ratio", getattr(config, "min_lr_ratio", 0.0)))
+        config.min_lr_ratio = float(ui_config.get("grpo_min_lr_ratio", ui_config.get("min_lr_ratio", getattr(config, "min_lr_ratio", 0.0))))
         # Лимиты обучения:
         # - max_prompts: "сколько примеров пройти" (понятно пользователю)
         # - max_steps: legacy лимит по optimizer steps (если кто-то ещё передаёт старый ключ)
@@ -528,11 +528,19 @@ def main():
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             config.output_dir = f"./output/grpo_gsm8k/{timestamp}"
     
-    config.save_steps = args.save_steps
-    config.log_steps = args.log_steps
+    config.save_steps = ui_config.get("save_every", args.save_steps) if ui_config else args.save_steps
+    config.log_steps = ui_config.get("log_every", args.log_steps) if ui_config else args.log_steps
     config.use_wandb = args.use_wandb
     config.wandb_project = args.wandb_project
     config.seed = args.seed
+    if ui_config:
+        config.warmup_steps = int(ui_config.get("warmup_steps", config.warmup_steps))
+        config.optimizer = ui_config.get("optimizer", "adamw")
+        config.optimizer_betas = tuple(ui_config.get("betas", (0.9, 0.95)))
+        config.optimizer_eps = float(ui_config.get("eps", 1e-8))
+        config.lr_schedule = ui_config.get("lr_schedule", "cosine")
+        config.weight_decay = float(ui_config.get("weight_decay", config.weight_decay))
+        config.max_grad_norm = float(ui_config.get("max_grad_norm", config.max_grad_norm))
     
     # Определяем модель
     model_name = args.model
@@ -553,7 +561,10 @@ def main():
         dataset_key = ui_config.get("grpo_dataset_key", "gsm8k_en")
         dataset_language = ui_config.get("grpo_dataset_language", "en")
         
-        if "GSM8K" in dataset_source or dataset_key in ("gsm8k_en", "gsm8k_ru"):
+        explicit_file = ui_config.get("grpo_dataset_path") or ui_config.get("data_path")
+        if explicit_file:
+            dataset_file = explicit_file
+        elif "GSM8K" in dataset_source or dataset_key in ("gsm8k_en", "gsm8k_ru"):
             dataset_file = None  # Используем GSM8K из HuggingFace
             max_samples = ui_config.get("grpo_max_samples", max_samples)
             # Определяем язык по ключу датасета
@@ -611,7 +622,7 @@ def main():
                             if fb in data:
                                 raw_prompt = data[fb]
                                 break
-                    raw_prompt = str(raw_prompt) if raw_prompt else ""
+                    raw_prompt = str(raw_prompt) if raw_prompt is not None else ""
                     
                     # Извлекаем референсный ответ с fallback
                     raw_answer = data.get(reference_field)
@@ -620,7 +631,9 @@ def main():
                             if fb in data:
                                 raw_answer = data[fb]
                                 break
-                    raw_answer = str(raw_answer) if raw_answer else ""
+                    raw_answer = str(raw_answer) if raw_answer is not None else ""
+                    if not raw_prompt.strip() or not raw_answer.strip():
+                        raise ValueError("Every GRPO row requires a nonempty prompt and reference answer")
                     
                     # Извлекаем финальный ответ (для GSM8K-стиля с ####)
                     ref_answer = raw_answer

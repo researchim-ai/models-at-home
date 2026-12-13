@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
-from backend.paths import get_project_root
+from backend.paths import get_project_root, bundled_runtime_root
 from backend.services import processes
 
 router = APIRouter()
@@ -283,11 +283,32 @@ class CellExecution(BaseModel):
     cell_id: str = Field(min_length=1, max_length=100)
 
 
-def _notebook_path(name: str) -> Path:
+def _notebook_path(name: str, *, for_write=False) -> Path:
     path = safe_child(NOTEBOOKS_DIR, name)
     if path.suffix != '.ipynb':
         raise HTTPException(400, 'Expected an .ipynb file')
+    if not for_write and not path.exists():
+        runtime = bundled_runtime_root()
+        if runtime:
+            shipped = safe_child(runtime / 'notebooks', name)
+            if shipped.is_file():
+                return shipped
     return path
+
+
+def _library_paths():
+    runtime = bundled_runtime_root()
+    roots = ([runtime / 'notebooks'] if runtime else []) + [NOTEBOOKS_DIR]
+    paths = {}
+    for root in roots:
+        for path in root.rglob('*.ipynb'):
+            if '.ipynb_checkpoints' not in path.parts:
+                relative = str(path.relative_to(root))
+                try:
+                    paths[relative] = _notebook_path(relative)
+                except HTTPException:
+                    continue
+    return paths
 
 
 def _read_notebook(path: Path):
@@ -345,23 +366,22 @@ def validate_notebook(payload: NotebookValidation):
 @router.get('/library')
 def notebook_library(lang: str = 'ru'):
     items = []
-    if NOTEBOOKS_DIR.exists():
-        for path in sorted(NOTEBOOKS_DIR.rglob('*.ipynb')):
-            if '.ipynb_checkpoints' in path.parts:
+    for relative, path in sorted(_library_paths().items()):
+        if '.ipynb_checkpoints' in path.parts:
+            continue
+        try:
+            notebook, _ = _read_notebook(_notebook_path(relative))
+            info = notebook.get('metadata', {}).get('studio', {})
+            if info.get('language') and info['language'] != ('ru' if lang.startswith('ru') else 'en'):
                 continue
-            try:
-                notebook, _ = _read_notebook(_notebook_path(str(path.relative_to(NOTEBOOKS_DIR))))
-                info = notebook.get('metadata', {}).get('studio', {})
-                if info.get('language') and info['language'] != ('ru' if lang.startswith('ru') else 'en'):
-                    continue
-                items.append({'path': str(path.relative_to(NOTEBOOKS_DIR)), 'title': info.get('title', path.stem),
-                              'description': info.get('description', ''), 'topic': info.get('topic', 'custom'),
-                              'minutes': info.get('minutes'), 'level': info.get('level', ''),
-                              'track': info.get('track', 'foundations' if info.get('lesson') else 'custom'),
-                              'paper': info.get('paper') if isinstance(info.get('paper'), dict) else None,
-                              'lesson': bool(info.get('lesson')), 'cells': len(notebook['cells'])})
-            except (HTTPException, OSError, ValueError):
-                continue
+            items.append({'path': relative, 'title': info.get('title', path.stem),
+                          'description': info.get('description', ''), 'topic': info.get('topic', 'custom'),
+                          'minutes': info.get('minutes'), 'level': info.get('level', ''),
+                          'track': info.get('track', 'foundations' if info.get('lesson') else 'custom'),
+                          'paper': info.get('paper') if isinstance(info.get('paper'), dict) else None,
+                          'lesson': bool(info.get('lesson')), 'cells': len(notebook['cells'])})
+        except (HTTPException, OSError, ValueError):
+            continue
     items.sort(key=lambda item: (not item['lesson'], item['path']))
     return {'notebooks': items, 'runtime': {'available': notebook_runtime.available(),
             'python': sys.version.split()[0], 'executable': sys.executable,
@@ -376,7 +396,7 @@ def notebook_document(path: str):
 
 @router.put('/document')
 def save_notebook(payload: NotebookWrite):
-    path = _notebook_path(payload.path)
+    path = _notebook_path(payload.path, for_write=True)
     try:
         _validate_notebook(payload.notebook)
     except (ValueError, TypeError) as exc:
@@ -384,8 +404,9 @@ def save_notebook(payload: NotebookWrite):
     if len(json.dumps(payload.notebook).encode()) > 10_000_000:
         raise HTTPException(413, 'Notebook exceeds the 10 MB editor limit')
     with _document_lock:
-        if path.exists():
-            _, revision = _read_notebook(path)
+        current = _notebook_path(payload.path)
+        if current.exists():
+            _, revision = _read_notebook(current)
             if payload.revision != revision:
                 raise HTTPException(409, 'Notebook changed on disk. Reopen it or save a copy.')
         elif payload.revision:

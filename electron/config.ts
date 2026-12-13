@@ -8,10 +8,12 @@ export interface AppConfig {
   backendMode: BackendMode
   dockerAutoBuild: boolean
   dockerGpu: boolean
+  nativeProfile?: 'cpu' | 'cuda128'
 }
 
 const DEFAULT_CONFIG: AppConfig = {
   backendMode: 'auto',
+  nativeProfile: 'cpu',
   dockerAutoBuild: true,
   dockerGpu: true,
 }
@@ -23,6 +25,10 @@ function validatePatch(value: unknown): Partial<AppConfig> {
   if ('backendMode' in raw) {
     if (!['native', 'docker', 'auto'].includes(String(raw.backendMode))) throw new Error('Invalid backend mode')
     next.backendMode = raw.backendMode as BackendMode
+  }
+  if ('nativeProfile' in raw) {
+    if (!['cpu', 'cuda128'].includes(String(raw.nativeProfile))) throw new Error('Invalid Native profile')
+    next.nativeProfile = raw.nativeProfile as 'cpu' | 'cuda128'
   }
   for (const key of ['dockerAutoBuild', 'dockerGpu'] as const) {
     if (key in raw) {

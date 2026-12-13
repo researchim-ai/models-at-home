@@ -1,0 +1,75 @@
+{
+  "checks": [
+    {
+      "id": "nemotron-terminal-skill-based-easy",
+      "revision": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9",
+      "status": "passed",
+      "source_rows": 1,
+      "sft_targets": 8,
+      "invalid": 0,
+      "teacher": "deepseek-ai/DeepSeek-V3.2"
+    },
+    {
+      "id": "nemotron-terminal-skill-based-medium",
+      "revision": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9",
+      "status": "passed",
+      "source_rows": 1,
+      "sft_targets": 5,
+      "invalid": 0,
+      "teacher": "deepseek-ai/DeepSeek-V3.2"
+    },
+    {
+      "id": "nemotron-terminal-skill-based-mixed",
+      "revision": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9",
+      "status": "passed",
+      "source_rows": 1,
+      "sft_targets": 5,
+      "invalid": 0,
+      "teacher": "deepseek-ai/DeepSeek-V3.2"
+    },
+    {
+      "id": "openthoughts-agent-sft",
+      "revision": "c5dc896981f4e3b7c5382669b1d1be0bc4b6a1a6",
+      "status": "passed",
+      "source_rows": 1,
+      "sft_targets": 2,
+      "invalid": 0,
+      "teacher": "QuantTrio/GLM-4.6-AWQ"
+    },
+    {
+      "id": "nemotron-terminal-pivot",
+      "revision": "eaef26944643644c8a3dbbf361ce6128142f5976",
+      "status": "passed",
+      "source_rows": 1,
+      "sft_targets": 1,
+      "invalid": 0,
+      "teacher": "zai-org/GLM-5.1"
+    },
+    {
+      "id": "nemotron-terminal-dataset-adapters",
+      "revision": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9",
+      "status": "schema_only",
+      "files": {
+        "dataset_adapters/code.parquet": 854731808,
+        "dataset_adapters/math.parquet": 3041499581,
+        "dataset_adapters/swe.parquet": 1162980685
+      },
+      "note": "Fields conversations/task verified in all three files. Payload read stopped because even the smallest first row group was approximately 855 MB."
+    }
+  ],
+  "checked_on": "2026-11-27",
+  "terminus": {
+    "space": "openenv/terminus_env",
+    "revision": "7a7f1ceba72b716b1ed38c2835a479c1f98483b2",
+    "runtime": "PAUSED",
+    "requires": "E2B_API_KEY",
+    "upstream_openenv": "0.15.0",
+    "managed_docker_enabled": false,
+    "live_environment_tested": false
+  },
+  "regression_checks": {
+    "backend_passed": 32,
+    "frontend_passed": 15,
+    "typescript": "passed"
+  }
+}

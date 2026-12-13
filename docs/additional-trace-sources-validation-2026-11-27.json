@@ -1,0 +1,150 @@
+[
+  {
+    "id": "open-swe-v2",
+    "repo": "nvidia/Open-SWE-Traces",
+    "passed": true,
+    "counts": {
+      "train": 8,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 1,
+    "revision": "4fa4c2ae9afc6b397bc50391d43450c79993c138",
+    "max_target_chars": 1757,
+    "has_tool_context": true,
+    "source_metadata": {
+      "teacher": {
+        "name": "Qwen3.8-Flash-Next",
+        "enable_thinking": true,
+        "reasoning_effort": "medium"
+      },
+      "resolved": 1,
+      "instance_id": "localstack_plux_pr9",
+      "trajectory_id": "8a3c4b73-03de-45b0-98d1-2465b31eab75",
+      "repo": "localstack/plux",
+      "repo_license": "Apache-2.0",
+      "source_dataset": "AweAI-Team/Scale-SWE"
+    }
+  },
+  {
+    "id": "swesmith-tool",
+    "repo": "SWE-bench/SWE-smith-trajectories",
+    "passed": true,
+    "counts": {
+      "train": 45,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4",
+    "max_target_chars": 2091,
+    "has_tool_context": true,
+    "source_metadata": {
+      "teacher": "claude-3-7-sonnet-20250219",
+      "resolved": true,
+      "instance_id": "django-money__django-money.835c1ab8.func_pm_ctrl_shuffle__viqnyl9u",
+      "trajectory_id": "django-money__django-money.835c1ab8.func_pm_ctrl_shuffle__viqnyl9u.8qa84d2e",
+      "repo": null,
+      "repo_license": null,
+      "source_dataset": null
+    }
+  },
+  {
+    "id": "r2egym-traces",
+    "repo": "R2E-Gym/R2EGym-SFT-Trajectories",
+    "passed": true,
+    "counts": {
+      "train": 29,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "63ab4eb37668f8be0104133c21d896bedbcf8404",
+    "max_target_chars": 1713,
+    "has_tool_context": true,
+    "source_metadata": null
+  },
+  {
+    "id": "adp-webshop",
+    "repo": "neulab/agent-data-collection",
+    "passed": true,
+    "counts": {
+      "train": 11,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "31a76bfb0124d77ae7322eabbb0171bf11ee2c67",
+    "max_target_chars": 259,
+    "has_tool_context": true,
+    "source_metadata": {
+      "trajectory_id": "webshop_0",
+      "conversion": "ADP OpenHands SFT",
+      "per_response_verified": false
+    }
+  },
+  {
+    "id": "adp-alfworld",
+    "repo": "neulab/agent-data-collection",
+    "passed": true,
+    "counts": {
+      "train": 52,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "31a76bfb0124d77ae7322eabbb0171bf11ee2c67",
+    "max_target_chars": 228,
+    "has_tool_context": true,
+    "source_metadata": {
+      "trajectory_id": "alfworld_0",
+      "conversion": "ADP OpenHands SFT",
+      "per_response_verified": false
+    }
+  },
+  {
+    "id": "adp-db",
+    "repo": "neulab/agent-data-collection",
+    "passed": true,
+    "counts": {
+      "train": 6,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "31a76bfb0124d77ae7322eabbb0171bf11ee2c67",
+    "max_target_chars": 358,
+    "has_tool_context": true,
+    "source_metadata": {
+      "trajectory_id": "db_0",
+      "conversion": "ADP OpenHands SFT",
+      "per_response_verified": false
+    }
+  },
+  {
+    "id": "adp-codeact",
+    "repo": "neulab/agent-data-collection",
+    "passed": true,
+    "counts": {
+      "train": 6,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "31a76bfb0124d77ae7322eabbb0171bf11ee2c67",
+    "max_target_chars": 1064,
+    "has_tool_context": true,
+    "source_metadata": {
+      "trajectory_id": "oct28_full6728/tabular/wiki_table_questions/nt-1710/claude-2/max5_p2+tool+cd",
+      "conversion": "ADP OpenHands SFT",
+      "per_response_verified": false
+    }
+  }
+]

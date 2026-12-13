@@ -1,0 +1,62 @@
+[
+  {
+    "task": "arithmetics",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "arithmetics",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "graph_pathfinding",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "graph_pathfinding",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "code_analysis",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "code_analysis",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "string_transduction",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "string_transduction",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "set_expression",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "set_expression",
+    "difficulty": 2,
+    "passed": true
+  },
+  {
+    "task": "table_qa",
+    "difficulty": 1,
+    "passed": true
+  },
+  {
+    "task": "table_qa",
+    "difficulty": 2,
+    "passed": true
+  }
+]

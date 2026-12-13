@@ -16,11 +16,10 @@ def test_invalid_vlm_python_has_actionable_error(monkeypatch, tmp_path):
         vlm_environment.python_command()
 
 
-def test_vlm_environment_prefers_modern_venv_and_falls_back(monkeypatch, tmp_path):
+def test_vlm_environment_ignores_legacy_side_environments(monkeypatch, tmp_path):
     monkeypatch.delenv('MAH_VLM_PYTHON', raising=False)
-    monkeypatch.setattr(vlm_environment, '__file__', str(tmp_path / 'backend' / 'services' / 'vlm_environment.py'))
     assert vlm_environment.python_command() == sys.executable
     path = tmp_path / '.venv-vlm' / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
     path.parent.mkdir(parents=True)
     path.write_text('placeholder')
-    assert vlm_environment.python_command() == str(path)
+    assert vlm_environment.python_command() == sys.executable

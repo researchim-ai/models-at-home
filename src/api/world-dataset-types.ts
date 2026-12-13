@@ -1,0 +1,5 @@
+export interface WorldDatasetConfig {dataset_path:string;val_data_path:string;action_type:string;action_dim:number;state_dim:number;discrete_classes:number[];image_size:number;sequence_length:number}
+export interface WorldDatasetPreset {id:string;name:string;repo_id:string;revision:string;description:string;description_en?:string;episodes:number;fps:number;camera:string;resolution:number[];action_dim:number;state_dim:number;license:string;domain:string;source:string;format:string}
+export interface PreparedWorldDataset {id:string;name:string;source:string;repo_id:string;revision:string;license:string;fps:number;episodes:number;frames:number;train_episodes:number;validation_episodes:number;config:WorldDatasetConfig}
+export interface WorldDatasetJob {run_id:string;dataset_id?:string;process_running:boolean;status:string;completed_episodes?:number;total_episodes?:number;frames?:number;current_file?:string;error?:string;dataset?:PreparedWorldDataset}
+export interface WorldDatasetPreview {episode_id:string;frames:string[];actions:unknown[];states:unknown[];transitions:number;rewards:unknown[];dones:unknown[]}

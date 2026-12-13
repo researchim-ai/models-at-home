@@ -1,0 +1,116 @@
+[
+  {
+    "id": "openthoughts3",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "61bcf9d4eb38b30295efc2021227a63cc5bb34c8",
+    "has_explicit_think_block": true,
+    "trace_metadata": null,
+    "target_chars": 41671
+  },
+  {
+    "id": "opencode-reasoning",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "20a1ca19c0d050fe9057fc08339d6b370ec1c67a",
+    "has_explicit_think_block": true,
+    "trace_metadata": null,
+    "target_chars": 9617
+  },
+  {
+    "id": "nebius-swe-traces",
+    "passed": true,
+    "counts": {
+      "train": 45,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 1,
+    "invalid": 0,
+    "revision": "35455389ab51bf5e2306bfd436ef72d0f98bf882",
+    "has_explicit_think_block": false,
+    "trace_metadata": {
+      "teacher": "Qwen3-Coder-480B-A35B-Instruct",
+      "resolved": 1,
+      "instance_id": "tianocore__edk2-pytool-library-372",
+      "trajectory_id": "chatcmpl-eb27c5fe3baa10d5272928b4e016d84f"
+    },
+    "target_chars": 2306
+  },
+  {
+    "id": "nemotron-agentic-v4",
+    "passed": true,
+    "counts": {
+      "train": 6,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "18b60c5a9925a85b6c45a6b6ca53e57a18701a51",
+    "has_explicit_think_block": true,
+    "trace_metadata": null,
+    "target_chars": 1756
+  },
+  {
+    "id": "nemotron-knowledge-v4",
+    "passed": true,
+    "counts": {
+      "train": 39,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "18b60c5a9925a85b6c45a6b6ca53e57a18701a51",
+    "has_explicit_think_block": true,
+    "trace_metadata": null,
+    "target_chars": 1904
+  },
+  {
+    "id": "synthetic2-traces",
+    "passed": true,
+    "counts": {
+      "train": 20,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "ce08df53d3da888aeb6cb4b8354f370576339949",
+    "has_explicit_think_block": true,
+    "trace_metadata": {
+      "teacher": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+      "source_model_average_reward": 0.5,
+      "per_response_verified": false
+    },
+    "target_chars": 117435
+  },
+  {
+    "id": "deepcoder-solutions",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "filtered": 0,
+    "invalid": 0,
+    "revision": "177913a7bd43791646ef6a43645caa3c871ab3db",
+    "has_explicit_think_block": false,
+    "trace_metadata": null,
+    "target_chars": 717
+  }
+]

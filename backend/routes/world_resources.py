@@ -15,7 +15,7 @@ PROJECT_ROOT=get_project_root(Path(__file__).resolve().parents[2]/'models-at-hom
 WORKER=Path(__file__).resolve().parents[1]/'services/world_resource_worker.py'
 
 class ResourceRequest(BaseModel):
-    model_id:Literal['latent_gru','rssm','diamond_csgo','diamond_atari','cosmos3_edge','cosmos3_nano','cosmos3_super']
+    model_id:Literal['latent_gru','rssm','diamond_atari','cosmos3_edge','cosmos3_nano','cosmos3_super']
     operation:Literal['train','inference']='train'
     config:dict=Field(default_factory=dict)
 

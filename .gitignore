@@ -287,3 +287,16 @@ final_model/
 !/build/icon.icns
 !/build/icons/
 !/build/icons/*.png
+
+# Local model-download receipts and progress metadata
+.downloads/
+
+# Isolated optional environment clients and their installed packages
+environment-runtimes/
+
+# Downloaded executable environment tasks and Docker build inputs
+environment-assets/
+
+# Private research workspace state and recoverable model artifacts
+.lab/
+.trash/

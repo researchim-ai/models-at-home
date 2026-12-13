@@ -340,7 +340,7 @@ class GPT2HomeForCausalLM(PreTrainedModel, GenerationMixin):
     """
     config_class = GPT2HomeConfig
     base_model_prefix = "model"
-    _tied_weights_keys = ["lm_head.weight"]
+    _tied_weights_keys = {"lm_head.weight": "model.wte.weight"}
     _supports_gradient_checkpointing = True
     # Атрибуты для совместимости с vLLM TransformersForCausalLM
     _supports_cache_class = True
@@ -376,8 +376,10 @@ class GPT2HomeForCausalLM(PreTrainedModel, GenerationMixin):
         if hasattr(self.model, '_gradient_checkpointing_func'):
             delattr(self.model, '_gradient_checkpointing_func')
 
-    def tie_weights(self):
+    def tie_weights(self, **kwargs):
         """Привязать веса lm_head к wte."""
+        if hasattr(super(), 'get_expanded_tied_weights_keys'):
+            return super().tie_weights(**kwargs)
         self.lm_head.weight = self.model.wte.weight
 
     def get_input_embeddings(self):

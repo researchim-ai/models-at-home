@@ -15,9 +15,15 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from backend.services.pipelines.stages import stage_for
+from backend.services.accelerators.runtime import configure_native_policy, validate_text_backend
+from backend.services.posttraining import objective
+from backend.services.rewards.registry import EXTENSIONS
+from backend.routes.policy import SecondaryReward, TextReward, ObjectiveId, validate_native_policy
 from pydantic import BaseModel, ConfigDict, model_validator, Field
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes, metrics as run_metrics
+from backend.services.text_environment import python_command as training_python
 
 router = APIRouter()
 
@@ -108,7 +114,7 @@ class TrainingRequest(BaseModel):
     sft_packing: bool = False
     sft_train_on_completions_only: bool = False
     # GRPO
-    grpo_algorithm: str = "grpo"
+    grpo_algorithm: ObjectiveId = 'grpo'
     grpo_group_size: int = 8
     grpo_temperature: float = 0.7
     grpo_max_new_tokens: int = 512
@@ -121,8 +127,22 @@ class TrainingRequest(BaseModel):
     grpo_learning_rate: float = 0.0
     grpo_max_steps: int = 0
     grpo_max_optim_steps: int = 0
-    grpo_reward_fn: str = "exact_match"
+    grpo_secondary_reward: SecondaryReward | None = None
+    grpo_reward_fn: TextReward = "exact_match"
+    grpo_reward_rules: list[dict] = []
     grpo_dataset_path: str = ""
+    llm_grpo_worker_version: int = 1
+    seed: int = Field(default=42, ge=0)
+    grpo_max_refill_rounds: int = Field(default=3, ge=0, le=100)
+    grpo_overlong_buffer: int = Field(default=0, ge=0)
+    grpo_overlong_penalty: float = Field(default=-1.0, le=0)
+    sdpo_success_threshold: float = Field(default=0.5, ge=0)
+    sdpo_alpha: float = Field(default=0.5, ge=0, le=1)
+    sdpo_loss_weight: float = Field(default=1.0, ge=0)
+    sdpo_ema_rate: float = Field(default=0.0, ge=0, le=1)
+    sdpo_full_logit_distillation: bool = False
+    sdpo_distillation_topk: int | None = Field(default=None, gt=0)
+
 
 
     @model_validator(mode="before")
@@ -152,6 +172,7 @@ def start_training(req: TrainingRequest):
     config = req.model_dump()
     try:
         _normalize_and_validate_training_config(config)
+        worker_python = training_python(config)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
@@ -184,21 +205,12 @@ def start_training(req: TrainingRequest):
     atomic_json(run_dir / "metrics.json", initial_metrics)
 
     env = os.environ.copy()
+    env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
 
-    if req.stage == "grpo":
-        cmd = [sys.executable, str(Path(__file__).parent.parent / "services" / "grpo_worker.py"), "--config", str(run_dir / "config.json")]
-    else:
-        cmd = [
-            sys.executable,
-            str(Path(__file__).parent.parent / 'services' / 'text_worker.py'),
-            "--config",
-            str(run_dir / "config.json"),
-            "--metrics",
-            str(run_dir / "metrics.json"),
-        ]
+    cmd = stage_for('llm', req.stage).command(worker_python, run_dir)
 
     if accel_config:
-        launch = [sys.executable, '-m', 'accelerate.commands.launch', '--config_file', accel_config,
+        launch = [worker_python, '-m', 'accelerate.commands.launch', '--config_file', accel_config,
                   '--mixed_precision', 'no' if req.fp16_pure and req.mixed_precision == 'fp16' else req.mixed_precision]
         if req.gpu_ids:
             launch += ['--num_processes', str(len(req.gpu_ids))]
@@ -373,6 +385,7 @@ def run_logs(run_id: str, lines: int = 500):
 class ResumeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     max_steps: int | None = Field(default=None, gt=0)
+    max_prompts: int | None = Field(default=None, gt=0)
 
 
 @router.post("/runs/{run_id}/continue")
@@ -387,8 +400,8 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
     config = json.loads(config_file.read_text())
     if config.get('stage') == 'sft' and config.get('training_backend') == 'unsloth':
         raise HTTPException(400, 'This Unsloth runtime does not support checkpoint resume')
-    if config.get("stage") == "grpo":
-        raise HTTPException(400, "This GRPO runtime does not support checkpoint resume")
+    if config.get("stage") == "grpo" and config.get('llm_grpo_worker_version') != 1:
+        raise HTTPException(400, "Legacy/TRL/distributed GRPO checkpoints cannot resume in the native text engine")
     if config.get('stage') == 'vlm_grpo' and config.get('vlm_worker_version') != 3:
         raise HTTPException(400, 'Legacy reward-filtered SFT or TRL checkpoints cannot resume as native VLM GRPO; start a new policy run')
     if config.get('stage') == 'vla_sft' and config.get('vla_worker_version') != 1:
@@ -408,6 +421,9 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
     if config.get('stage') == 'world_model':
         from backend.routes.world_models import complete_checkpoint
         checkpoints = [p for p in checkpoints if complete_checkpoint(p)]
+    if config.get('stage') == 'grpo':
+        from backend.services.llm_native_trainer import complete_checkpoint
+        checkpoints = [p for p in checkpoints if complete_checkpoint(p)]
     if config.get('stage') == 'vlm_grpo':
         checkpoints = [p for p in checkpoints if (p / 'native_manifest.json').is_file() and (p / 'native_state.pt').is_file()]
     if not checkpoints:
@@ -416,8 +432,18 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
         match = re.search(r"(?:step|-)(\d+)$", path.name)
         return (int(match.group(1)) if match else -1, path.stat().st_mtime)
     checkpoint = max(checkpoints, key=checkpoint_step)
+    if options and options.max_prompts is not None:
+        if config.get('stage') != 'grpo':
+            raise HTTPException(400, 'max_prompts applies only to native LLM GRPO')
+        config['grpo_max_prompts'] = options.max_prompts
+    if config.get('stage') == 'grpo':
+        manifest=json.loads((checkpoint/'native_manifest.json').read_text())
+        if manifest.get('cursor',0) >= config.get('grpo_max_prompts',1000) and manifest.get('pending_completions',0) == 0:
+            raise HTTPException(400, 'GRPO generation budget is exhausted; increase max_prompts to continue training')
     if options and options.max_steps is not None:
         config["max_steps"] = options.max_steps
+        if config.get('stage') == 'grpo':
+            config['grpo_max_steps'] = config['grpo_max_optim_steps'] = options.max_steps
         config["training_mode"] = "steps"
     if config.get("training_mode", "steps") == "steps" and checkpoint_step(checkpoint)[0] >= config.get("max_steps", 0):
         raise HTTPException(400, "The checkpoint has reached max_steps; provide a larger max_steps to extend training")
@@ -514,6 +540,8 @@ def _resolve_existing_path(value: str, *, label: str) -> str:
 def _normalize_and_validate_training_config(config: dict) -> None:
     """Make UI/API config compatible with the legacy training workers."""
     stage = config.get("stage", "pretrain")
+    if config.get('grpo_algorithm') == 'drgrpo':
+        config['grpo_algorithm'] = 'dr_grpo'
     if config.get('model_type') == 'blueprint' and stage == 'pretrain':
         from backend.services.blueprints import validate
         spec = config.get('model_blueprint_spec')
@@ -529,11 +557,7 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         config['vocab_size'] = spec['vocab_size']
     if len(set(config.get('gpu_ids', []))) != len(config.get('gpu_ids', [])):
         raise ValueError('gpu_ids must be unique')
-    if config.get('training_backend') == 'unsloth':
-        if stage not in ('sft', 'grpo'):
-            raise ValueError('Unsloth is only supported for SFT and GRPO')
-        if stage == 'sft' and config.get('resume_from_checkpoint'):
-            raise ValueError('This Unsloth runtime does not support checkpoint resume')
+    validate_text_backend(config)
 
     if stage == "pretrain" and config.get("model_type") == "hf":
         source = config.get("model_id") or config.get("base_model_path") or config.get("model_path")
@@ -577,12 +601,48 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             raise ValueError('Rotary attention requires an even head dimension')
     if any(g < 0 for g in config.get("gpu_ids", [])):
         raise ValueError("gpu_ids must be non-negative")
+    if stage == "grpo":
+        if config.get('optimizer') not in ('adamw', 'adamw_8bit'):
+            raise ValueError('GRPO supports adamw and adamw_8bit optimizers')
+        if config.get('optimizer') == 'adamw_8bit' and config.get('parallel_mode', 'single') not in ('single', 'multi_gpu'):
+            raise ValueError('GRPO with DeepSpeed/FSDP requires adamw')
+        if config.get('training_mode') == 'epochs':
+            raise ValueError('GRPO requires an explicit optimizer step budget (training_mode=steps)')
+        for key in ('grpo_group_size', 'grpo_prompt_batch_size', 'grpo_train_batch_size', 'grpo_max_new_tokens', 'grpo_max_prompts'):
+            if config.get(key, 0) <= 0:
+                raise ValueError(f'{key} must be positive')
+        if config['grpo_train_batch_size'] > config['grpo_prompt_batch_size'] * config['grpo_group_size']:
+            raise ValueError('GRPO train batch cannot exceed the number of generated completions per rollout')
+        if config['grpo_group_size'] < 2 or config['grpo_temperature'] <= 0:
+            raise ValueError('GRPO requires group size >= 2 and positive temperature')
+        if config['grpo_kl_weight'] < 0 or not 0 < config['grpo_clip_eps_low'] < 1 or config['grpo_clip_eps_high'] <= 0:
+            raise ValueError('Invalid GRPO KL/clipping parameters')
+        if any(config.get(key, 0) < 0 for key in ('grpo_max_steps', 'grpo_max_optim_steps', 'grpo_learning_rate')):
+            raise ValueError('GRPO step counts and learning rate must not be negative')
+        if config.get('grpo_reward_fn') == 'custom' and not any(rule.get('enabled', True) for rule in config.get('grpo_reward_rules', [])):
+            raise ValueError('Custom reward requires enabled grpo_reward_rules; dataset metadata alone is not an executable reward')
+        config['llm_grpo_worker_version'] = 1 if config.get('parallel_mode', 'single') == 'single' and not (config.get('fp16_pure') and config.get('mixed_precision') == 'fp16') else 0
+        if config.get('grpo_reward_fn') in EXTENSIONS or config.get('grpo_secondary_reward'):
+            if not config['llm_grpo_worker_version']:
+                raise ValueError('Scalar rewards require single-device native training without pure FP16')
+            if config.get('grpo_reward_rules'):
+                raise ValueError('Scalar rewards cannot be combined with grpo_reward_rules')
+        if not config['llm_grpo_worker_version'] and objective(config['grpo_algorithm']).native_only:
+            raise ValueError('This objective requires single-device native training without pure FP16')
+        if config['llm_grpo_worker_version'] == 1:
+            configure_native_policy(config)
+            validate_native_policy(config)
+        if config['llm_grpo_worker_version'] == 0 and config.get('training_backend') == 'unsloth':
+            raise ValueError('Native Unsloth GRPO supports one selected GPU with standard AMP (disable fp16_pure)')
+
     if stage == "grpo" and config.get("resume_from_checkpoint"):
-        raise ValueError("This GRPO runtime does not support checkpoint resume")
+        from backend.services.llm_native_trainer import complete_checkpoint
+        if config.get('llm_grpo_worker_version') != 1 or not complete_checkpoint(config['resume_from_checkpoint']):
+            raise ValueError('Resume requires a complete native LLM GRPO checkpoint; legacy/TRL checkpoints are incompatible')
     if config.get("resume_from_checkpoint"):
         config["resume_from_checkpoint"] = _resolve_existing_path(config["resume_from_checkpoint"], label="checkpoint")
 
-    if stage == "grpo" and config.get("training_backend") != "unsloth" and config.get("grpo_group_size", 8) < 8:
+    if stage == "grpo" and config.get('llm_grpo_worker_version') == 0 and config.get("grpo_group_size", 8) < 8:
         raise ValueError("This GRPO runtime requires grpo_group_size >= 8")
 
     # React uses dataset_path; legacy workers use data_path.
@@ -667,6 +727,8 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         config["max_steps"] = 0
 
     if stage == "grpo":
+        config['use_4bit'] = config.get('tuning_method') == 'qlora'
+        config['use_8bit'] = False
         config["grpo_learning_rate"] = float(config.get("grpo_learning_rate") or config.get("learning_rate") or 5e-6)
         config["learning_rate"] = config["grpo_learning_rate"]
         grpo_steps = int(
@@ -679,7 +741,8 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             config["grpo_max_optim_steps"] = grpo_steps
             config["grpo_max_steps"] = grpo_steps
             config["max_steps"] = grpo_steps
-        if config.get("grpo_reward_fn") and not config.get("grpo_reward_rules"):
+        if (config.get("grpo_reward_fn") and config["grpo_reward_fn"] not in EXTENSIONS
+                and not config.get("grpo_secondary_reward") and not config.get("grpo_reward_rules")):
             reward_fn = str(config.get("grpo_reward_fn"))
             config["grpo_reward_rules"] = [{"type": reward_fn}]
 

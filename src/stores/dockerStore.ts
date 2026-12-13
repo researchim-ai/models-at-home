@@ -14,6 +14,7 @@ interface DockerState {
     backendMode: BackendMode
     dockerAutoBuild: boolean
     dockerGpu: boolean
+    nativeProfile?: 'cpu' | 'cuda128'
   } | null
 
   setStatus: (status: DockerState['status']) => void

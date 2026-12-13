@@ -39,9 +39,9 @@ def test_unknown_hardware_and_scaling():
 
 
 def test_pretrained_tuning_is_not_claimed():
-    result=r.estimate('diamond_csgo','train',{},hw())
+    result=r.estimate('diamond_atari','train',{},hw())
     assert result['status']=='unsupported' and result['eta'] is None
-    assert result['memory_gib']==[None,None] and result['training_state_lower_bound_gib']>5
+    assert result['memory_gib']==[None,None] and result['training_state_lower_bound_gib']>.05
 
 
 def test_measurement_reuse_invalidation_and_eta(tmp_path):
@@ -92,5 +92,5 @@ def test_validation_counts_follow_window_shape(tmp_path):
 
 def test_existing_local_weights_do_not_need_downloading_twice(tmp_path):
     h=hw();h['cache_disk_free_gib']=.001
-    report=r.estimate('diamond_csgo','inference',dict(device='cpu',model_path=str(tmp_path)),h)
+    report=r.estimate('diamond_atari','inference',dict(device='cpu',model_path=str(tmp_path)),h)
     assert report['status']=='likely_fit' and report['disk_required_gib']==.05

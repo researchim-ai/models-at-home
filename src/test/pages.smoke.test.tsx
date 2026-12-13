@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import React from 'react'
-import { render, waitFor, screen, fireEvent, act } from '@testing-library/react'
+import { within, render, waitFor, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '@/App'
@@ -76,6 +76,15 @@ const agentRuns = {
 }
 
 function payloadFor(url: string): unknown {
+  if (url.includes('/environments/data/catalog')) return {datasets:[],generators:[],frameworks:[],reasoning_gym_available:false}
+
+  if(url.includes('/training/objectives')) return ['grpo','sdpo','rank_grpo'].map(id=>({id,label:id.toUpperCase(),native_only:id==='rank_grpo'}))
+  if(url.includes('/diffusion/catalog')) return {models:[{
+    id:'native_unet', name:'Native U-Net', kind:'image', family:'native_ddpm',
+    methods:['full'], repo_id:'', parameters:1000, description:'Train a U-Net', license:'MIT'
+  }]}
+  if(url.includes('/diffusion/jobs')) return {runs:[]}
+  if(url.endsWith('/models/downloads')) return {id:'cached',status:'ready',path:'/cache/test-model'}
   if (url.includes('/world-models/resources/')) return { status: 'likely_fit', device: 'cpu', hardware: {ram_available_gib: 32, ram_total_gib:64, cpu_threads:4, disk_free_gib:100, cache_disk_free_gib:100}, memory_gib:[1,2], ram_gib:[1,2], reasons:[], warnings:[], hints:[], training_supported:true, benchmark_supported:true }
   if (url.includes('/agent/sessions')) return { sessions: [legacySession, modernSession] }
   if (url.includes('/agent/tools')) return agentTools
@@ -156,12 +165,14 @@ function renderAt(path: string) {
 }
 
 const routes = [
-  { path: '/', name: 'TrainingStudio', content: /Readiness/ },
+  { path: '/environments', name: 'Environments', content: /Training environments & data/ },
+  { path: '/', name: 'TrainingStudio', content: /readiness/i },
   { path: '/vlm', name: 'VLMStudio', content: /VLM Stage/ },
-  { path: '/vla', name: 'VLAStudio', content: /VLA Configuration/ },
+  { path: '/vla', name: 'VLAStudio', content: /Turn demonstrations into action policies/ },
   { path: '/builder', name: 'ModelBuilder', content: /Saved Blueprints/ },
-  { path: '/world-models', name: 'WorldModelsStudio', content: /World Models Studio/ },
-  { path: '/study', name: 'StudyCenter', content: /Select a document from the sidebar/ },
+  { path: '/world-models', name: 'WorldModelsStudio', content: /Explore local pretrained worlds/ },
+  { path: '/diffusion', name: 'DiffusionStudio', content: /Generate images and text, train small models/ },
+  { path: '/study', name: 'StudyCenter', content: /Understand how models work/ },
   { path: '/notebooks', name: 'Notebooks', content: /Learning Lab/ },
   { path: '/agent', name: 'AgentStudio', content: /llama-server/ },
   { path: '/settings', name: 'Settings', content: /Configure your studio preferences/ },
@@ -194,6 +205,27 @@ describe('page smoke tests', () => {
           timeout: 5000,
         })
         await screen.findByText(route.content, {}, { timeout: 5000 })
+        if (['/', '/vlm', '/vla', '/world-models', '/diffusion'].includes(route.path)) {
+          const launch = screen.getAllByRole('tab')[0]
+          expect(launch).toHaveTextContent('Launch')
+          expect(launch).toHaveAttribute('aria-selected','true')
+          const workflow = within(screen.getByRole('region',{name:'Training preparation'}))
+          const steps = workflow.getAllByRole('listitem')
+          expect(steps).toHaveLength(4)
+          const labels=['Model','Data','Parameters','Check and launch']
+          labels.forEach((label,i)=>expect(steps[i]).toHaveTextContent(label))
+          for (const [i,target] of ['model','data','parameters'].entries()) {
+            const button=within(steps[i]).getByRole('button')
+            await waitFor(()=>expect(button).toBeEnabled())
+            fireEvent.click(button)
+            const field=route.path==='/diffusion' && i>0
+              ? screen.getByLabelText(i===1?'Diffusion dataset':'Batch size')
+              : document.querySelector(`[data-training-field="${target}"]`)
+            await waitFor(()=>expect(field).toHaveFocus())
+            expect(launch).toHaveAttribute('aria-selected','true')
+          }
+          expect(workflow.getByRole('button',{name:'Start Training'})).toBeDisabled()
+        }
       } catch (err) {
         renderError = err
       }
@@ -223,7 +255,7 @@ describe('page smoke tests', () => {
     try {
       fireEvent.click(await screen.findByRole('button', { name: 'token_embedding' }))
       fireEvent.click(screen.getByRole('button', { name: 'Train this model' }))
-      await screen.findByText(/Readiness/)
+      await screen.findByText(/readiness/i)
       const config = useTrainingStore.getState().config
       expect(config.model_type).toBe('blueprint')
       expect(config.model_blueprint).toBe('/workspace/blueprints/my_model.json')
@@ -279,10 +311,11 @@ describe('page smoke tests', () => {
     try {
       await screen.findByText('Loss 0.42000')
       expect(screen.getByRole('alert')).toHaveTextContent('Image missing')
-      const grpo = screen.getByRole('option', { name: /^VLM GRPO$/i })
+      const grpo = screen.getByRole('option', { name: /VLM GRPO$/i })
       expect(grpo).toBeEnabled()
       fireEvent.change(grpo.closest('select')!, { target: { value: 'vlm_grpo' } })
       expect(screen.getByLabelText('VLM GRPO algorithm')).toHaveValue('grpo')
+      await screen.findByRole('option',{name:'RANK_GRPO'})
       fireEvent.change(screen.getByLabelText('VLM GRPO algorithm'), { target: { value: 'sdpo' } })
       expect(screen.getByLabelText('VLM GRPO algorithm')).toHaveValue('sdpo')
       fireEvent.change(screen.getByLabelText('VLM backend'), { target: { value: 'unsloth' } })
@@ -321,27 +354,52 @@ describe('page smoke tests', () => {
     const requests: { url: string; body: Record<string, unknown> }[] = []
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url=String(input);const body=JSON.parse(String(init?.body??'{}'));requests.push({url,body})
-      if(url.endsWith('/foundation/models')) return makeResponse({models:[{id:'diamond_csgo',name:'DIAMOND CS:GO',provider:'diamond',tasks:['local_play'],local_weights:true}],domains:{}})
-      if(url.endsWith('/play/start')) return makeResponse({session_id:'c'.repeat(32),frame:'data:image/png;base64,x',step:0,action_names:['w']})
+      if(url.endsWith('/foundation/models')) return makeResponse({models:[{id:'diamond_atari',name:'DIAMOND Atari',provider:'diamond',tasks:['local_play'],local_weights:true}],domains:{}})
+      if(url.endsWith('/play/start')) return makeResponse({session_id:'c'.repeat(32),frame:'data:image/png;base64,x',step:0,action_names:['NOOP','FIRE','RIGHT','LEFT']})
       if(url.endsWith('/play/step')) return makeResponse({frame:'data:image/png;base64,y',step:1,seconds:.1})
       if(url.endsWith('/play/reset')) return makeResponse({frame:'data:image/png;base64,x',step:0})
       return makeResponse(payloadFor(url))
     })
     const {queryClient,unmount}=renderAt('/world-models')
     try {
+      fireEvent.click(await screen.findByRole('tab',{name:'Готовые модели'}))
+      await screen.findByRole('option',{name:'DIAMOND Atari'})
+      fireEvent.change(screen.getByLabelText('Foundation model'),{target:{value:'diamond_atari'}})
       const load=await screen.findByRole('button',{name:'Загрузить модель'})
+      await waitFor(()=>expect(load).toBeEnabled())
       expect(screen.queryByRole('option',{name:/Genie/})).toBeNull()
       fireEvent.click(load)
       await waitFor(()=>expect(screen.getByRole('button',{name:'Играть'})).toBeEnabled())
-      fireEvent.pointerDown(screen.getByRole('button',{name:'W'}))
+      fireEvent.pointerDown(screen.getByRole('button',{name:'RIGHT'}))
       fireEvent.click(screen.getByRole('button',{name:'Один шаг'}))
       await screen.findByText(/Шаг 1/)
-      expect(requests.find(r=>r.url.endsWith('/play/step'))?.body).toMatchObject({keys:['w'],session_id:'c'.repeat(32)})
+      expect(requests.find(r=>r.url.endsWith('/play/step'))?.body).toMatchObject({action:2,session_id:'c'.repeat(32)})
       fireEvent.click(screen.getByRole('button',{name:'Сбросить сцену'}))
       await screen.findByText(/Шаг 0/)
       unmount()
       await waitFor(()=>expect(requests.some(r=>r.url.endsWith('/play/stop'))).toBe(true))
       expect(capturedErrors).toHaveLength(0)
+    } finally {queryClient.clear()}
+  })
+
+  it('opens world datasets first and transfers dataset contracts into training', async () => {
+    const config={dataset_path:'/prepared/train.jsonl',val_data_path:'/prepared/validation.jsonl',action_type:'continuous',action_dim:14,state_dim:14,discrete_classes:[],image_size:64,sequence_length:4}
+    vi.mocked(fetch).mockImplementation(async input=>{
+      const url=String(input)
+      if(url.endsWith('/world-models/datasets/local'))return makeResponse({datasets:[{id:'worlddata_test',name:'ALOHA prepared',train_episodes:4,validation_episodes:1,frames:640,fps:50,config}]})
+      return makeResponse(payloadFor(url))
+    })
+    const {queryClient}=renderAt('/world-models')
+    try {
+      expect(await screen.findByRole('tab',{name:'Launch'})).toHaveAttribute('aria-selected','true')
+      fireEvent.click(screen.getByRole('tab',{name:'Датасеты'}))
+      fireEvent.click(await screen.findByRole('button',{name:/^(Использовать для обучения|Use for training)$/}))
+      expect(screen.getByRole('tab',{name:'Launch'})).toHaveAttribute('aria-selected','true')
+      expect(screen.getByLabelText('Train JSONL')).toHaveValue('/prepared/train.jsonl')
+      expect(screen.getByLabelText('Validation JSONL')).toHaveValue('/prepared/validation.jsonl')
+      expect(screen.getByLabelText('Координаты действия')).toHaveValue(14)
+      expect(screen.getByLabelText('State dim')).toHaveValue(14)
+      expect(screen.getByRole('button',{name:'Start Training'})).toBeDisabled()
     } finally {queryClient.clear()}
   })
 
@@ -357,15 +415,16 @@ describe('page smoke tests', () => {
     })
     const { queryClient } = renderAt('/world-models')
     try {
-      fireEvent.click(await screen.findByRole('tab', { name: 'Обучение' }))
-      const start = await screen.findByRole('button', { name: 'Обучать' })
+      fireEvent.click(await screen.findByRole('tab', { name: 'Launch' }))
+      const start = await screen.findByRole('button', { name: 'Start Training' })
       expect(start).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить данные' }))
+      fireEvent.change(screen.getByLabelText('Train JSONL'),{target:{value:'/episodes/train.jsonl'}})
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
       await waitFor(() => expect(checks).toBe(1))
       fireEvent.change(screen.getByLabelText('Переходов в окне'), { target: { value: '6' } })
       await act(async () => resolveCheck(makeResponse({ ready: true, checks: [] })))
       expect(start).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить данные' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
       await act(async () => resolveCheck(makeResponse({ ready: true, checks: [] })))
       await waitFor(() => expect(start).not.toBeDisabled())
       fireEvent.click(start)
@@ -377,7 +436,9 @@ describe('page smoke tests', () => {
 
   it('selects standalone VLA policies with their actual action contracts and clears the preflight gate', async () => {
     let checked:Record<string,unknown>|null=null
+    const downloads:Record<string,unknown>[]=[]
     vi.mocked(fetch).mockImplementation(async (input,options)=>{
+      if(String(input).endsWith('/models/downloads'))downloads.push(JSON.parse(String(options?.body)))
       if(String(input).endsWith('/vla/preflight')){checked=JSON.parse(String(options?.body));return makeResponse({ready:true,checks:[],sample:null})}
       return makeResponse(payloadFor(String(input)))
     })
@@ -389,16 +450,19 @@ describe('page smoke tests', () => {
       expect(screen.getByLabelText('VLA action type')).toHaveValue('continuous')
       expect(screen.getByLabelText('VLA domain')).toBeDisabled()
       fireEvent.change(screen.getByLabelText('Демонстрации JSONL'),{target:{value:'/robot.jsonl'}})
-      fireEvent.click(screen.getByRole('button',{name:'Проверить VLA'}))
+      fireEvent.click(screen.getByRole('button',{name:'Check settings'}))
       await screen.findByText('VLA проверка пройдена')
       expect(checked).toEqual(expect.objectContaining({architecture:'openvla',action_dim:7,action_horizon:1,state_dim:0,tuning_method:'lora',training_backend:'transformers'}))
       fireEvent.change(selector,{target:{value:'smolvla'}})
-      expect(screen.getByRole('button',{name:'Начать VLA обучение'})).toBeDisabled()
+      expect(screen.getByRole('button',{name:'Start Training'})).toBeDisabled()
       expect(screen.getByLabelText('Pretrained policy ID / local path')).toHaveValue('lerobot/smolvla_base')
       expect(screen.getByLabelText('Train action expert only')).toBeChecked()
+      await waitFor(()=>expect(downloads).toContainEqual(expect.objectContaining({repo_id:'lerobot/smolvla_base',start:true})))
       fireEvent.change(selector,{target:{value:'pi0'}})
       expect(screen.getByLabelText('Pretrained policy ID / local path')).toHaveValue('lerobot/pi0_base')
+      await waitFor(()=>expect(downloads).toContainEqual(expect.objectContaining({repo_id:'lerobot/pi0_base',start:true})))
       fireEvent.change(selector,{target:{value:'act'}})
+      expect(screen.getByRole('button',{name:/Model ACT/})).toBeInTheDocument()
       expect(screen.getByLabelText('ACT checkpoint (пусто — с нуля)')).toHaveValue('')
       expect(screen.getByText(/ACT не использует текст/)).toBeInTheDocument()
     } finally {queryClient.clear()}
@@ -424,18 +488,22 @@ describe('page smoke tests', () => {
     })
     const { queryClient } = renderAt('/vla')
     try {
-      const start = await screen.findByRole('button', { name: 'Начать VLA обучение' })
+      const start = await screen.findByRole('button', { name: 'Start Training' })
       expect(start).toBeDisabled()
       fireEvent.change(screen.getByLabelText('VLA domain'), { target: { value: 'desktop' } })
       expect(screen.getByLabelText('VLA action type')).toHaveValue('hybrid')
       expect(screen.getByLabelText('Классов в каждой категории (через запятую)')).toHaveValue('4,16')
       fireEvent.change(screen.getByLabelText('Демонстрации JSONL'), { target: { value: '/actions.jsonl' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить VLA' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
       await waitFor(() => expect(checks).toBe(1))
       fireEvent.change(screen.getByLabelText('VLA domain'), { target: { value: 'simulation' } })
       await act(async () => { resolveFirst(makeResponse(report)) })
       expect(start).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить VLA' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
+      await screen.findByText('VLA проверка пройдена')
+      expect(start).toBeEnabled()
+      fireEvent.click(screen.getByRole('button',{name:'Check settings'}))
+      expect(start).toBeDisabled()
       await screen.findByText('VLA проверка пройдена')
       expect(start).toBeEnabled()
       fireEvent.click(start)
@@ -467,13 +535,13 @@ describe('page smoke tests', () => {
       expect(start).toBeDisabled()
       fireEvent.change(screen.getByPlaceholderText('e.g. Qwen/Qwen3.5-0.8B'), { target: { value: '/model' } })
       fireEvent.change(screen.getByPlaceholderText('datasets/my_vlm_dataset.jsonl'), { target: { value: '/data.jsonl' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить эксперимент' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
       await waitFor(() => expect(checks).toBe(1))
       fireEvent.change(screen.getByLabelText('VLM precision'), { target: { value: 'no' } })
       await act(async () => { resolveFirst(makeResponse(report)) })
       expect(start).toBeDisabled()
       expect(screen.queryByText('Проверка пройдена')).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить эксперимент' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check settings' }))
       await screen.findByText('Проверка пройдена')
       expect(start).toBeEnabled()
       expect(screen.getByText('answer')).toBeInTheDocument()
@@ -528,4 +596,77 @@ describe('page smoke tests', () => {
 
     queryClient?.clear()
   })
+
+  it.each([
+    ['Runs', '/agent/runs', 'run_abc'],
+    ['Tools', '/agent/tools', 'list_datasets'],
+    ['Capabilities', '/agent/capabilities', 'text_training'],
+  ])('shows a recoverable API error in Agent %s', async (tab, endpoint, recovered) => {
+    let failed = true
+    vi.mocked(fetch).mockImplementation(async input => {
+      const url = String(input)
+      if (url.includes(endpoint) && failed) throw new Error('Backend unavailable')
+      return makeResponse(payloadFor(url))
+    })
+    const {queryClient} = renderAt('/agent')
+    try {
+      fireEvent.click(await screen.findByRole('tab', {name:tab}))
+      await screen.findByRole('alert')
+      expect(screen.queryByText('No runs yet. Ask the agent to start training.')).toBeNull()
+      failed = false
+      fireEvent.click(screen.getByRole('button', {name:'Try again'}))
+      await screen.findByText(recovered, {exact:true})
+      await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull())
+    } finally {queryClient.clear()}
+  })
+
+  it('lets users choose Unsloth for LLM SFT and resets it for pretraining', async () => {
+    const store=useTrainingStore.getState()
+    store.resetConfig()
+    store.setStage('sft')
+    store.updateConfig({sft_packing:true,sft_train_on_completions_only:true,tuning_method:'full'})
+    const {queryClient}=renderAt('/')
+    try {
+      fireEvent.change(await screen.findByRole('combobox',{name:'LLM training backend'}),{target:{value:'unsloth'}})
+      expect(useTrainingStore.getState().config).toMatchObject({training_backend:'unsloth',tuning_method:'lora',
+        use_lora:true,sft_packing:false,sft_train_on_completions_only:false})
+      fireEvent.change(screen.getByRole('combobox',{name:'LLM training stage'}),{target:{value:'pretrain'}})
+      expect(useTrainingStore.getState().config.training_backend).toBe('models-at-home')
+      expect(screen.getByRole('option',{name:'Unsloth'})).toBeDisabled()
+    } finally {queryClient.clear();store.resetConfig()}
+  })
+
+  it('continues completed native LLM GRPO from History with an explicit new plan', async () => {
+    const requests: unknown[]=[]
+    vi.mocked(fetch).mockImplementation(async (input,init) => {
+      const url=String(input)
+      if (url.endsWith('/training/runs')) return makeResponse({runs:[{run_id:'native-proof',stage:'grpo',
+        status:'completed',process_running:false,started_at:'2026-11-29T10:00:00',experiment_name:'native resume proof',
+        model_type:'hf',config:{llm_grpo_worker_version:1,max_steps:2,grpo_max_prompts:4},current_step:2,total_steps:2,checkpoints:['checkpoint-2']}]})
+      if (url.endsWith('/native-proof/continue')) {requests.push(JSON.parse(String(init?.body)));return makeResponse({run_id:'resumed-proof'})}
+      return makeResponse(payloadFor(url))
+    })
+    const {queryClient}=renderAt('/')
+    try {
+      fireEvent.click(await screen.findByRole('tab',{name:/History|История/}))
+      fireEvent.click(await screen.findByRole('button',{name:/native resume proof/}))
+      fireEvent.change(await screen.findByRole('spinbutton',{name:'GRPO resume target steps'}),{target:{value:'4'}})
+      fireEvent.change(screen.getByRole('spinbutton',{name:'GRPO resume prompt budget'}),{target:{value:'8'}})
+      fireEvent.click(screen.getByRole('button',{name:/Continue|Продолжить/}))
+      await waitFor(()=>expect(requests).toEqual([{max_steps:4,max_prompts:8}]))
+    } finally {queryClient.clear();useTrainingStore.getState().resetConfig();useTrainingStore.getState().setActiveRunId(null)}
+  })
+
+  it('preserves Full and SDPO when switching native GRPO to Unsloth', async () => {
+    const store=useTrainingStore.getState();store.resetConfig();store.setStage('grpo')
+    store.updateConfig({tuning_method:'full',use_lora:false,grpo_algorithm:'sdpo',grpo_group_size:4})
+    const {queryClient}=renderAt('/')
+    try {
+      fireEvent.change(await screen.findByRole('combobox',{name:'LLM training backend'}),{target:{value:'unsloth'}})
+      expect(useTrainingStore.getState().config).toMatchObject({training_backend:'unsloth',tuning_method:'full',use_lora:false,grpo_algorithm:'sdpo',grpo_group_size:4})
+      expect(screen.getByRole('option',{name:'Full fine-tuning'})).not.toBeDisabled()
+      expect(await screen.findByRole('option',{name:'SDPO'})).not.toBeDisabled()
+    } finally {queryClient.clear();store.resetConfig()}
+  })
+
 })

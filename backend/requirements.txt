@@ -8,3 +8,11 @@ psutil>=5.9
 jupyter-client>=8.6,<9
 ipykernel>=6.29,<8
 matplotlib>=3.8
+
+# World-model dataset conversion: Parquet episodes and local video decoding.
+pyarrow>=17,<24
+imageio>=2.36,<3
+imageio-ffmpeg>=0.6,<1
+
+# Durable local job-queue locking.
+filelock>=3.18,<5

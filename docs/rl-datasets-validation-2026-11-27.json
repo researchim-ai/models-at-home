@@ -1,0 +1,501 @@
+{
+  "checked_on": "2026-11-27",
+  "preset_count": 49,
+  "repository_count": 26,
+  "source_checks": [
+    {
+      "id": "rl-dapo",
+      "status": "viewer_sample_passed",
+      "row_group_bytes": 175169436,
+      "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674",
+      "native_verifier": true,
+      "note": "Real HF datasets-server training row converted; underlying Parquet first row-group payload was not downloaded for this check."
+    },
+    {
+      "id": "rl-deepmath",
+      "status": "passed",
+      "revision": "5cf055d1fe3d7a2eb19719ac020211469736ae44",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-deepscaler",
+      "status": "passed",
+      "revision": "b6ae8c60f5c1f2b594e2140b91c49c9ad0949e29",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-bigmath",
+      "status": "requires_access",
+      "error": "Upstream approval and Hugging Face authentication required. Payload was not accessed."
+    },
+    {
+      "id": "rl-polaris",
+      "status": "passed",
+      "revision": "296f8e34132e63f4a1d70e0dcc8bddebb43f03e4",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-numina",
+      "status": "passed",
+      "revision": "9d8d210c9f6a36c8f3cd84045668c9b7800ef517",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-gsm8k",
+      "status": "passed",
+      "revision": "740312add88f781978c0658806c59bc2815b9866",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-default",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-algebra",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-geometry",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-number-theory",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-counting-and-probability",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-prealgebra",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-precalculus",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-math-intermediate-algebra",
+      "status": "passed",
+      "revision": "0530c78699ea5e8eb5530600900e1f328b48acad",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-countdown",
+      "status": "passed",
+      "revision": "408f70d177020686d34a56bba5952feb45aaaee4",
+      "verifier": "countdown",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-intellect3-math",
+      "status": "passed",
+      "revision": "a9eb9183224cec63fe9a71e7a3a80cff14868624",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-intellect3-science",
+      "status": "passed",
+      "revision": "a9eb9183224cec63fe9a71e7a3a80cff14868624",
+      "verifier": "final_answer",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-intellect3-logic",
+      "status": "passed",
+      "revision": "a9eb9183224cec63fe9a71e7a3a80cff14868624",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-intellect3-code",
+      "status": "passed",
+      "revision": "a9eb9183224cec63fe9a71e7a3a80cff14868624",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-prime-code",
+      "status": "passed",
+      "revision": "45220c92768b1e401aadffbf26849b8d6cf39a36",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-taco",
+      "status": "schema_only",
+      "row_group_bytes": 125472965,
+      "revision": "d593ed0a2becbbc952230bb89be09189bf1056dc",
+      "note": "Schema verified. Payload sample stopped because reading its first selected row group (~125 MB) did not finish within this check."
+    },
+    {
+      "id": "rl-apps",
+      "status": "passed",
+      "revision": "21e74ddf8de1a21436da12e3e653065c5213e9d1",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-codecontests",
+      "status": "passed",
+      "revision": "802411c3010cb00d1b05bad57ca77365a3c699d6",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-codeforces",
+      "status": "viewer_sample_passed",
+      "row_group_bytes": 319072445,
+      "revision": "fbe3f6e903ee854eec2e69e9d96d0306cde59baf",
+      "native_verifier": false,
+      "note": "Real HF datasets-server training row converted; underlying Parquet first row-group payload was not downloaded for this check."
+    },
+    {
+      "id": "rl-arc-challenge",
+      "status": "passed",
+      "revision": "210d026faf9955653af8916fad021475a3f00453",
+      "verifier": "exact_label",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-arc-easy",
+      "status": "passed",
+      "revision": "210d026faf9955653af8916fad021475a3f00453",
+      "verifier": "exact_label",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-boolq",
+      "status": "passed",
+      "revision": "35b264d03638db9f4ce671b711558bf7ff0f80d5",
+      "verifier": "exact_label",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-hotpotqa",
+      "status": "passed",
+      "revision": "1908d6afbbead072334abe2965f91bd2709910ab",
+      "verifier": "exact_text",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-reverse-text",
+      "status": "passed",
+      "revision": "b6dc8a0d8c9f59cbd4b38c490aed11f5a31c8c7f",
+      "verifier": "exact_text",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-geometry3k",
+      "status": "passed",
+      "revision": "fd21e533e1e50d0662a2bf7b223e60511bd5f8b7",
+      "verifier": "final_answer",
+      "modality": "vlm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-chartqa",
+      "status": "passed",
+      "revision": "b605b6e08b57faf4359aeb2fe6a3ca595f99b6c5",
+      "verifier": "exact_text",
+      "modality": "vlm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-nemotron-instructions",
+      "status": "passed",
+      "revision": "bcdec57a62a1c817dfc7d1796efd6838b4a173e1",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-nemotron-calendar",
+      "status": "passed",
+      "revision": "8b62cf67e53d02f2eacf1392426ebea9cd4fa635",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-nemotron-reasoninggym",
+      "status": "passed",
+      "revision": "4c25c3b67c94c2201339232139b0315a03ac84f7",
+      "verifier": "exact_text",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": true
+    },
+    {
+      "id": "rl-openthoughts-envs",
+      "status": "passed",
+      "revision": "39ab71434e90d8f87d2cd69c13b6d8a0cb2c238f",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": true,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-alfworld",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-babyai",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-lmrlgym_maze",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-lmrlgym_wordle",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-sciworld",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-searchqa",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-sqlgym",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-textcraft",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-tool_movie",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-tool_todo",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-tool_weather",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-webarena",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    },
+    {
+      "id": "rl-agentgym-webshop",
+      "status": "passed",
+      "revision": "99d0b7923bf126d9c6cdea5f362d2d41ccb5d493",
+      "verifier": "external",
+      "modality": "llm",
+      "prompt_available": false,
+      "reference_present": false
+    }
+  ],
+  "workflow": {
+    "checked_on": "2026-11-27",
+    "policy": "deterministic fixture HTTP policy, not an actual LLM/VLM",
+    "real_hf_import": true,
+    "workflow": "API Hub import -> owned task pool -> model requests -> answer checks/unscored code candidate -> raw inspection and SFT library",
+    "results": [
+      {
+        "source": "rl-gsm8k",
+        "status": "passed",
+        "source_revision": "740312add88f781978c0658806c59bc2815b9866",
+        "pool_modality": [
+          "llm"
+        ],
+        "sft_targets": 2,
+        "candidate_rewards": [
+          1.0,
+          1.0
+        ],
+        "raw_api": "passed"
+      },
+      {
+        "source": "rl-geometry3k",
+        "status": "passed",
+        "source_revision": "fd21e533e1e50d0662a2bf7b223e60511bd5f8b7",
+        "pool_modality": [
+          "vlm"
+        ],
+        "sft_targets": 2,
+        "candidate_rewards": [
+          1.0,
+          1.0
+        ],
+        "raw_api": "passed"
+      },
+      {
+        "source": "rl-apps",
+        "status": "passed",
+        "source_revision": "21e74ddf8de1a21436da12e3e653065c5213e9d1",
+        "pool_modality": [
+          "llm"
+        ],
+        "sft_targets": 2,
+        "candidate_rewards": [
+          null,
+          null
+        ],
+        "raw_api": "passed"
+      }
+    ],
+    "model_calls": 6,
+    "code_executed": false,
+    "gpu_training_tested": false
+  },
+  "regressions": {
+    "backend_passed": 459,
+    "frontend_passed": 133,
+    "frontend_skipped": 1,
+    "typescript": "passed",
+    "renderer_electron_build": "passed",
+    "final_affected_backend_paths_passed": 49
+  }
+}

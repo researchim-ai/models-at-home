@@ -39,40 +39,11 @@ upstream механизмом отсутствующих камер. ACT adapter
 ALoHA-specific и relative-action преобразования этим адаптером не выполняются;
 checkpoint, требующий таких преобразований, отклоняется.
 
-## Установить отдельные окружения
+## Одно окружение
 
-Для этих отдельных окружений выберите **Settings → Backend → Native**.
-Основное API/LLM окружение менять не нужно. Нужен Python 3.12. Сначала установите в новое
-окружение Torch 2.9.1 / torchvision 0.24.1 с CPU или CUDA wheels под своё устройство,
-затем зависимости. Пример для Linux/macOS:
+ACT, SmolVLA, PI0 и порт OpenVLA используют Python backend и [единый профиль зависимостей](TRAINING_DEPENDENCIES.md). Дополнительные `.venv-lerobot`/`.venv-openvla` не создаются и не выбираются автоматически. LeRobot 0.7.0, Transformers 5.17.0, PEFT 0.22.0 и timm 1.0.31 проверены короткими реальными прогонами маленьких архитектур. Исходный OpenVLA адаптирован под этот набор в `backend/vendor/openvla`, лицензия и upstream revision сохранены. Это не проверка полноразмерных pretrained-весов.
 
-```bash
-python3 -m venv .venv-lerobot
-.venv-lerobot/bin/python -m pip install --upgrade pip
-.venv-lerobot/bin/python -m pip install -r backend/requirements-lerobot.txt
-
-python3 -m venv .venv-openvla
-.venv-openvla/bin/python -m pip install --upgrade pip
-.venv-openvla/bin/python -m pip install -r backend/requirements-openvla.txt
-```
-
-На Windows используйте `Scripts/python.exe` вместо `bin/python`.
-LeRobot закреплён на **0.7.0 / Transformers 5.22.0**, OpenVLA — на
-**Transformers 4.40.1 / timm 0.9.10 / PEFT 0.11.1**. Это разные worker-процессы:
-их зависимости не импортируются в основное API при выборе модели.
-
-Приложение автоматически находит `.venv-lerobot` и `.venv-openvla` рядом с исходниками.
-Для установленного desktop или другого расположения задайте пути при запуске:
-
-```bash
-MAH_PYTHON=/path/to/api/python \
-MAH_LEROBOT_PYTHON=/path/to/lerobot/python \
-MAH_OPENVLA_PYTHON=/path/to/openvla/python npm run dev
-```
-
-Для первого скачивания весов/processor нужна сеть и, при необходимости, `HF_TOKEN`
-с доступом к модели/tokenizer. OpenVLA загружается через официальный HF remote code;
-поле **OpenVLA revision** позволяет закрепить commit модели и кода.
+Для первого скачивания весов/processor нужна сеть и при необходимости `HF_TOKEN`. Model revision закрепляет веса; исполняется локальный порт архитектуры. Явные `MAH_LEROBOT_PYTHON`/`MAH_OPENVLA_PYTHON` оставлены только как advanced overrides.
 
 ## Подготовить данные и запустить
 
@@ -134,17 +105,17 @@ tokenizer assets. Для SmolVLA также сохраняются VLM config/pr
 Воспроизведение (Torch wheels установлены, нужные окружения готовы):
 
 ```bash
-MAH_LEROBOT_PYTHON="$PWD/.venv-lerobot/bin/python" \
+MAH_LEROBOT_PYTHON="$PWD/.venv/bin/python" \
 PYTHONPATH="$PWD/models-at-home" python scripts/smoke-vla-policies.py
 
-.venv-lerobot/bin/python scripts/create-vla-policy-fixture.py --policy smolvla --output /tmp/mah-smol-fixture
-MAH_LEROBOT_PYTHON="$PWD/.venv-lerobot/bin/python" \
+.venv/bin/python scripts/create-vla-policy-fixture.py --policy smolvla --output /tmp/mah-smol-fixture
+MAH_LEROBOT_PYTHON="$PWD/.venv/bin/python" \
 PYTHONPATH="$PWD/models-at-home" python scripts/smoke-vla-policies.py --architecture smolvla --model-path /tmp/mah-smol-fixture/policy
 
-.venv-lerobot/bin/python scripts/smoke-pi0-core.py
+.venv/bin/python scripts/smoke-pi0-core.py
 
-.venv-openvla/bin/python scripts/create-vla-policy-fixture.py --policy openvla --output /tmp/mah-openvla-fixture
-.venv-openvla/bin/python scripts/smoke-openvla-core.py --model-path /tmp/mah-openvla-fixture/policy
+.venv/bin/python scripts/create-vla-policy-fixture.py --policy openvla --output /tmp/mah-openvla-fixture
+.venv/bin/python scripts/smoke-openvla-core.py --model-path /tmp/mah-openvla-fixture/policy
 ```
 
 Fixture-генератор скачивает только configs/processors; создаёт случайные малые веса.

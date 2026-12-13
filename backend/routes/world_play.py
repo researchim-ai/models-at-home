@@ -12,16 +12,14 @@ router=APIRouter()
 PROJECT_ROOT=get_project_root(Path(__file__).resolve().parents[2]/'models-at-home')
 
 class StartRequest(BaseModel):
-    model_config=ConfigDict(allow_inf_nan=False)
-    model_id:Literal['diamond_csgo','diamond_atari']='diamond_csgo'
+    model_config=ConfigDict(allow_inf_nan=False, extra='forbid')
+    model_id:Literal['diamond_atari']='diamond_atari'
     game:Literal['Breakout','Pong']='Breakout'
     model_path:str=''
     image_base64:str=Field(default='',max_length=20_000_000)
     device:Literal['auto','cpu','cuda']='auto'
     gpu_ids:list[int]=Field(default_factory=list,max_length=1)
     denoising_steps:int=Field(default=3,ge=1,le=10)
-    upsample:bool=True
-    spawn:int=Field(default=0,ge=0,le=6)
     seed:int=Field(default=42,ge=0,le=2**32-1)
 
 @router.post('/start')
@@ -43,14 +41,11 @@ class SessionRequest(BaseModel):
     session_id:str=Field(min_length=32,max_length=32,pattern='^[a-f0-9]+$')
 
 class StepRequest(SessionRequest):
-    model_config=ConfigDict(allow_inf_nan=False)
-    keys:list[Literal['w','a','s','d','space','ctrl','shift','1','2','3','r','attack','aim','look_left','look_right','look_up','look_down']]=Field(default_factory=list,max_length=17)
-    mouse_x:float=Field(default=0,ge=-1000,le=1000)
-    mouse_y:float=Field(default=0,ge=-200,le=200)
+    model_config=ConfigDict(allow_inf_nan=False, extra='forbid')
     action:int=Field(default=0,ge=0,le=17)
 
 class ResetRequest(SessionRequest):
-    spawn:int|None=Field(default=None,ge=0,le=6)
+    model_config=ConfigDict(extra='forbid')
 
 @router.post('/step')
 def step(req:StepRequest):return service.request(req.session_id,'step',req.model_dump(exclude={'session_id'}))

@@ -1,3 +1,4 @@
+import type { SetupProfile, SetupStatus } from './setup'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 
 interface OpenDialogResult {
@@ -16,6 +17,7 @@ export interface AppConfigShape {
   backendMode: BackendMode
   dockerAutoBuild: boolean
   dockerGpu: boolean
+  nativeProfile?: 'cpu' | 'cuda128'
 }
 
 export type BootPhase =
@@ -26,6 +28,7 @@ export type BootPhase =
   | { phase: 'building-image'; line?: string }
   | { phase: 'starting-container' }
   | { phase: 'waiting-container-health'; attempt: number }
+  | { phase: 'installing-native'; line?: string }
   | { phase: 'starting-python' }
   | { phase: 'python-starting'; line?: string }
   | { phase: 'ready'; mode: 'native' | 'docker'; port: number }
@@ -34,6 +37,26 @@ export type BootPhase =
 type Unsubscribe = () => void
 
 const api = {
+  cosmosSetup: {
+    status: () => ipcRenderer.invoke('cosmos-setup:status') as Promise<SetupStatus|null>,
+    install: () => ipcRenderer.invoke('cosmos-setup:install') as Promise<{success:boolean;python?:string;error?:string}>,
+    cancel: () => ipcRenderer.invoke('cosmos-setup:cancel') as Promise<{success:boolean}>,
+    onProgress: (cb:(status:SetupStatus)=>void):Unsubscribe => {
+      const handler=(_e:IpcRendererEvent,status:SetupStatus)=>cb(status)
+      ipcRenderer.on('cosmos-setup:progress',handler)
+      return ()=>ipcRenderer.removeListener('cosmos-setup:progress',handler)
+    },
+  },
+  setup: {
+    status: () => ipcRenderer.invoke('setup:status') as Promise<SetupStatus | null>,
+    install: (profile: SetupProfile) => ipcRenderer.invoke('setup:install', profile) as Promise<{success:boolean;python?:string;error?:string}>,
+    cancel: () => ipcRenderer.invoke('setup:cancel') as Promise<{success:boolean}>,
+    onProgress: (cb: (status: SetupStatus) => void): Unsubscribe => {
+      const handler = (_e: IpcRendererEvent, status: SetupStatus) => cb(status)
+      ipcRenderer.on('setup:progress', handler)
+      return () => ipcRenderer.removeListener('setup:progress', handler)
+    },
+  },
   backend: {
     status: () =>
       ipcRenderer.invoke('backend:status') as Promise<{
@@ -105,6 +128,14 @@ const api = {
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url) as Promise<void>,
     showInFolder: (p: string) => ipcRenderer.invoke('shell:showInFolder', p) as Promise<void>,
+  },
+  lab: {
+    saveArchive: (runId:string) => ipcRenderer.invoke('lab:saveArchive',runId) as Promise<{canceled:boolean;path?:string;bytes?:number}>,
+    onArchiveProgress: (cb:(value:{runId:string;bytes:number;total:number})=>void) => {
+      const handler=(_event:IpcRendererEvent,value:{runId:string;bytes:number;total:number})=>cb(value)
+      ipcRenderer.on('lab:archiveProgress',handler)
+      return ()=>ipcRenderer.removeListener('lab:archiveProgress',handler)
+    },
   },
   dialog: {
     pickDirectory: () => ipcRenderer.invoke('dialog:pickDirectory') as Promise<OpenDialogResult>,

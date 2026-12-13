@@ -1,7 +1,12 @@
+import { useTranslation } from 'react-i18next'
+import { TrainingActions, TrainingWorkflow } from '@/features/training'
+import { ConfigPanel, openTrainingSettings } from '@/components/layout/ConfigPanel'
+import { useEnvironmentHandoff } from '@/stores/environmentHandoff'
+import { WorldDatasets } from '@/components/world/WorldDatasets'
 import { WorkspaceIntro } from '@/components/layout/WorkspaceIntro'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, Play, Square } from 'lucide-react'
+import { Activity } from 'lucide-react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from 'recharts'
 import { WorldFoundationModels } from '@/pages/WorldFoundationModels'
 import { WorldResources, durationLabel } from '@/components/world/WorldResources'
@@ -13,19 +18,16 @@ import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-
-const defaults = { architecture: 'latent_gru', dataset_path: '', val_data_path: '', action_type: 'continuous', action_dim: 2,
-  discrete_classes: [] as number[], state_dim: 0, image_size: 32, sequence_length: 4, latent_dim: 32, hidden_dim: 128,
-  batch_size: 8, learning_rate: .001, max_steps: 500, save_every: 100, eval_every: 20, kl_weight: .001, free_nats: 1,
-  device: 'auto', mixed_precision: 'no' }
-type Report = Awaited<ReturnType<typeof api.preflightWorld>>
-type Trajectory = Awaited<ReturnType<typeof api.rolloutWorld>>
+import { defaults, type Report, type Trajectory } from '@/features/world/configuration'
 
 export function WorldModelsStudio() {
+  const {t}=useTranslation()
   const [config, setConfig] = useState(defaults)
   const [gpuId, setGpuId] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState('foundation')
+  const [tab, setTab] = useState('train')
+  const environmentDataset=useEnvironmentHandoff(s=>s.target==='world'?s.config:null)
+  useEffect(()=>{if(environmentDataset){setConfig(value=>({...value,...environmentDataset,architecture:'latent_gru',sequence_length:1,discrete_classes:[]}));setTab('train');useEnvironmentHandoff.getState().clear()}},[environmentDataset])
   const [resourceBlocked, setResourceBlocked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -54,9 +56,9 @@ export function WorldModelsStudio() {
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   async function check() {
     const version = ++requestVersion.current
-    setBusy(true); setError('')
+    setReport(null); setBusy(true); setError('')
     try { const value = await api.preflightWorld(payload); if (currentKey.current === key && version === requestVersion.current) setReport({ key, value }) }
-    catch (e) { fail(e) } finally { setBusy(false) }
+    catch (e) { if(version===requestVersion.current) fail(e) } finally { setBusy(false) }
   }
   async function start() {
     if (!ready || active || busy || resourceBlocked) return
@@ -81,18 +83,20 @@ export function WorldModelsStudio() {
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const numeric = (field: keyof typeof config, label: string, min: number, max: number, step = 1) => <div key={field} className="space-y-1">
-    <Label htmlFor={`world-${field}`} className="text-xs">{label}</Label><Input id={`world-${field}`} type="number" min={min} max={max} step={step} value={String(config[field])}
+    <Label htmlFor={`world-${field}`} className="text-xs">{label}</Label><Input data-training-field={field==='batch_size'?'parameters':undefined} id={`world-${field}`} type="number" min={min} max={max} step={step} value={String(config[field])}
       onChange={e => patch({ [field]: Math.min(max, Math.max(min, Number(e.target.value) || min)) })} /></div>
   const selectedRun = runs.data?.runs.find(r => r.run_id === selected)
   const current = metrics.data?.metrics
   const exportPath = current?.status === 'completed' && selectedRun?.process_running !== true ? current.final_model_dir ?? selectedRun?.final_model_path : null
-  const field = (label: string, value: string, change: (value: string) => void, id?: string) => <Label className="block space-y-1 text-xs">{label}<Input id={id} disabled={busy && tab === 'rollout'} value={value} onChange={e => change(e.target.value)} /></Label>
-  return <div className="flex h-full">
-    {tab !== 'foundation' && <aside className="w-80 shrink-0 border-r border-border overflow-auto p-4 space-y-4">
-      <h2 className="font-semibold flex items-center gap-2"><Activity className="h-4 w-4" />World Models</h2>
+  const field = (label: string, value: string, change: (value: string) => void, id?: string) => <Label className="block space-y-1 text-xs">{label}<Input data-training-field={id==='world-dataset'?'data':undefined} id={id} disabled={busy && tab === 'rollout'} value={value} onChange={e => change(e.target.value)} /></Label>
+  return <div className="studio-workspace flex h-full">
+    {!['foundation','datasets'].includes(tab) && <ConfigPanel className="studio-config w-80 shrink-0 border-r border-border overflow-auto p-4 space-y-4">
+      <h2 className="font-semibold flex items-center gap-2"><Activity className="h-4 w-4" />{t('launch.model_step')}</h2>
       <p className="text-xs text-muted-foreground">Наблюдение + действия → будущие кадры, состояния, награды и вероятность завершения.</p>
-      <Label className="block space-y-1 text-xs">Архитектура<Select value={config.architecture} onChange={e => patch({ architecture: e.target.value })} options={[{ value: 'latent_gru', label: 'Native Latent GRU' }, { value: 'rssm', label: 'Native Gaussian RSSM' }]} /></Label>
+      <Label className="block space-y-1 text-xs">Архитектура<Select data-training-field="model" value={config.architecture} onChange={e => patch({ architecture: e.target.value })} options={[{ value: 'latent_gru', label: 'Native Latent GRU' }, { value: 'rssm', label: 'Native Gaussian RSSM' }]} /></Label>
       <p className="text-xs text-muted-foreground">Собственный PyTorch trainer. RSSM добавляет стохастическое скрытое состояние и KL-регуляризацию.</p>
+      <h2 className="training-group">{t('launch.data_step')}</h2>
+      <Button variant="outline" onClick={()=>setTab('datasets')}>Открыть каталог датасетов</Button>
       <Button variant="outline" className="w-full" disabled={!demos.data || busy} onClick={() => { if (demos.data) { patch({ ...defaults, ...demos.data, state_dim: 2 }); setState('[10,10]') } }}>Синтетический пример</Button>
       {field('Train JSONL', config.dataset_path, dataset_path => patch({ dataset_path }), 'world-dataset')}
       {field('Validation JSONL', config.val_data_path, val_data_path => patch({ val_data_path }))}
@@ -101,20 +105,35 @@ export function WorldModelsStudio() {
       {config.action_type === 'hybrid' && field('Категории по головам, через запятую', config.discrete_classes.join(','), value => patch({ discrete_classes: value.split(',').slice(0, 16).map(v => Math.min(256, Math.max(2, Number(v) || 2))) }))}
       <div className="grid grid-cols-2 gap-3">{numeric('state_dim', 'State dim', 0, 256)}{numeric('sequence_length', 'Переходов в окне', 1, 64)}{numeric('latent_dim', 'Latent dim', 4, 256)}{numeric('hidden_dim', 'Hidden dim', 16, 512)}</div>
       <Label className="block space-y-1 text-xs">Размер кадра<Select value={String(config.image_size)} onChange={e => patch({ image_size: Number(e.target.value) })} options={[32, 64, 128].map(n => ({ value: String(n), label: `${n} × ${n}` }))} /></Label>
+      <h2 className="training-group">{t('launch.params_step')}</h2>
       <div className="grid grid-cols-2 gap-3">{numeric('batch_size', 'Batch', 1, 64)}{numeric('max_steps', 'Шагов', 1, 10000000)}{numeric('save_every', 'Checkpoint', 1, 10000000)}{numeric('eval_every', 'Validation', 1, 10000000)}{numeric('learning_rate', 'Learning rate', .000001, .1, .0001)}</div>
       {config.architecture === 'rssm' && <div className="grid grid-cols-2 gap-3">{numeric('kl_weight', 'KL weight', 0, 1, .001)}{numeric('free_nats', 'Free nats', 0, 100, .1)}</div>}
       <Label className="block space-y-1 text-xs">Устройство<Select aria-label="World device" value={config.device} onChange={e => patch({ device: e.target.value })} options={['auto', 'cpu', 'cuda'].map(value => ({ value, label: value }))} /></Label>
       <Label className="block space-y-1 text-xs">GPU<Select value={String(gpuId)} onChange={e => setGpuId(Number(e.target.value))} options={gpu?.gpus?.length ? gpu.gpus.map(g => ({ value: String(g.id), label: `${g.id}: GPU` })) : [{ value: '0', label: 'GPU 0' }]} /></Label>
       <Label className="block space-y-1 text-xs">Precision<Select value={config.mixed_precision} onChange={e => patch({ mixed_precision: e.target.value })} options={['no', 'bf16', 'fp16'].map(value => ({ value, label: value === 'no' ? 'FP32' : value }))} /></Label>
-    </aside>}
-    <main className="flex-1 min-w-0 overflow-auto p-6 space-y-5">
+    </ConfigPanel>}
+    <main className="studio-workspace-main flex-1 min-w-0 overflow-auto p-6 space-y-5">
       <WorkspaceIntro space="world" />
       {error && <div role="alert" className="text-sm text-destructive whitespace-pre-wrap">{error}</div>}
-      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="foundation">Готовые модели</TabsTrigger><TabsTrigger value="train">Обучение</TabsTrigger><TabsTrigger value="rollout">Rollout</TabsTrigger><TabsTrigger value="history">История</TabsTrigger><TabsTrigger value="format">Данные</TabsTrigger></TabsList>
+      <Tabs value={tab} onValueChange={setTab}><TabsList className="flex-wrap"><TabsTrigger value="train">{t('tabs.launch')}</TabsTrigger><TabsTrigger value="datasets">Датасеты</TabsTrigger><TabsTrigger value="foundation">Готовые модели</TabsTrigger><TabsTrigger value="rollout">Rollout</TabsTrigger><TabsTrigger value="history">История</TabsTrigger><TabsTrigger value="format">Формат эпизодов</TabsTrigger></TabsList>
+        <TabsContent value="datasets"><WorldDatasets onUse={value=>{patch(value as Partial<typeof config>);setReport(null);setTab('train')}} onDemo={()=>{if(demos.data){patch({...defaults,...demos.data,state_dim:2});setState('[10,10]');setReport(null);setTab('train')}}} demoReady={!!demos.data}/></TabsContent>
         <TabsContent value="foundation"><WorldFoundationModels gpuId={gpuId} onGpuChange={setGpuId} /></TabsContent>
         <TabsContent value="train" className="space-y-4">
+          <TrainingWorkflow
+            model={config.architecture==='rssm'?'Gaussian RSSM':'Latent GRU'}
+            data={config.dataset_path}
+            verification={busy&&!report&&!active?'checking':ready&&!resourceBlocked?'passed':report?.key===key?'failed':'pending'}
+            running={!!active}
+            onConfigure={openTrainingSettings}
+            onData={()=>openTrainingSettings('data')}
+            parameters={`Batch ${config.batch_size} · ${t('training.max_steps')} ${config.max_steps}`}
+            onParameters={()=>openTrainingSettings('parameters')}
+            actions={<TrainingActions
+              onCheck={check} onStart={start} onStop={stop}
+              busy={busy} running={!!active} ready={ready && !resourceBlocked} checkDisabled={!config.dataset_path}
+            />}
+          />
           <WorldResources modelId={config.architecture} operation="train" config={payload} onBlockedChange={setResourceBlocked} />
-          <div className="flex gap-2"><Button variant="outline" disabled={busy} onClick={check}>Проверить данные</Button><Button disabled={busy || !ready || !!active || resourceBlocked} onClick={start}><Play className="h-4 w-4 mr-2" />Обучать</Button><Button variant="outline" disabled={busy || !active} onClick={stop}><Square className="h-4 w-4 mr-2" />Остановить</Button></div>
           {busy && <p className="text-sm">Выполняется операция…</p>}
           {report?.key === key && <Card><CardHeader><CardTitle>Preflight: {report.value.ready ? 'готово' : 'ошибка'}</CardTitle></CardHeader><CardContent className="space-y-2">{report.value.checks.map((c, i) => <p key={i} className={c.status === 'error' ? 'text-sm text-destructive' : 'text-sm'}>{c.name}: {c.detail}</p>)}</CardContent></Card>}
           {selected && <Card><CardHeader><CardTitle>{selected}</CardTitle></CardHeader><CardContent className="space-y-3">

@@ -5,7 +5,9 @@ import { Globe, Moon, Sun, ChevronRight, HardDrive } from 'lucide-react'
 import { useSettingsStore } from '@/stores/settingsStore'
 
 const routeTitles: Record<string, string> = {
-  '/': 'nav.training', '/vlm': 'nav.vlm', '/world-models': 'nav.worldModels', '/vla': 'nav.vla',
+  '/benchmarking':'nav.benchmarking',
+  '/evaluation':'nav.evaluation', '/experiments':'nav.experiments', '/models':'nav.modelLibrary', '/data':'nav.dataStudio', '/jobs':'nav.jobs', '/interpretability':'nav.interpretability',
+  '/environments': 'nav.environments', '/diffusion': 'nav.diffusion', '/': 'nav.training', '/vlm': 'nav.vlm', '/world-models': 'nav.worldModels', '/vla': 'nav.vla',
   '/builder': 'nav.builder', '/study': 'nav.study', '/notebooks': 'nav.notebooks', '/agent': 'nav.agent', '/settings': 'nav.settings',
 }
 export function Header() {

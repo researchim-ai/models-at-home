@@ -1,0 +1,6 @@
+OpenVLA Hugging Face implementation
+Source: https://huggingface.co/openvla/openvla-7b
+Revision: 47a0ec7fc4ec123775a391911046cf33cf9ed83f
+License: MIT (LICENSE)
+Studio changes: Transformers 5 GenerationMixin/cache/tied-weight compatibility;
+TIMM 1.x compatibility; original tensor names and action-token objective retained.

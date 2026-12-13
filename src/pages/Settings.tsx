@@ -1,3 +1,4 @@
+import { EnvironmentSetup } from '@/components/EnvironmentSetup'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
@@ -87,7 +88,7 @@ export function SettingsPage() {
   }
 
   const modes: { id: BackendMode; label: string; desc: string; icon: React.ReactNode }[] = [
-    { id: 'auto', label: 'Auto', desc: 'Docker если доступен, иначе Python', icon: <Zap className="h-4 w-4" /> },
+    { id: 'auto', label: 'Auto', desc: 'Готовый Docker backend, иначе Python', icon: <Zap className="h-4 w-4" /> },
     { id: 'native', label: 'Native', desc: 'Локальный Python (быстрее, но нужны зависимости на хосте)', icon: <Cpu className="h-4 w-4" /> },
     { id: 'docker', label: 'Docker', desc: 'Полная изоляция + GPU passthrough', icon: <Container className="h-4 w-4" /> },
   ]
@@ -98,6 +99,8 @@ export function SettingsPage() {
         <h2 className="text-xl font-semibold">{t('settings.title')}</h2>
         <p className="text-sm text-muted-foreground mt-1">Configure your studio preferences</p>
       </div>
+
+      {isElectron && <EnvironmentSetup />}
 
       {/* Backend Mode */}
       {isElectron && (

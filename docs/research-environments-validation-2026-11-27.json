@@ -1,0 +1,64 @@
+{
+  "checked_on": "2026-11-27",
+  "live_smoke_checks": [
+    {
+      "profile": "envscaler",
+      "upstream_sdk": "real released Python code, downloaded to /tmp",
+      "environment_data": "synthetic counter fixture, not released task corpus",
+      "policy": "deterministic local HTTP fixture, not a trained model",
+      "flow": "API launch -> isolated probe -> subprocess SDK collection -> upstream final-state evaluator -> portable SFT -> library preview",
+      "status": "completed",
+      "policy_requests": 4,
+      "train_rows": 4,
+      "episode_rewards": [
+        1,
+        1
+      ],
+      "reference_checklist_exposed": false,
+      "library_record_preview": 200
+    },
+    {
+      "profile": "webarena-infinity",
+      "upstream_sdk": "real VisionAgentBase / Playwright, downloaded official code",
+      "environment_data": "synthetic one-button web app and final-state verifier, not released Gmail tasks",
+      "policy": "deterministic local screenshot HTTP fixture, not a trained VLM",
+      "status": "completed",
+      "policy_requests": 2,
+      "vlm_train_rows": 2,
+      "episode_reward": 1,
+      "image_resolution": [
+        1440,
+        900
+      ],
+      "live_browser": true
+    }
+  ],
+  "not_live_validated": [
+    "AppWorld full installation/tasks",
+    "OSWorld VM",
+    "AndroidWorld emulator",
+    "Agent-World full synthesis",
+    "TheAgentCompany service stack",
+    "BIRD-Interact databases/user simulator"
+  ],
+  "source_hashes": {
+    "EnvScaler base_env.py": "3ef27ca159f0f41668d60bc550d0adf94fb9a4ba559bdcffcf7fbbe65e679150",
+    "EnvScaler rl_non_conv_env.py": "e40910a566d4ffbdc5420be3fde443cbd53a71cf11c8bbaa955cb9db6e93fa2d",
+    "WebArena vision_agents.py": "03c1cf3728ac0977ed56a9b1dfe52a0bef979443802905d0ea16fa1d88bfd5dc",
+    "WebArena agents.py": "4c2819c8126df79a979586ad874eecb947c414ba6356d791254bafe16994886e"
+  },
+  "checks": {
+    "full_backend_suite": {
+      "passed": 427
+    },
+    "frontend_suite": {
+      "passed": 129,
+      "skipped": 1
+    },
+    "final_affected_backend_paths": {
+      "passed": 51
+    },
+    "typescript": "passed",
+    "vite_renderer_and_electron_build": "passed"
+  }
+}

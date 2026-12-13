@@ -3,11 +3,6 @@ COSMOS_EDGE_REVISION = '6afc1256321c3a8e623d89be3bc5117a1e90f96b'
 DOMAINS = {'camera_pose': 9, 'av': 9, 'umi': 10, 'droid_lerobot': 10, 'robomind-franka': 10,
            'robomind-franka-dual': 20, 'robomind-ur': 10, 'agibotworld': 29, 'hand_pose': 57}
 MODELS = [
-    dict(id='diamond_csgo', name='DIAMOND · CS:GO', provider='diamond', repo_id='eloialonso/diamond', revision='5d4abca9af6ab1b3ab1c6fc228cacb7281130f7f',
-         tasks=['local_play'], local_weights=True, training=False,
-         description='Встроенная diffusion world model: кадры генерируются по вашим действиям. Готовые стартовые сцены, WASD и камера прямо в Studio. Архитектура и sampler находятся в репозитории.',
-         requirements='≈1.53 GB весов; CUDA рекомендуется. Динамика 30×56 + optional neural upsampler 150×280. Скачивание без API-ключа, после него inference офлайн.',
-         source='https://github.com/eloialonso/diamond/tree/csgo', license='Код MIT · Eloi Alonso; веса — официальный upstream release'),
     dict(id='diamond_atari', name='DIAMOND · Atari (Breakout / Pong)', provider='diamond', repo_id='eloialonso/diamond', revision='5d4abca9af6ab1b3ab1c6fc228cacb7281130f7f',
          tasks=['local_play'], local_weights=True, training=False,
          description='Компактная встроенная world model Atari. Pretrained Breakout и Pong, 64×64 кадры; управление дискретными действиями. Для Breakout включён стартовый пример; для Pong загрузите screenshot игры.',

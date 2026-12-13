@@ -1,3 +1,4 @@
+import { RequestError } from '@/components/RequestError'
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
@@ -358,10 +359,13 @@ function ChatPanel() {
 
 function RunsPanel() {
   const { t } = useTranslation()
-  const { data, isLoading, refetch, isFetching } = useAgentRuns()
+  const { data, isLoading, isError, error, refetch, isFetching } = useAgentRuns()
   const runs = data?.runs ?? []
+  const [stopping, setStopping] = useState<string | null>(null)
 
   const handleStop = async (runId: string) => {
+    if (stopping) return
+    setStopping(runId)
     try {
       const res = await api.stopAgentRun(runId)
       if (res.stopped) toast.success(t('agent.run_stopped'))
@@ -369,7 +373,7 @@ function RunsPanel() {
       refetch()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('error.generic'))
-    }
+    } finally { setStopping(null) }
   }
 
   return (
@@ -379,14 +383,15 @@ function RunsPanel() {
           <h3 className="text-sm font-semibold">{t('agent.runs_title')}</h3>
           <p className="text-xs text-muted-foreground">{t('agent.runs_subtitle')}</p>
         </div>
-        <Button variant="outline" size="icon" onClick={() => refetch()}>
+        <Button variant="outline" size="icon" aria-label={t('common.refresh', { defaultValue: 'Refresh' })} disabled={isFetching} onClick={() => refetch()}>
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
         </Button>
       </div>
 
+      {isError && <RequestError title={t('error.generic')} error={error} pending={isFetching} onRetry={() => void refetch()} />}
       {isLoading ? (
         <Card><CardContent className="p-8 text-center text-muted-foreground">{t('common.loading')}</CardContent></Card>
-      ) : runs.length === 0 ? (
+      ) : !isError && runs.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-muted-foreground">
             {t('agent.no_runs')}
@@ -420,7 +425,7 @@ function RunsPanel() {
                     </div>
                   </div>
                   {run.is_running && (
-                    <Button variant="destructive" size="sm" onClick={() => handleStop(run.run_id)}>
+                    <Button variant="destructive" size="sm" disabled={!!stopping} onClick={() => handleStop(run.run_id)}>
                       <Square className="h-3.5 w-3.5" />
                       {t('agent.stop_run')}
                     </Button>
@@ -437,8 +442,9 @@ function RunsPanel() {
 
 function ToolsPanel() {
   const { t } = useTranslation()
-  const { data, isLoading } = useAgentTools()
+  const { data, isLoading, isError, error, refetch, isFetching } = useAgentTools()
   const groups = data?.groups ?? []
+  if (isError) return <div className="p-6"><RequestError title={t('error.generic')} error={error} pending={isFetching} onRetry={() => void refetch()} /></div>
 
   if (isLoading) {
     return <div className="p-6"><Card><CardContent className="p-8 text-center text-muted-foreground">{t('common.loading')}</CardContent></Card></div>
@@ -470,8 +476,9 @@ function ToolsPanel() {
 
 function CapabilitiesPanel() {
   const { t } = useTranslation()
-  const { data, isLoading } = useAgentCapabilities()
+  const { data, isLoading, isError, error, refetch, isFetching } = useAgentCapabilities()
   const capabilities = data?.capabilities ?? {}
+  if (isError) return <div className="p-6"><RequestError title={t('error.generic')} error={error} pending={isFetching} onRetry={() => void refetch()} /></div>
 
   if (isLoading) {
     return <div className="p-6"><Card><CardContent className="p-8 text-center text-muted-foreground">{t('common.loading')}</CardContent></Card></div>

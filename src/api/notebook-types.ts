@@ -18,7 +18,7 @@ export interface NotebookCell {
 export interface Notebook {
   nbformat: number
   nbformat_minor: number
-  metadata: Record<string, unknown> & { studio?: { title?: string; section?: string } }
+  metadata: Record<string, unknown> & { studio?: { stage?: string; objective?: string | null; title?: string; section?: string } }
   cells: NotebookCell[]
 }
 export interface Lesson {

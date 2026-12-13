@@ -1,0 +1,110 @@
+{
+  "arc_agi_3": {
+    "run_id": "lab_20261127_224906_713fdb42",
+    "metrics": {
+      "games": 1,
+      "actions": 2,
+      "sdk_score": 0.0,
+      "levels_completed": 0,
+      "levels_total": 7
+    },
+    "trace_events": 4
+  },
+  "tau_bench_20": {
+    "run_id": "lab_20261127_224908_781c2ea3",
+    "metrics": {
+      "trials": 1,
+      "valid_trials": 1,
+      "mean_reward": 0.0
+    },
+    "trace_events": 4
+  },
+  "queue": "completed",
+  "stop": "stopped",
+  "success": true,
+  "root": "/tmp/mah-agent-benchmark-validation",
+  "limits": [
+    "Fixture policy endpoint, not model quality",
+    "Public ARC game and one real tau text simulation",
+    "No complete Terminal-Bench/SWE public GPU/image suite run in this smoke"
+  ],
+  "native_docker_controls": {
+    "oracle": [
+      {
+        "task_id": "docker-fixture",
+        "reward": 1.0,
+        "infrastructure_error": null,
+        "valid": true
+      }
+    ],
+    "nop": [
+      {
+        "task_id": "docker-fixture",
+        "reward": 0.0,
+        "infrastructure_error": null,
+        "valid": true
+      }
+    ]
+  },
+  "native_swe_fresh_regrade": {
+    "agent": [
+      {
+        "task_id": "instance_fixture",
+        "reward": 1.0,
+        "infrastructure_error": null,
+        "valid": true
+      }
+    ],
+    "fresh_regrade": [
+      {
+        "task_id": "instance_fixture",
+        "reward": 1.0,
+        "infrastructure_error": null,
+        "valid": true
+      }
+    ],
+    "patch_bytes": 129,
+    "scope": "Official pinned HostMiniSweAgent + PatchReplayAgent on owned Docker integration fixture, not official SWE task scores"
+  },
+  "terminal_registry": {
+    "dataset": "terminal-bench/terminal-bench@4.1.0",
+    "resolved_task": "terminal-bench/vllm-deepseek-streaming",
+    "content_ref": "sha256:5b64c30e3d43e6b138351df02858d09f795f6af4cc48f80d25113fe46f7c499b"
+  },
+  "versions": {
+    "Harbor": "0.27.0",
+    "mini-swe-agent": "2.4.6",
+    "ARC-AGI Toolkit": "0.9.10",
+    "tau_source_commit": "989d3285ae669e49503324bdb9981bf14fccedeb",
+    "SWE_source_commit": "66f92766bba642462d4bbe5479e83f91f9211862"
+  },
+  "checks": {
+    "backend_full_passed": 549,
+    "frontend_full_passed": 162,
+    "frontend_skipped": 1,
+    "new_ui_tests_passed": 4,
+    "typecheck": "passed",
+    "production_build": "passed",
+    "arc_grid_ui_test": "passed"
+  },
+  "swe_hard51_schema_check": {
+    "selected_tasks": 51,
+    "agent_network_mode": "no-network",
+    "source_commit": "66f92766bba642462d4bbe5479e83f91f9211862"
+  },
+  "browser_validation": {
+    "production_ui": true,
+    "model_discovery": true,
+    "arc_started_via_form": true,
+    "native_logs_and_metrics": true,
+    "native_grid_visible": true,
+    "history_restore_after_reload": true,
+    "workspace_scope": "isolated integration workspace; optional runtimes in the user workspace still installed via UI button"
+  },
+  "local_model_pricing_control": {
+    "success": true,
+    "adapter": "official mini-swe-agent LitellmModel",
+    "unpriced_local_model_tool_call": true,
+    "unknown_price_is_not_measured_zero_cost": true
+  }
+}

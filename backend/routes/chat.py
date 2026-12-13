@@ -67,23 +67,33 @@ def unload_model():
         return {"success": True}
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def compatible_optional_backends():
+    """Probe optional inference stacks outside the shared Transformers process."""
+    import importlib.util
+    import os
+    import subprocess
+    import sys
+    from backend.paths import runtime_pythonpath
+    result=[]
+    for label,module,check in [('vllm','vllm','import vllm'),('llama.cpp','llama_cpp','from llama_cpp import Llama')]:
+        if importlib.util.find_spec(module) is None:
+            continue
+        try:
+            code='from transformers import PreTrainedModel; '+check+'; from transformers import PreTrainedModel'
+            env={**os.environ,'PYTHONPATH':runtime_pythonpath(os.environ.get('PYTHONPATH',''))}
+            checked=subprocess.run([sys.executable,'-c',code],env=env,capture_output=True,text=True,timeout=20)
+            if checked.returncode==0:result.append(label)
+        except (OSError,subprocess.TimeoutExpired):pass
+    return tuple(result)
+
+
 @router.get("/backends")
 def available_backends():
-    backends = ["transformers"]
-    try:
-        from homellm.app.vllm_chat import is_vllm_available
-        if is_vllm_available():
-            backends.append("vllm")
-    except Exception:
-        # vllm может конфликтовать с transformers (aimv2 etc.) — не валим эндпойнт
-        pass
-    try:
-        from homellm.app.llama_cpp_chat import is_llama_cpp_available
-        if is_llama_cpp_available():
-            backends.append("llama.cpp")
-    except Exception:
-        pass
-    return {"backends": backends}
+    return {'backends':['transformers',*compatible_optional_backends()]}
 
 
 @router.post("/generate")

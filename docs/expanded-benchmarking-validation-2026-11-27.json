@@ -1,0 +1,543 @@
+{
+  "date": "2026-11-27",
+  "expanded_suite": {
+    "success": true,
+    "workspace": "/tmp/mah-benchmark-smoke-oiep50v2",
+    "run_id": "lab_20261127_213247_82e640bb",
+    "harness_version": "0.4.13",
+    "device": "cpu",
+    "weights": "random tiny GPT2; integration only; scores are not a quality claim",
+    "dataset_source": "actual upstream ARC Easy and GSM8K downloaded by lm-eval",
+    "tasks": [
+      {
+        "id": "bbh_cot_zeroshot_boolean_expressions",
+        "status": "completed",
+        "seconds": 7.750959216999036,
+        "versions": {
+          "bbh_cot_zeroshot_boolean_expressions": 3.0
+        },
+        "fewshot": {
+          "bbh_cot_zeroshot_boolean_expressions": 0
+        },
+        "sample_counts": {
+          "bbh_cot_zeroshot_boolean_expressions": {
+            "original": 250,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "339d732019d3c7a3f98d7263a0b6b726b15b5d5c04b7c62c21ca5b0b49735179",
+        "generation_kwargs": {
+          "until": [
+            "</s>",
+            "Q:",
+            "<|im_end|>"
+          ],
+          "do_sample": false,
+          "temperature": 0.0,
+          "max_gen_toks": 16
+        },
+        "context_overflows": 0,
+        "config_sha256": "3d123f56642320fa955f0abb17f9c513f8f0a4c6de42f292007ad2bb5dabbbbf"
+      },
+      {
+        "id": "logiqa2",
+        "status": "completed",
+        "seconds": 14.546511687996826,
+        "versions": {
+          "logiqa2": 0.0
+        },
+        "fewshot": {
+          "logiqa2": 0
+        },
+        "sample_counts": {
+          "logiqa2": {
+            "original": 1572,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "4f0e05857c819f4abf7ca20d695e53c06ae19bb8e55afae7790f9b8903217fa5",
+        "generation_kwargs": {
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "e7bbc5ea7170acadea2a1ed54d77eb4ccd29f04d1c9643fc9d91a0fedecb06b8"
+      },
+      {
+        "id": "logiqa",
+        "status": "completed",
+        "seconds": 11.966533429000265,
+        "versions": {
+          "logiqa": 1.0
+        },
+        "fewshot": {
+          "logiqa": 0
+        },
+        "sample_counts": {
+          "logiqa": {
+            "original": 651,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "ae8d0a96b17def362d68f253dba6de45fdbcdb50ea9982cd249950effc1522ed",
+        "generation_kwargs": {
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "1968c613162482936b05e74ca349cfad985cf77dbe76d05021266909d051f9e2"
+      },
+      {
+        "id": "belebele_eng_Latn",
+        "status": "completed",
+        "seconds": 6.958231575001264,
+        "versions": {
+          "belebele_eng_Latn": 0.0
+        },
+        "fewshot": {
+          "belebele_eng_Latn": 0
+        },
+        "sample_counts": {
+          "belebele_eng_Latn": {
+            "original": 900,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "779f6ad0769e5974e206beebb5877ec6403ec043a2561ddd264d6a216eaf359b",
+        "generation_kwargs": {
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "9b7af959fc2303d1ebc808f3ac1173487e274176247c7f86fe15190721a3ad63"
+      },
+      {
+        "id": "drop",
+        "status": "completed",
+        "seconds": 10.394729367999389,
+        "versions": {
+          "drop": 3.0
+        },
+        "fewshot": {
+          "drop": 0
+        },
+        "sample_counts": {
+          "drop": {
+            "original": 9536,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "2069ec069422bc64e71c7d8bf3b584e958f5ce7769bc566d7751100eb749a93f",
+        "generation_kwargs": {
+          "until": [
+            "."
+          ],
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "19a99285019d31bcd79f543c5c5769c2ed75fcb6244dda9a85104defc3b4448b"
+      },
+      {
+        "id": "wikitext",
+        "status": "completed",
+        "seconds": 6.724045166996802,
+        "versions": {
+          "wikitext": 2.0
+        },
+        "fewshot": {
+          "wikitext": 0
+        },
+        "sample_counts": {
+          "wikitext": {
+            "original": 62,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "da36d97a65a9f432a868125aab8478db67e76cdcd3966cb1e2da33e8d10da754",
+        "generation_kwargs": {
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "8f784cccc1f8afedcb789e06a31494cd148e54152109131e0cf17a6ce1a562f7"
+      }
+    ],
+    "rows": [
+      {
+        "benchmark": "bbh_cot_zeroshot_boolean_expressions",
+        "task": "bbh_cot_zeroshot_boolean_expressions",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "bbh_cot_zeroshot_boolean_expressions",
+        "task": "bbh_cot_zeroshot_boolean_expressions",
+        "metric": "exact_match,strict-match",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "logiqa2",
+        "task": "logiqa2",
+        "metric": "acc,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "logiqa2",
+        "task": "logiqa2",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "logiqa",
+        "task": "logiqa",
+        "metric": "acc,none",
+        "value": 1.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0.34238022750666547,
+          1
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "logiqa",
+        "task": "logiqa",
+        "metric": "acc_norm,none",
+        "value": 1.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0.34238022750666547,
+          1
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "belebele_eng_Latn",
+        "task": "belebele_eng_Latn",
+        "metric": "acc,none",
+        "value": 1.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0.34238022750666547,
+          1
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "belebele_eng_Latn",
+        "task": "belebele_eng_Latn",
+        "metric": "acc_norm,none",
+        "value": 1.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0.34238022750666547,
+          1
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "drop",
+        "task": "drop",
+        "metric": "em,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": null,
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "drop",
+        "task": "drop",
+        "metric": "f1,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": null,
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "wikitext",
+        "task": "wikitext",
+        "metric": "word_perplexity,none",
+        "value": 6.697762141668216,
+        "stderr": null,
+        "samples": 2,
+        "group": false,
+        "ci95": null,
+        "higher_is_better": false
+      },
+      {
+        "benchmark": "wikitext",
+        "task": "wikitext",
+        "metric": "byte_perplexity,none",
+        "value": 1.4447362451931265,
+        "stderr": null,
+        "samples": 2,
+        "group": false,
+        "ci95": null,
+        "higher_is_better": false
+      },
+      {
+        "benchmark": "wikitext",
+        "task": "wikitext",
+        "metric": "bits_per_byte,none",
+        "value": 0.5308061346055881,
+        "stderr": null,
+        "samples": 2,
+        "group": false,
+        "ci95": null,
+        "higher_is_better": false
+      }
+    ],
+    "sample_records": 14,
+    "unique_examples": 12,
+    "artifact_sha256": "be29abc64c8c210ac8e6f9b40286199d62ed903ed78c800f3d64cb85c4f17b8d",
+    "queue_status": "completed",
+    "performance": {
+      "model_requests": 30,
+      "generation_requests": 4,
+      "generated_tokens": 50,
+      "generation_seconds": 0.510084588004247,
+      "generation_tokens_per_second": 98.02295771301307,
+      "request_seconds": 0.5450179310028034,
+      "mean_request_seconds": 0.018167264366760114,
+      "mean_ttft_seconds": 0.0010906947509283782,
+      "ttft_samples": 4,
+      "decoded_output_tokens_estimate": 0,
+      "note": "Native generated-token counts include stop tokens; throughput measures model.generate time. Request latency includes harness work. Per-request timings are available only at batch size 1; TTFT requires supported streaming."
+    },
+    "trace_summary": {
+      "enabled": true,
+      "count": 48,
+      "bytes": 192950,
+      "truncated": false
+    },
+    "model_source": {
+      "repo_id": "",
+      "revision": "main"
+    },
+    "automatic_download": false,
+    "catalog_variants": 81,
+    "protocol_sha256": "d62144197526b7593a9854a5c6620bbf72da2253b1386efe90406c905fd01eb3"
+  },
+  "download_suite": {
+    "success": true,
+    "workspace": "/tmp/mah-benchmark-smoke-j60klysb",
+    "run_id": "lab_20261127_213749_36b725f3",
+    "harness_version": "0.4.13",
+    "device": "cpu",
+    "weights": "random tiny GPT2; integration only; scores are not a quality claim",
+    "dataset_source": "actual upstream ARC Easy and GSM8K downloaded by lm-eval",
+    "tasks": [
+      {
+        "id": "arc_easy",
+        "status": "completed",
+        "seconds": 8.015087255000253,
+        "versions": {
+          "arc_easy": 1.0
+        },
+        "fewshot": {
+          "arc_easy": 0
+        },
+        "sample_counts": {
+          "arc_easy": {
+            "original": 2376,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "a7b7bd664ace7a86081d4f4262e6e484e415c7c567b8f9abc58cf07e09604643",
+        "generation_kwargs": {
+          "max_gen_toks": 16,
+          "do_sample": false,
+          "temperature": 0.0
+        },
+        "context_overflows": 0,
+        "config_sha256": "b36d571e3ec655bde774f21f04d74f35240dbfbb8e18ca674f0b64aa674873a2"
+      },
+      {
+        "id": "gsm8k",
+        "status": "completed",
+        "seconds": 6.743322548998549,
+        "versions": {
+          "gsm8k": 3.0
+        },
+        "fewshot": {
+          "gsm8k": 0
+        },
+        "sample_counts": {
+          "gsm8k": {
+            "original": 1319,
+            "effective": 2
+          }
+        },
+        "evaluation_items_sha256": "83045825c54e696851ef664ec4352f34d86e5ca3d56718d80736691179225b28",
+        "generation_kwargs": {
+          "until": [
+            "Question:",
+            "</s>",
+            "<|im_end|>"
+          ],
+          "do_sample": false,
+          "temperature": 0.0,
+          "max_gen_toks": 16
+        },
+        "context_overflows": 0,
+        "config_sha256": "23a22af2ceda47105e8b0c9913c4b7a9f3d4b2f21c65ffcbb5faee112f035e2a"
+      }
+    ],
+    "rows": [
+      {
+        "benchmark": "arc_easy",
+        "task": "arc_easy",
+        "metric": "acc,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "arc_easy",
+        "task": "arc_easy",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "gsm8k",
+        "task": "gsm8k",
+        "metric": "exact_match,strict-match",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      },
+      {
+        "benchmark": "gsm8k",
+        "task": "gsm8k",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "stderr": 0.0,
+        "samples": 2,
+        "group": false,
+        "ci95": [
+          0,
+          0.6576197724933345
+        ],
+        "higher_is_better": true
+      }
+    ],
+    "sample_records": 6,
+    "unique_examples": 4,
+    "artifact_sha256": "cce0ce2dfb460174fdf2aee0bd777b15e8ef5fd75a89c55e103884a9be913759",
+    "queue_status": "completed",
+    "performance": {
+      "model_requests": 10,
+      "generation_requests": 2,
+      "generated_tokens": 32,
+      "generation_seconds": 0.02670343299905653,
+      "generation_tokens_per_second": 1198.3477930021434,
+      "request_seconds": 0.03869880199999898,
+      "mean_request_seconds": 0.0038698801999998977,
+      "mean_ttft_seconds": 0.002344178499697591,
+      "ttft_samples": 2,
+      "decoded_output_tokens_estimate": 33,
+      "note": "Native generated-token counts include stop tokens; throughput measures model.generate time. Request latency includes harness work. Per-request timings are available only at batch size 1; TTFT requires supported streaming."
+    },
+    "trace_summary": {
+      "enabled": true,
+      "count": 18,
+      "bytes": 15762,
+      "truncated": false
+    },
+    "model_source": {
+      "repo_id": "hf-internal-testing/tiny-random-gpt2",
+      "revision": "71034c5d8bde858ff824298bdedc65515b97d2b9"
+    },
+    "automatic_download": true,
+    "catalog_variants": 81,
+    "protocol_sha256": "53d1148f01757bb32ae26df8e3141ad95d6a7ebf19804d9fc4be1fcdaa789499"
+  },
+  "limits": [
+    "CPU random tiny GPT2 integration tests; scores are not model quality",
+    "Not all 81 variants run end to end",
+    "No full GPU run or gated GPQA access tested"
+  ],
+  "checks": {
+    "backend_full": {
+      "passed": 538,
+      "warnings": 42
+    },
+    "frontend_full": {
+      "passed": 156,
+      "skipped": 1
+    },
+    "typecheck": "passed",
+    "production_build": "passed",
+    "browser": "production build: RU/light theme, hub one-click start, live events, history reopen, filters, actual generation input and final counters verified"
+  }
+}

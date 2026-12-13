@@ -419,8 +419,31 @@ class UniversalRuleReward(RewardFunction):
         return total_reward
     
     @classmethod
-    def from_config(cls, reward_rules: List[Dict[str, Any]]) -> "UniversalRuleReward":
+    def from_config(cls, reward_rules: List[Dict[str, Any]]) -> RewardFunction:
         """
         Создаёт UniversalRuleReward из конфигурации Reward Designer.
         """
-        return cls(rules=reward_rules, normalize=False)
+        # UI presets are selectors, not unconditional Reward Designer rules.
+        # Treating {"type": "exact_match"} as a rule used to reward every answer.
+        rewards = []
+        for rule in reward_rules:
+            if not rule.get("enabled", True):
+                continue
+            kind = rule.get("type")
+            weight = float(rule.get("weight", 1.0))
+            if kind == "exact_match":
+                rewards.append(BinaryReward(lambda answer, reference: bool(reference.strip()) and
+                    answer.strip() == reference.strip(), weight=weight))
+            elif kind == "math":
+                from .math import MathReward
+                rewards.append(MathReward(weight=weight))
+            elif kind == "format":
+                from .format import FormatReward
+                rewards.append(FormatReward(weight=weight))
+            elif kind is not None:
+                raise ValueError(f"Unknown reward preset: {kind}")
+            else:
+                rewards.append(cls(rules=[rule], normalize=False))
+        if not rewards:
+            raise ValueError("At least one enabled reward rule is required")
+        return CombinedReward(rewards, normalize=False)

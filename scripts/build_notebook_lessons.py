@@ -10,6 +10,11 @@ from textwrap import dedent
 ROOT = Path(__file__).resolve().parents[1] / 'models-at-home' / 'notebooks' / 'lessons'
 LESSONS = []
 
+try:
+    from .notebook_mathematics import basic_math
+except ImportError:
+    from notebook_mathematics import basic_math
+
 
 def lesson(slug, topic, section, titles, descriptions, theory, code, exercises, sources):
     LESSONS.append(dict(slug=slug, topic=topic, section=section, titles=titles,
@@ -469,6 +474,7 @@ def build():
             texts = [
                 ('markdown', f"# {item['titles'][idx]}\n\n{item['descriptions'][idx]}\n\n> {intro}"),
                 ('markdown', f"## {'Что важно понять' if idx == 0 else 'What to understand'}\n\n{item['theory'][idx]}"),
+                ('markdown', basic_math(item['slug'], idx)),
                 ('code', setup),
                 ('markdown', f"## {'Запустите эксперимент' if idx == 0 else 'Run the experiment'}\n\n" + ('Запускайте ячейки по порядку. Код можно менять; Shift + Enter выполняет текущую ячейку.' if idx == 0 else 'Run cells in order. Edit the code; Shift + Enter runs the current cell.')),
                 ('code', item['code']),

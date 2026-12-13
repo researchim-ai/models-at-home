@@ -1,18 +1,8 @@
 import pytest
 torch=pytest.importorskip('torch')
-from backend.services.world_local import encode_action
 from backend.vendor.diamond.atari.denoiser import Denoiser,DenoiserConfig
 from backend.vendor.diamond.atari.inner_model import InnerModelConfig
 from backend.vendor.diamond.atari.diffusion_sampler import DiffusionSampler,DiffusionSamplerConfig
-
-
-def test_csgo_control_contract_includes_neutral_mouse_categories():
-    neutral=encode_action([])
-    assert neutral.shape==(51,) and neutral.sum()==2
-    assert neutral[13+11]==1 and neutral[36+7]==1
-    active=encode_action(['w','attack'],60,-50)
-    assert active[0]==1 and active[11]==1 and active.sum()==4
-    assert encode_action(['w','s','a','d'])[:4].sum()==0
 
 
 def test_embedded_architecture_denoises_and_keeps_context_unmodified():

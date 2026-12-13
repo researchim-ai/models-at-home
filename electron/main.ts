@@ -1,9 +1,12 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, Menu, nativeImage } from 'electron'
+import {saveBackendArchive} from './archive'
 import path from 'path'
 import fs from 'fs'
 import net from 'net'
 import { randomBytes } from 'crypto'
 import { terminateChild } from './process'
+import { managedRuntimeRoot, cleanPythonEnvironment, needsNativeInstallation } from './native-paths'
+import { NativeSetup, activeManagedPython, NATIVE_IMPORT_PROBE, type SetupProfile } from './setup'
 import { resolveRuntime, prepareWorkspace, externalUrl } from './paths'
 import { spawn, spawnSync, type ChildProcess } from 'child_process'
 import { DockerManager } from './docker'
@@ -28,6 +31,10 @@ let startup: Promise<void> | null = null
 let operations: Promise<unknown> = Promise.resolve()
 let runtimeRoot = ''
 let workspaceRoot = ''
+let nativeSetup: NativeSetup | null = null
+let cosmosSetup: NativeSetup | null = null
+const managedRoot = () => managedRuntimeRoot({platform:process.platform,home:app.getPath('home'),userData:app.getPath('userData'),env:process.env})
+const legacyManagedRoot = () => path.join(app.getPath('userData'), 'runtimes')
 
 // Boot phases — streamed to renderer for splash screen feedback
 type BootPhase =
@@ -38,6 +45,7 @@ type BootPhase =
   | { phase: 'building-image'; line?: string }
   | { phase: 'starting-container' }
   | { phase: 'waiting-container-health'; attempt: number }
+  | { phase: 'installing-native'; line?: string }
   | { phase: 'starting-python' }
   | { phase: 'python-starting'; line?: string }
   | { phase: 'ready'; mode: 'native' | 'docker'; port: number }
@@ -110,14 +118,22 @@ function resolvePythonCommand(): string | null {
     : path.join(getResourcePath(), '.venv', 'bin', 'python')
   const candidates = explicit
     ? [explicit]
-    : [localEnvironment, ...(process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'])]
+    : [activeManagedPython(managedRoot()), activeManagedPython(legacyManagedRoot()), localEnvironment, ...(loadConfig().backendMode === 'native' ? [] : process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'])]
+  const failures: string[] = []
   for (const cmd of candidates) {
+    if (!cmd) continue
     try {
-      const result = spawnSync(cmd, ['-c', 'import fastapi, uvicorn, psutil, accelerate; from transformers import AutoTokenizer, AutoModelForCausalLM'], { stdio: 'pipe', timeout: 20000 })
+      const result = spawnSync(cmd, ['-c', NATIVE_IMPORT_PROBE], { stdio: 'pipe', timeout: 20000, env: cleanPythonEnvironment(process.env), windowsHide: true })
       if (result.status === 0) return cmd
-      if (result.stderr?.length) backendStartError = result.stderr.toString().trim().split('\n').slice(-2).join(' ')
+      if (result.stderr?.length) {
+        const detail = result.stderr.toString().trim().split('\n').slice(-3).join(' ')
+        failures.push(`${cmd}: ${detail}`)
+      }
+      if (result.error) failures.push(`${cmd}: ${result.error.message}`)
     } catch { /* continue */ }
   }
+  backendStartError = failures.join('\n\n') || 'Python was not found. Install the managed Native environment from this screen.'
+  if (/numpy.dtype size changed|_ARRAY_API|multiarray failed to import/.test(backendStartError)) backendStartError = 'NumPy / compiled package binary incompatibility. Use Install / repair Native environment to create an isolated compatible Python.\n' + backendStartError
   return null
 }
 
@@ -311,14 +327,15 @@ async function startBackendOnce(): Promise<void> {
     if (mode === 'auto') {
       emitBootPhase({ phase: 'checking-docker' })
       const dockerOk = dockerManager ? await dockerManager.isAvailable() : false
-      if (dockerOk && dockerManager?.hasDockerfile()) {
+      const preparedImage = dockerOk && dockerManager?.hasDockerfile() && await dockerManager.imageExists()
+      if (preparedImage) {
         const ok = await startBackendDocker(config)
         if (ok) return
         console.warn('[backend] Docker attempt failed, falling back to native')
       } else {
         emitBootPhase({
           phase: 'docker-unavailable',
-          detail: dockerOk ? 'No Dockerfile' : 'Docker daemon not reachable',
+          detail: dockerOk ? 'Docker backend image is not prepared. Use setup to build it, or install Native.' : 'Docker daemon not reachable',
         })
       }
     }
@@ -407,7 +424,12 @@ async function startBackendDocker(config: AppConfig): Promise<boolean> {
 
 async function startBackendNative(): Promise<void> {
   emitBootPhase({ phase: 'starting-python' })
-  const pythonCmd = resolvePythonCommand()
+  let pythonCmd = resolvePythonCommand()
+  if (nativeSetup && needsNativeInstallation(loadConfig().backendMode, pythonCmd, !!process.env.MAH_PYTHON)) {
+    emitBootPhase({phase:'installing-native'})
+    pythonCmd = await nativeSetup.install(loadConfig().nativeProfile ?? 'cpu')
+    backendStartError = null
+  }
   if (!pythonCmd) throw new Error(`Python ML/API imports failed. Use a compatible .venv or set MAH_PYTHON. ${backendStartError ?? ''}`)
   backendPort = await findAvailablePort(8000)
   const projectRoot = getResourcePath()
@@ -417,8 +439,8 @@ async function startBackendNative(): Promise<void> {
     cwd: projectRoot,
     detached: process.platform !== 'win32',
     env: {
-      ...process.env, MAH_API_TOKEN: apiToken, PYTHONUNBUFFERED: '1', MODELS_AT_HOME_ROOT: workspaceRoot,
-      PYTHONPATH: [projectRoot, runtimeRoot, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
+      ...cleanPythonEnvironment(process.env), MAH_API_TOKEN: apiToken, MODELS_AT_HOME_ROOT: workspaceRoot,
+      PYTHONPATH: [projectRoot, runtimeRoot].join(path.delimiter),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -507,6 +529,11 @@ app.whenReady().then(async () => {
     workspaceRoot = process.env.MODELS_AT_HOME_ROOT ?? (isDev ? runtimeRoot : path.join(app.getPath('userData'), 'workspace'))
     prepareWorkspace(runtimeRoot, workspaceRoot)
     dockerManager = new DockerManager(runtimeRoot, getResourcePath(), workspaceRoot)
+    cosmosSetup = new NativeSetup(managedRoot(),getResourcePath(),runtimeRoot,status=>{mainWindow?.webContents.send('cosmos-setup:progress',status)},'cosmos')
+    nativeSetup = new NativeSetup(managedRoot(), getResourcePath(), runtimeRoot, status => {
+      mainWindow?.webContents.send('setup:progress', status)
+      if (booting && status.running) emitBootPhase({phase:'installing-native',line:status.phase})
+    })
   } catch (error) {
     backendStartError = String(error)
     emitBootPhase({ phase: 'failed', error: backendStartError })
@@ -534,6 +561,8 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   quitting = true
   void (async () => {
+    await cosmosSetup?.cancel()
+    await nativeSetup?.cancel()
     await stopBackend()
   })().catch(err => console.error('[backend] shutdown:', err)).finally(() => app.quit())
 })
@@ -542,7 +571,48 @@ app.on('before-quit', (event) => {
 // IPC handlers
 // ---------------------------------------------------------------------------
 
+function connectCosmos(python: string) {
+  // Cosmos uses the exact same managed environment as every other Studio worker.
+  process.env.MAH_PYTHON = python
+  saveConfig({backendMode:'native',nativeProfile:'cuda128'})
+}
+
 function registerIpcHandlers() {
+  ipcMain.handle('cosmos-setup:status',()=>cosmosSetup?.status()??null)
+  ipcMain.handle('cosmos-setup:cancel',async()=>{await cosmosSetup?.cancel();return {success:true}})
+  ipcMain.handle('cosmos-setup:install',async()=>{
+    if(!cosmosSetup)return {success:false,error:'Runtime resources are missing'}
+    if(process.env.MAH_WORLD_PYTHON)return {success:false,error:'MAH_WORLD_PYTHON overrides managed Cosmos. Remove this override and restart Studio to use managed installation.'}
+    if(currentMode==='docker'||loadConfig().backendMode==='docker')return {success:false,error:'Managed Cosmos installation is for Native mode. Docker needs the Cosmos requirements installed inside its image.'}
+    if(cosmosSetup.status().running||nativeSetup?.status().running)return {success:false,error:'An environment installation is already running'}
+    const task=operations.catch(()=>{}).then(async()=>{
+      try {await startup?.catch(()=>{});const python=await cosmosSetup!.install('cuda128');connectCosmos(python);await stopBackend();await startBackend();return {success:true,python}}
+      catch(error){return {success:false,error:String(error)}}
+    })
+    operations=task
+    return task
+  })
+  ipcMain.handle('setup:status', () => nativeSetup?.status() ?? null)
+  ipcMain.handle('setup:cancel', async () => { await nativeSetup?.cancel(); return {success:true} })
+  ipcMain.handle('setup:install', (_event, profile: SetupProfile) => {
+    if (!nativeSetup) return {success:false,error:'Runtime resources are missing'}
+    if (nativeSetup.status().running||cosmosSetup?.status().running) return {success:false,error:'Installation already running'}
+    const task = operations.catch(() => {}).then(async () => {
+      try {
+        await startup?.catch(() => {})
+        const python = await nativeSetup!.install(profile)
+        // The user's explicit install selection takes effect in this running app.
+        process.env.MAH_PYTHON = python
+        saveConfig({backendMode:'native',nativeProfile:profile})
+        await stopBackend()
+        await startBackend()
+        return {success:true,python}
+      } catch(error) { return {success:false,error:String(error)} }
+    })
+    operations = task
+    return task
+  })
+
   ipcMain.handle('backend:status', async () => {
     try {
       const res = await fetch(`http://127.0.0.1:${backendPort}/api/system/health`, { signal: AbortSignal.timeout(2000), headers: { 'X-Studio-Token': apiToken } })
@@ -635,6 +705,16 @@ function registerIpcHandlers() {
 
   ipcMain.handle('shell:openExternal', (_event, url: string) => shell.openExternal(externalUrl(url)))
   ipcMain.handle('shell:showInFolder', (_event, p: string) => shell.showItemInFolder(p))
+
+  ipcMain.handle('lab:saveArchive', async (event, runId: string) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || !/^lab_[A-Za-z0-9_-]+$/.test(runId)) throw new Error('Invalid archive request')
+    const result=await dialog.showSaveDialog(mainWindow,{defaultPath:path.join(app.getPath('downloads'),runId+'.zip'),filters:[{name:'Model archive',extensions:['zip']}]})
+    if(result.canceled||!result.filePath)return {canceled:true}
+    let last=0
+    return saveBackendArchive(backendPort,apiToken,runId,result.filePath,(bytes,total)=>{
+      if(Date.now()-last>200){last=Date.now();if(!event.sender.isDestroyed())event.sender.send('lab:archiveProgress',{runId,bytes,total})}
+    })
+  })
 
   ipcMain.handle('dialog:pickDirectory', async () => {
     if (!mainWindow) return { canceled: true, filePaths: [] }

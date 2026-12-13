@@ -1,0 +1,157 @@
+{
+  "gem": {
+    "kind": "gem",
+    "counts": {
+      "train": 5,
+      "validation": 0
+    },
+    "raw_only": false,
+    "root": "/tmp/mah-training-live-n88xclhj",
+    "source": {
+      "runtime": {
+        "provider": "gem",
+        "version": "0.1.0",
+        "env_id": "game:GuessTheNumber-v0-easy"
+      },
+      "id": "gem",
+      "source": "https://github.com/axon-rl/gem",
+      "runner": "sdk",
+      "options": {}
+    }
+  },
+  "harbor": {
+    "kind": "harbor",
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "raw_only": false,
+    "root": "/tmp/mah-training-live-ul8w1re9",
+    "source": {
+      "runtime": {
+        "provider": "harbor-local",
+        "split": "local_custom",
+        "tasks": [
+          {
+            "path": "/tmp/mah-training-live-ul8w1re9/task",
+            "group": "task",
+            "checksum": "bc1cd6db262655c968ff8c50f8b5740c47703a2522bd439fe657eda0b89c9f08"
+          }
+        ]
+      },
+      "id": "harbor-local",
+      "source": "https://harborframework.com/docs",
+      "runner": "sdk",
+      "options": {
+        "task_root": "/tmp/mah-training-live-ul8w1re9/task"
+      }
+    }
+  },
+  "agentdojo": {
+    "kind": "agentdojo",
+    "actual_sdk": true,
+    "test_policy": "scripted, no LLM",
+    "counts": {
+      "train": 0,
+      "validation": 0
+    },
+    "metadata": {
+      "provider": "agentdojo",
+      "task_id": "workspace:user_task_0",
+      "episode_id": "workspace:user_task_0:42:0",
+      "reward": 1.0,
+      "terminated": true,
+      "truncated": false,
+      "model": "scripted-contract-policy",
+      "seed": 42,
+      "verification_scope": "agentdojo_utility",
+      "source_split": "evaluation",
+      "evaluation_only": true,
+      "attack_evaluated": false,
+      "attack_success": null
+    },
+    "root": "/tmp/mah-dojo-live-3zzg1o_c"
+  },
+  "published_task_assets": [
+    {
+      "provider": "smoldata",
+      "revision": "588744be728257abfb8d4984ec8fab2acbd1f7e1",
+      "split": "train",
+      "task": "0000_324_324276_qa_3",
+      "schema_valid": true,
+      "live_task_run": false,
+      "files": 8
+    },
+    {
+      "provider": "termgrade",
+      "revision": "f27ea56e45c6f09039f6eaa2e7daa5773a70ccee",
+      "split": "train151",
+      "task": "task_00104_f0fb18",
+      "schema_valid": true,
+      "live_task_run": false,
+      "files": 10
+    },
+    {
+      "provider": "programgym",
+      "revision": "f5316a06083461745124f8e12b290b4733356402",
+      "split": "upstream_unsplit",
+      "task": "003random--getjs.4346a2d",
+      "schema_valid": true,
+      "live_task_run": false,
+      "files": 26
+    },
+    {
+      "provider": "automation-envs",
+      "revision": "7e3c1fefe791bc43901d93fbd4a11d6d39d851b5",
+      "split": "train",
+      "task": "bank-credit-quality-ccb-bwb-fsbc-2026h1",
+      "schema_valid": true,
+      "live_task_run": false,
+      "files": 24
+    }
+  ],
+  "gem_clean_installer": {
+    "status": "ready"
+  },
+  "harbor_clean_installer": {
+    "status": "ready"
+  },
+  "limitations": [
+    "Scripted test policies, no trained-LLM quality or GPU-training validation",
+    "Published pack checks cover one task schema each, not complete live suites",
+    "AgentEvolver and WorkArena external services were not live-tested",
+    "Windows was not live-tested"
+  ],
+  "regression": {
+    "backend_full_passed": 486,
+    "frontend_full_passed": 137,
+    "frontend_skipped": 1,
+    "final_affected_backend_passed": 84,
+    "final_affected_frontend_passed": 19,
+    "typecheck": "passed",
+    "production_build": "passed"
+  },
+  "clean_runtime_live_smokes": {
+    "gem": {
+      "train_examples": 5,
+      "episodes": 2,
+      "passed": true
+    },
+    "harbor": {
+      "train_examples": 2,
+      "verifier_reward": 1,
+      "passed": true
+    }
+  },
+  "ui_to_worker": {
+    "policy": "scripted localhost contract policy",
+    "provider": "gem",
+    "episodes": 2,
+    "counts": {
+      "train": 5,
+      "validation": 0
+    },
+    "invalid": 0,
+    "passed": true
+  }
+}

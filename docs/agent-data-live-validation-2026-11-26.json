@@ -1,0 +1,86 @@
+[
+  {
+    "id": "smol-smoltalk",
+    "passed": true,
+    "counts": {
+      "train": 6,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc"
+  },
+  {
+    "id": "opencode",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "8f3ba5bafe4d6e8db46082cf7ae6741bc370604d"
+  },
+  {
+    "id": "hermes-tools",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda"
+  },
+  {
+    "id": "swe-gym",
+    "passed": true,
+    "counts": {
+      "train": 25,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "4aaa5a4a4b5861f4799d2336908760c190ac3b17"
+  },
+  {
+    "id": "chartqa",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "b605b6e08b57faf4359aeb2fe6a3ca595f99b6c5"
+  },
+  {
+    "id": "openr1-math",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68"
+  },
+  {
+    "id": "ultrafeedback",
+    "passed": true,
+    "counts": {
+      "train": 2,
+      "validation": 0
+    },
+    "scanned": 2,
+    "invalid": 0,
+    "filtered": 0,
+    "revision": "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85"
+  }
+]

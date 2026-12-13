@@ -1,0 +1,38 @@
+torch==2.9.1
+torchvision==0.24.1
+transformers==5.17.0
+peft==0.22.0
+trl==1.15.0
+accelerate==1.16.0
+datasets==4.8.5
+diffusers==0.43.0
+numpy>=2,<2.3
+pandas>=2.2.2,<3
+protobuf>=4.25,<6
+pydantic>=2,<3
+fastapi>=0.115,<1
+antlr4-python3-runtime==4.9.3
+huggingface-hub>=1.32,<2
+unsloth==2026.11.12; sys_platform == "linux" or sys_platform == "win32"
+unsloth-zoo==2026.11.12; sys_platform == "linux" or sys_platform == "win32"
+liger-kernel==0.8.5; sys_platform == "linux"
+bitsandbytes==0.50.2
+torchao==0.15.0
+lerobot==0.7.0
+timm==1.0.31
+opencv-python==4.12.0.88
+opencv-python-headless==4.12.0.88
+Pillow==13.0.0
+scipy>=1.13,<1.16
+scikit-learn==1.6.1
+av==15.1.0
+torchcodec==0.8.1
+hydra-core==1.3.2
+omegaconf==2.3.0
+openenv==0.15.0
+harbor==0.27.0
+arc-agi==0.9.10
+litellm>=1.92.0,<2
+reasoning-gym==0.1.23
+reasoning-core==0.5.0
+textarena==0.7.4

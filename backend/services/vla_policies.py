@@ -31,12 +31,8 @@ def python_for(architecture):
         from backend.services.vlm_environment import python_command
         return python_command()
     variable = 'MAH_OPENVLA_PYTHON' if architecture == 'openvla' else 'MAH_LEROBOT_PYTHON'
-    explicit=os.environ.get(variable)
-    root=Path(__file__).resolve().parents[2]
-    path=Path(explicit).expanduser().absolute() if explicit else root/('.venv-openvla' if architecture=='openvla' else '.venv-lerobot')/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
-    if not path.is_file() or not os.access(path,os.X_OK):
-        raise ValueError(f'{architecture}: install the isolated policy environment (docs/VLA_POLICIES.md) and set {variable}; executable missing: {path}')
-    return str(path)
+    from backend.services.runtime_environment import python_command
+    return python_command(variable)
 
 
 def validate_contract(c):

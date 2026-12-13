@@ -22,23 +22,13 @@ WORKER = Path(__file__).resolve().parents[1] / 'services' / 'world_foundation_wo
 
 
 def python_command():
-    value = os.environ.get('MAH_WORLD_PYTHON')
-    if not value:
-        suffix = 'Scripts/python.exe' if os.name == 'nt' else 'bin/python'
-        for root in (PROJECT_ROOT / '.venv-world', PROJECT_ROOT / 'models' / '.world-venv'):
-            candidate = root / suffix
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return str(candidate.absolute())
-        return default_python()
-    p = Path(value).expanduser().absolute()
-    if not p.is_file() or not os.access(p, os.X_OK):
-        raise ValueError('MAH_WORLD_PYTHON must be an executable Python')
-    return str(p)
+    from backend.services.runtime_environment import python_command as runtime_python
+    return runtime_python('MAH_WORLD_PYTHON')
 
 
 class FoundationRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    model_id: Literal['cosmos3_edge', 'cosmos3_nano', 'cosmos3_super', 'diamond_csgo', 'diamond_atari'] = 'cosmos3_edge'
+    model_id: Literal['cosmos3_edge', 'cosmos3_nano', 'cosmos3_super', 'diamond_atari'] = 'cosmos3_edge'
     task: Literal['text2video', 'image2video', 'forward_dynamics', 'local_play'] = 'text2video'
     model_path: str = ''
     revision: str = ''
@@ -57,8 +47,6 @@ class FoundationRequest(BaseModel):
     actions: list[list[float]] = Field(default_factory=list, max_length=240)
     game: Literal['Breakout', 'Pong'] = 'Breakout'
     device: Literal['auto', 'cpu', 'cuda'] = 'auto'
-    upsample: bool = True
-    spawn: int = Field(default=0, ge=0, le=6)
     keys: list[Literal['w', 'a', 's', 'd', 'space', 'attack', 'aim', 'look_left', 'look_right', 'look_up', 'look_down']] = Field(default_factory=list, max_length=8)
     gpu_ids: list[int] = Field(default_factory=list, max_length=1)
     @model_validator(mode='after')
@@ -100,10 +88,13 @@ def normalized(req, operation='generate'):
     info = model_info(req.model_id)
     c['revision'] = req.revision or info['revision']
     if info['provider'] == 'cosmos3':
-        if req.model_path and operation != 'download':
-            c['model_path'] = local(req.model_path, True)
-        if operation != 'download' and (not req.prompt.strip() or (req.task != 'text2video' and not req.image_base64)):
-            raise ValueError('Prompt and a conditioning image for image/action tasks are required')
+        if operation != 'download':
+            if not req.prompt.strip():
+                raise ValueError('Опишите видео в поле «Описание мира».')
+            if req.task != 'text2video' and not req.image_base64:
+                raise ValueError('Добавьте изображение в поле «Начальный кадр» для выбранной задачи.')
+            if req.model_path:
+                c['model_path'] = local(req.model_path, True)
     elif info['provider'] == 'diamond':
         if req.model_path and operation != 'download':
             c['model_path'] = local(req.model_path, True)

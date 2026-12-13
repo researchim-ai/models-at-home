@@ -296,7 +296,7 @@ class GRPOLoss(nn.Module):
             "loss": loss.item(),
             "kl_mean": masked_mean(kl, action_mask).mean().item() if self.kl_weight > 0 else 0,
             "ratio_mean": ratio.mean().item(),
-            "ratio_std": ratio.std().item(),
+            "ratio_std": ratio.std(unbiased=False).item(),
             "ratio_max": ratio.max().item(),
             "ratio_min": ratio.min().item(),
             "advantages_mean": advantages.mean().item(),

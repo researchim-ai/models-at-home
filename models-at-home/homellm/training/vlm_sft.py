@@ -119,6 +119,9 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
         bf16=use_bf16,
         fp16=use_fp16,
         gradient_checkpointing=bool(config.get("gradient_checkpointing", True)),
+        # Frozen embeddings are valid with LoRA: reentrant checkpointing would
+        # drop the graph when none of a block's inputs requires gradients.
+        gradient_checkpointing_kwargs={"use_reentrant": False},
         report_to=[],
         remove_unused_columns=False,
         dataloader_num_workers=int(config.get("num_workers", 0)),

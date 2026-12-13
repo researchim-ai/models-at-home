@@ -28,20 +28,7 @@ BNPO/GSPO, добавленные в предыдущем TRL-пути, удал
 
 В обоих случаях алгоритм — **наш native RL**. Обычный путь использует Transformers/PEFT для модели, Unsloth — FastVisionModel для её загрузки/адаптеров и ускорения. Unsloth переключается между generation/training; policy loss остаётся нашим. Не используются TRL GRPOTrainer, TRL loss или его replay loop.
 
-Для обычного пути TRL не требуется. Профили разделены:
-
-```bash
-.venv/bin/python -m venv --system-site-packages .venv-vlm
-.venv-vlm/bin/python -m pip install -r backend/requirements-dev.txt -r backend/requirements-vlm-modern.txt
-# Необязательный ускоритель:
-.venv-vlm/bin/python -m pip install -r backend/requirements-vlm-unsloth.txt
-```
-
-Unsloth сам зависит от TRL и импортирует его внутри библиотеки; соответствующий pin сохранён только в optional Unsloth-профиле. Наличие этой зависимости не означает использование её GRPO алгоритма.
-
-Новые модели требуют отдельного HF окружения: `.venv-vlm` автоматически используется для VLM workers, либо задаётся `MAH_VLM_PYTHON`. Основной API/text runtime остаётся на прежнем Python (`MAH_PYTHON`). На проверке Transformers 5 ломал legacy Home tie_weights, поэтому глобальное обновление не выполнялось.
-
-Проверенный профиль: Torch 2.9.1+cu128, torchvision 0.24.1, Transformers 5.17.0, PEFT 0.22.0, bitsandbytes 0.50.2, Accelerate 1.12.0, Pillow 12.0.0. Optional Unsloth/Unsloth Zoo 2026.11.9 совместимы с TRL 1.15.0; torchao 0.14.1 сохранён как совместимый с Torch 2.9 профиль, его квантование не используется. CUDA Torch/torchvision устанавливаются по [официальной матрице](https://pytorch.org/get-started/previous-versions/).
+LLM и VLM работают в том же Python, что API и остальные разделы. Установка и проверенные версии описаны в [едином профиле](TRAINING_DEPENDENCIES.md). Unsloth импортирует TRL как свою зависимость; policy loss и цикл native GRPO остаются нашими. Исправлены совместимость Home/Blueprint с Transformers 5 и восстановление RoPE-буферов после загрузки весов.
 
 ## Передача изображений и обучение
 
@@ -68,10 +55,10 @@ Native checkpoint сохраняет модель/адаптер, processor, opt
 GPU smoke запускает настоящую tiny архитектуру, processor и изображения, проверяет native loss class, ненулевые rewards/std/градиенты, изменение весов, optimizer resume 2→4, экспорт и image inference. SDPO дополнительно проверяет teacher и ненулевой distillation loss. Отдельные прогоны используют официальные pretrained веса Qwen3.5-0.8B, revision `2fc06364715b967f1860aea9cf38778875588b17`.
 
 ```bash
-PYTHONPATH=/path/to/models-at-home .venv-vlm/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm grpo --verify-resume
-PYTHONPATH=/path/to/models-at-home .venv-vlm/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm dapo
-PYTHONPATH=/path/to/models-at-home .venv-vlm/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm sdpo --backend unsloth
-PYTHONPATH=/path/to/models-at-home .venv-vlm/bin/python scripts/smoke-vlm.py --family qwen3_5 --stage vlm_grpo --method lora --backend unsloth --reward-fn exact_match --model-path /path/to/Qwen3.5-0.8B --result /tmp/native-proof.json
+PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm grpo --verify-resume
+PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm dapo
+PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vlm.py --stage vlm_grpo --method lora --algorithm sdpo --backend unsloth
+PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vlm.py --family qwen3_5 --stage vlm_grpo --method lora --backend unsloth --reward-fn exact_match --model-path /path/to/Qwen3.5-0.8B --result /tmp/native-proof.json
 ```
 
 SFT, современные пресеты, preflight и изолированный persistent inference сохранены. Preflight не загружает веса; проверяет первые 200 JSONL строк и три URL-примера, actual processor masks/lengths и native RL imports. При обучении JSONL разбирается строго целиком. Изменённые файлы требуют повторной проверки; содержимое изображений и самих базовых весов не входит в checkpoint fingerprint.
@@ -83,3 +70,5 @@ SFT, современные пресеты, preflight и изолированн�
 ## Границы
 
 Короткие синтетические GPU-прогоны подтверждают механику обновления, а не улучшение качества VQA/OCR. Не сертифицированы все размеры pretrained моделей, Gemma 3, MoE, видео, multi-GPU VLM/FSDP/DeepSpeed, длительные запуски, Windows/macOS. Сейчас выбирается одна GPU. Следующий качественный эксперимент — фиксированный независимый holdout с ответами до/после.
+
+Актуальные версии и команды установки от 29 ноября: [TRAINING_DEPENDENCIES.md](TRAINING_DEPENDENCIES.md).

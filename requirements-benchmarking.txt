@@ -1,0 +1,21 @@
+# Optional, installed in the selected backend Python. Torch is provided by Studio.
+lm_eval[hf,ifeval]==0.4.13
+# Modern evaluators. Minerva's ANTLR 4.11 conflicts with Studio Hydra; use the
+# Math-Verify/ANTLR-4.9.3 protocol instead of installing lm_eval[math].
+lm_eval[longbench]==0.4.13
+evalplus==0.3.1
+wget
+tempdir
+appdirs
+tree-sitter
+tree-sitter-python
+ifbench @ https://github.com/allenai/IFBench/archive/488918665d53f867fa908a293769ec6e71e74aec.zip
+# Supports Studio's Hydra/OmegaConf parser version.
+math-verify[antlr4-9-3]==0.9.0
+termcolor
+fire
+multipledispatch
+
+# EvalPlus 0.3.1 pulls Google evaluator SDK metadata requiring protobuf <6.
+# Keep this extra compatible instead of silently installing with --no-deps.
+protobuf>=4.25,<6

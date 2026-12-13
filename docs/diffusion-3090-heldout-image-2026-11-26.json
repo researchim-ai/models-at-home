@@ -1,0 +1,94 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "physical_gpu_index": 1,
+  "vram_total_gib": 23.80169677734375,
+  "torch": "2.7.0+cu126",
+  "network_attempts": 0,
+  "pretrained_weights": false,
+  "results": [
+    {
+      "model_id": "native_unet",
+      "size": "nano",
+      "parameters": 198803,
+      "steps": 150,
+      "batch": 8,
+      "resolution": 32,
+      "sequence_length": null,
+      "actual_train_sequence_length": null,
+      "wall_seconds": 1.868,
+      "steps_per_second": 114.534,
+      "peak_allocated_gib": 0.0825,
+      "peak_reserved_gib": 0.1035,
+      "evaluation": "fixed-noise denoising MSE on 8 held-out synthetic images",
+      "before": 1.0981160402297974,
+      "after": 0.11077790707349777,
+      "generation_passed": true,
+      "generated_text": null,
+      "resume_bitwise": true,
+      "validation_history": [
+        {
+          "step": 10,
+          "loss": 0.6201130151748657
+        },
+        {
+          "step": 20,
+          "loss": 0.4266682068506877
+        },
+        {
+          "step": 30,
+          "loss": 0.31140653292338055
+        },
+        {
+          "step": 40,
+          "loss": 0.2307730714480082
+        },
+        {
+          "step": 50,
+          "loss": 0.18306918938954672
+        },
+        {
+          "step": 60,
+          "loss": 0.15240768591562906
+        },
+        {
+          "step": 70,
+          "loss": 0.13717911640803018
+        },
+        {
+          "step": 80,
+          "loss": 0.12132020791371663
+        },
+        {
+          "step": 90,
+          "loss": 0.12346701820691426
+        },
+        {
+          "step": 100,
+          "loss": 0.10486431916554768
+        },
+        {
+          "step": 110,
+          "loss": 0.09511612852414449
+        },
+        {
+          "step": 120,
+          "loss": 0.08626031875610352
+        },
+        {
+          "step": 130,
+          "loss": 0.08790319164594014
+        },
+        {
+          "step": 140,
+          "loss": 0.0805806318918864
+        },
+        {
+          "step": 150,
+          "loss": 0.0821472058693568
+        }
+      ],
+      "validation_examples": 8,
+      "validation_metric": "fixed_noise_mse"
+    }
+  ]
+}

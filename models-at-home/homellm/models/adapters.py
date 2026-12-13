@@ -236,6 +236,33 @@ def resolve_adapter(config: Dict[str, Any]) -> "ModelAdapter":
     return HomeAdapter()
 
 
+def merged_lora_cpu_state(model):
+    """Export ordinary LoRA without merging/unloading the live policy.
+
+    Work on CPU copies; optimizer parameter identities and frozen base weights
+    remain unchanged. Quantized policies must retain their adapter format.
+    """
+    from peft.tuners.lora.layer import LoraLayer
+    base = model.get_base_model()
+    if getattr(base, 'is_loaded_in_4bit', False) or getattr(base, 'is_loaded_in_8bit', False):
+        raise ValueError('Quantized policies must be exported as adapters')
+    state = {key.replace('.base_layer.', '.'): value.detach().cpu().clone().contiguous()
+             for key, value in base.state_dict().items() if '.lora_' not in key}
+    for name, layer in base.named_modules():
+        if not isinstance(layer, LoraLayer):
+            continue
+        if any(getattr(layer, 'use_dora', {}).values()):
+            raise ValueError('Non-destructive DoRA export is not supported')
+        key = name + '.weight'
+        for adapter in layer.active_adapters:
+            if adapter in layer.merged_adapters:
+                continue
+            if adapter in layer.lora_A or adapter in layer.lora_embedding_A:
+                delta = layer.get_delta_weight(adapter).detach().cpu().to(state[key].dtype)
+                state[key].add_(delta)
+    return state
+
+
 class ModelAdapter:
     """Базовый интерфейс для адаптеров моделей."""
     
@@ -334,7 +361,8 @@ class ModelAdapter:
         - LoRA/QLoRA если указано в config
         """
         tuning_method = config.get("tuning_method", "full")
-        
+        self._merge_lora_export = bool(config.get('merge_lora', True))
+
         # QLoRA: подготовка модели для 4-bit (если модель уже загружена в 4-bit)
         if tuning_method == "qlora" and PEFT_AVAILABLE:
             # Модель должна быть уже загружена в 4-bit через quantization_config в load_for_training()
@@ -347,7 +375,9 @@ class ModelAdapter:
             
             if is_4bit:
                 logger.info("Preparing 4-bit model for QLoRA training...")
-                model = prepare_model_for_kbit_training(model)
+                model = prepare_model_for_kbit_training(model,
+                    use_gradient_checkpointing=bool(config.get("grad_checkpoint", False)),
+                    gradient_checkpointing_kwargs={"use_reentrant": False})
                 logger.info("Model prepared for 4-bit training")
             else:
                 logger.warning(
@@ -393,7 +423,7 @@ class ModelAdapter:
         # Gradient checkpointing
         if config.get("grad_checkpoint", False):
             if hasattr(model, "gradient_checkpointing_enable"):
-                model.gradient_checkpointing_enable()
+                model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
                 logger.info("Gradient checkpointing enabled")
         
         return model
@@ -522,16 +552,17 @@ class ModelAdapter:
         while hasattr(unwrapped_model, "module"):
             unwrapped_model = unwrapped_model.module
         
-        # Если это PEFT-модель (LoRA/QLoRA) — мерджим адаптер в базу
-        if PEFT_AVAILABLE and PeftModel is not None:
-            try:
-                if isinstance(unwrapped_model, PeftModel):
-                    logger.info("Merging LoRA adapter into base model for final save...")
-                    unwrapped_model = unwrapped_model.merge_and_unload()
-                    logger.info("LoRA adapter merged successfully")
-            except Exception as e:
-                logger.warning(f"LoRA merge failed, saving as-is: {e}")
-        
+        export_state = None
+        if PEFT_AVAILABLE and PeftModel is not None and isinstance(unwrapped_model, PeftModel):
+            if not getattr(self, '_merge_lora_export', True) or getattr(unwrapped_model, 'is_loaded_in_4bit', False) or getattr(unwrapped_model, 'is_loaded_in_8bit', False):
+                # Dequantizing/merging the live policy would invalidate its optimizer.
+                unwrapped_model.save_pretrained(output_dir)
+                tokenizer.save_pretrained(str(output_dir))
+                logger.info("Saved LoRA adapter without changing the training policy; quantized merges require a separate export")
+                return
+            export_state = merged_lora_cpu_state(unwrapped_model)
+            unwrapped_model = unwrapped_model.get_base_model()
+
         # Сохраняем config.json
         try:
             unwrapped_model.config.save_pretrained(str(output_dir))
@@ -557,7 +588,8 @@ class ModelAdapter:
                 logger.warning(f"⚠️ Found {len(empty_tensors)} empty tensors: {empty_tensors[:5]}...")
                 logger.warning("This may indicate incorrect distributed saving. Consider using accelerator.save_model()")
             
-            cpu_state = {k: v.detach().cpu() for k, v in state_dict.items()}
+            # CPU tied weights still share storage; safetensors requires independent tensors.
+            cpu_state = export_state if export_state is not None else {k: v.detach().cpu().clone().contiguous() for k, v in state_dict.items()}
             _save_safetensors(cpu_state, str(output_dir / "model.safetensors"))
         except Exception as e:
             logger.error(f"Failed to save model.safetensors: {e}")

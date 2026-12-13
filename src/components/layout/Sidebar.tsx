@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity } from 'lucide-react'
+import { GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity, Sparkles, Cable, TestTube2, Gauge, GitCompareArrows, FolderArchive, Database, ListChecks, ScanSearch } from 'lucide-react'
 import { useDockerStore } from '@/stores/dockerStore'
 import { BrandMark } from './BrandMark'
 
@@ -10,9 +10,20 @@ const groups = [
     { path: '/', icon: GraduationCap, labelKey: 'nav.training' },
     { path: '/vlm', icon: Eye, labelKey: 'nav.vlm' },
     { path: '/vla', icon: Bot, labelKey: 'nav.vla' },
+    { path: '/diffusion', icon: Sparkles, labelKey: 'nav.diffusion' },
     { path: '/world-models', icon: Activity, labelKey: 'nav.worldModels' },
   ] },
+  { en: 'Research', ru: 'Исследования', items: [
+    {path:'/benchmarking',icon:Gauge,labelKey:'nav.benchmarking'},
+    {path:'/evaluation',icon:TestTube2,labelKey:'nav.evaluation'},
+    {path:'/experiments',icon:GitCompareArrows,labelKey:'nav.experiments'},
+    {path:'/models',icon:FolderArchive,labelKey:'nav.modelLibrary'},
+    {path:'/data',icon:Database,labelKey:'nav.dataStudio'},
+    {path:'/jobs',icon:ListChecks,labelKey:'nav.jobs'},
+    {path:'/interpretability',icon:ScanSearch,labelKey:'nav.interpretability'},
+  ] },
   { en: 'Workbench', ru: 'Инструменты', items: [
+    { path: '/environments', icon: Cable, labelKey: 'nav.environments' },
     { path: '/builder', icon: Blocks, labelKey: 'nav.builder' },
     { path: '/study', icon: BookOpen, labelKey: 'nav.study' },
     { path: '/notebooks', icon: FlaskConical, labelKey: 'nav.notebooks' },

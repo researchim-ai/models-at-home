@@ -9,6 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from backend.services.pipelines.stages import stage_for
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
 from backend.services.vlm_environment import python_command
@@ -16,7 +17,7 @@ from backend.services.vlm_environment import python_command
 router = APIRouter()
 PROJECT_ROOT = get_project_root(Path(__file__).resolve().parents[2] / 'models-at-home')
 RUNS_DIR = PROJECT_ROOT / '.runs'
-WORKER = Path(__file__).resolve().parents[1] / 'services' / 'vla_worker.py'
+WORKER = stage_for('vla', 'vla_sft').path
 
 
 class VLATrainingRequest(BaseModel):
@@ -229,8 +230,7 @@ def start(req: VLATrainingRequest):
     Path(config['output_dir']).mkdir(parents=True, exist_ok=False)
     atomic_json(run / 'config.json', config)
     atomic_json(run / 'metrics.json', {'status': 'initializing', 'current_step': 0})
-    processes.launch(run, [python, str(WORKER), '--mode', 'train', '--config', str(run / 'config.json'),
-                          '--metrics', str(run / 'metrics.json')], cwd=PROJECT_ROOT, env=env(req.gpu_ids))
+    processes.launch(run, stage_for('vla', req.stage).command(python, run), cwd=PROJECT_ROOT, env=env(req.gpu_ids))
     return {'run_id': run_id}
 
 

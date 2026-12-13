@@ -687,7 +687,7 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         elif use_liger and not LIGER_UTILS_AVAILABLE:
             logger.warning("⚠️ Liger запрошен, но liger_utils недоступен")
         elif use_liger and not is_liger_available():
-            logger.warning("⚠️ Liger запрошен, но liger-kernel не установлен")
+            logger.warning("⚠️ Liger недоступен для этого устройства или не установлен; используется PyTorch")
 
         # Диагностика: dtype весов и включён ли SDPA/flash path у HomeModel
         try:
@@ -708,7 +708,7 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         metrics.update(num_parameters=num_params)
         
         if config.get("grad_checkpoint", False):
-            model.gradient_checkpointing_enable()
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         
         # Scheduler - определяем количество шагов
         # Если указан max_steps - используем его

@@ -1,0 +1,114 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "physical_gpu_index": 1,
+  "vram_total_gib": 23.80169677734375,
+  "torch": "2.7.0+cu126",
+  "network_attempts": 0,
+  "pretrained_weights": false,
+  "results": [
+    {
+      "model_id": "native_mdlm",
+      "size": "nano",
+      "parameters": 46052,
+      "steps": 200,
+      "batch": 8,
+      "resolution": null,
+      "sequence_length": 64,
+      "actual_train_sequence_length": 12,
+      "wall_seconds": 1.093,
+      "steps_per_second": 340.728,
+      "peak_allocated_gib": 0.0643,
+      "peak_reserved_gib": 0.0645,
+      "evaluation": "fully masked repeated response (memorization check)",
+      "before": 5.630320072174072,
+      "after": 0.006715824827551842,
+      "generation_passed": true,
+      "generated_text": "red",
+      "resume_bitwise": true,
+      "validation_history": [
+        {
+          "step": 10,
+          "loss": 4.342800140380859
+        },
+        {
+          "step": 20,
+          "loss": 3.7244904041290283
+        },
+        {
+          "step": 30,
+          "loss": 2.989661693572998
+        },
+        {
+          "step": 40,
+          "loss": 2.410332441329956
+        },
+        {
+          "step": 50,
+          "loss": 2.1129679679870605
+        },
+        {
+          "step": 60,
+          "loss": 1.937150478363037
+        },
+        {
+          "step": 70,
+          "loss": 1.903336763381958
+        },
+        {
+          "step": 80,
+          "loss": 1.9164752960205078
+        },
+        {
+          "step": 90,
+          "loss": 1.939131736755371
+        },
+        {
+          "step": 100,
+          "loss": 1.9515408277511597
+        },
+        {
+          "step": 110,
+          "loss": 1.9718457460403442
+        },
+        {
+          "step": 120,
+          "loss": 1.9841870069503784
+        },
+        {
+          "step": 130,
+          "loss": 1.9952092170715332
+        },
+        {
+          "step": 140,
+          "loss": 2.011314868927002
+        },
+        {
+          "step": 150,
+          "loss": 2.02913236618042
+        },
+        {
+          "step": 160,
+          "loss": 2.0450687408447266
+        },
+        {
+          "step": 170,
+          "loss": 2.0620498657226562
+        },
+        {
+          "step": 180,
+          "loss": 2.073274612426758
+        },
+        {
+          "step": 190,
+          "loss": 2.0884602069854736
+        },
+        {
+          "step": 200,
+          "loss": 2.105010509490967
+        }
+      ],
+      "validation_examples": 1,
+      "validation_metric": "fully_masked_token_ce"
+    }
+  ]
+}

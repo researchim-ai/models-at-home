@@ -1,4 +1,2 @@
-# Minimal embedded DIAMOND runtime. Install CUDA/CPU Torch separately for your machine.
-numpy>=1.26
-Pillow>=10
-huggingface-hub>=1.0,<2
+# Shared Studio Python; no feature-specific environment is needed.
+-r backend/requirements-unified.txt

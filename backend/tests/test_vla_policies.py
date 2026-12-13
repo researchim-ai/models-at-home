@@ -37,8 +37,11 @@ def test_standalone_interpreters_are_isolated_and_missing_environment_is_actiona
     for kind in POLICIES:assert python_for(kind)==sys.executable
 
 
-def test_standalone_start_uses_selected_environment_and_shared_run_lifecycle(client,workspace,monkeypatch):
+@pytest.mark.parametrize('cuda_mask,expected',[(None,'0'),('',''),('1,0','1')])
+def test_standalone_start_uses_selected_environment_and_shared_run_lifecycle(client,workspace,monkeypatch,cuda_mask,expected):
     from backend.routes import vla
+    if cuda_mask is None:monkeypatch.delenv('CUDA_VISIBLE_DEVICES',raising=False)
+    else:monkeypatch.setenv('CUDA_VISIBLE_DEVICES',cuda_mask)
     data=workspace/'datasets'/'actions.jsonl';data.write_text('{}\n')
     monkeypatch.setenv('MAH_LEROBOT_PYTHON',sys.executable)
     calls=[];monkeypatch.setattr(vla.processes,'launch',lambda run,command,**kw:calls.append((run,command,kw)))
@@ -47,7 +50,7 @@ def test_standalone_start_uses_selected_environment_and_shared_run_lifecycle(cli
     run,command,kw=calls[0];assert command[0]==sys.executable
     config=json.loads((run/'config.json').read_text());assert config['architecture']=='act' and config['stage']=='vla_sft'
     assert config['model_path']=='', 'Scratch ACT must not reinterpret an empty path as the workspace directory'
-    assert kw['env']['CUDA_VISIBLE_DEVICES']=='0'
+    assert kw['env']['CUDA_VISIBLE_DEVICES']==expected
 
 
 def test_pi0_does_not_learn_fake_terminal_padding():

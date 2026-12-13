@@ -1,0 +1,142 @@
+{
+  "date": "2026-11-27",
+  "platform": "Linux",
+  "sources": [
+    {
+      "id": "mimo-rl-code",
+      "repo": "XiaomiMiMo/MiMo-V2.6-RL-oss",
+      "passed": true,
+      "target": "tasks",
+      "counts": {
+        "train": 2,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "e8e81e4945270b6212204bad99de1e598f7fb077",
+      "max_target_chars": 0
+    },
+    {
+      "id": "mimo-rl-cyber",
+      "repo": "XiaomiMiMo/MiMo-V2.6-RL-oss",
+      "passed": true,
+      "target": "tasks",
+      "counts": {
+        "train": 2,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "e8e81e4945270b6212204bad99de1e598f7fb077",
+      "max_target_chars": 0
+    },
+    {
+      "id": "mimo-rl-general",
+      "repo": "XiaomiMiMo/MiMo-V2.6-RL-oss",
+      "passed": true,
+      "target": "tasks",
+      "counts": {
+        "train": 2,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "e8e81e4945270b6212204bad99de1e598f7fb077",
+      "max_target_chars": 0
+    },
+    {
+      "id": "mimo-rl-webdev",
+      "repo": "XiaomiMiMo/MiMo-V2.6-RL-oss",
+      "passed": true,
+      "target": "tasks",
+      "counts": {
+        "train": 2,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "e8e81e4945270b6212204bad99de1e598f7fb077",
+      "max_target_chars": 0
+    },
+    {
+      "id": "mimo-rl-music",
+      "repo": "XiaomiMiMo/MiMo-V2.6-RL-oss",
+      "passed": true,
+      "target": "tasks",
+      "counts": {
+        "train": 2,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "e8e81e4945270b6212204bad99de1e598f7fb077",
+      "max_target_chars": 0
+    },
+    {
+      "id": "swe-zero-traces",
+      "repo": "nvidia/SWE-Zero-openhands-trajectories",
+      "passed": true,
+      "target": "llm",
+      "counts": {
+        "train": 47,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "7b3cd106d00f60918e722d33a1d74bc67072a7ea",
+      "max_target_chars": 6731
+    },
+    {
+      "id": "swe-hero-traces",
+      "repo": "nvidia/SWE-Hero-openhands-trajectories",
+      "passed": true,
+      "target": "llm",
+      "counts": {
+        "train": 143,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "150bc119e52c647216fce285fd801f16b6fd745b",
+      "max_target_chars": 8355
+    },
+    {
+      "id": "openresearcher-traces",
+      "repo": "OpenResearcher/OpenResearcher-Dataset",
+      "passed": true,
+      "target": "llm",
+      "counts": {
+        "train": 286,
+        "validation": 0
+      },
+      "scanned": 2,
+      "invalid": 0,
+      "filtered": 0,
+      "revision": "1edca18c5d7c9c105762da4f3c5c2b83855b3c6e",
+      "max_target_chars": 2665
+    }
+  ],
+  "checks": {
+    "backend_passed": 405,
+    "frontend_passed": 126,
+    "frontend_skipped": 1,
+    "typecheck": "passed",
+    "build": "passed"
+  },
+  "browser": {
+    "run_id": "agentdata_20261127_140510_b7296de9",
+    "source": "mimo-rl-code",
+    "status": "completed",
+    "task_records": 2,
+    "invalid": 0,
+    "no_sft_handoff": true
+  },
+  "limits": "Bounded public-source samples. MiMo assets/verifiers/containers were not executed. No end-to-end MiMo RL training or model-quality verification."
+}

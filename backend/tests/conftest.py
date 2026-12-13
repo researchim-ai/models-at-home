@@ -12,13 +12,14 @@ os.environ["MODELS_AT_HOME_ROOT"] = _session_root
 from fastapi.testclient import TestClient
 from backend.api import app
 from backend.routes import training, vlm, vla, world_models, world_foundation, world_play, world_resources, datasets, models, study, agent, notebooks, blueprints
+from backend.routes import diffusion, environments, lab
 from backend import ws
 from backend.services import processes
 
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
-    for module in (training, vlm, vla, world_models, world_foundation, world_play, world_resources, datasets, models, study, agent, notebooks, blueprints, ws):
+    for module in (training, vlm, vla, world_models, world_foundation, world_play, world_resources, datasets, models, study, agent, notebooks, blueprints, diffusion, environments, lab, ws):
         monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
     for module, field, name in [
         (training, "RUNS_DIR", ".runs"), (vlm, "RUNS_DIR", ".runs"), (vla, "RUNS_DIR", ".runs"), (world_models, "RUNS_DIR", ".runs"), (world_foundation, "RUNS_DIR", ".runs"), (ws, "RUNS_DIR", ".runs"),
@@ -32,6 +33,7 @@ def workspace(tmp_path, monkeypatch):
         monkeypatch.setattr(module, field, path)
     yield tmp_path
     world_play.service.close()
+    lab.queue.stop_scheduler(tmp_path)
     processes.shutdown()
 
 

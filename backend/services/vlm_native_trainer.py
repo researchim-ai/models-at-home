@@ -3,29 +3,31 @@
 Objective, advantages, replay filtering, overlong shaping and SDPO distillation
 are imported from homellm.training.rl, never reimplemented through TRL.
 """
-from contextlib import nullcontext
+from backend.services.trainers.update import PolicyUpdate
 import hashlib
 import json
 from pathlib import Path
 import random
 
 
-class NativeVLMTrainer:
+class NativeVLMTrainer(PolicyUpdate):
     def __init__(self, config, metrics):
         import torch
         from homellm.training import vlm_common as common
         from homellm.training.rl.experience import ReplayBuffer
-        from homellm.training.rl.loss import create_loss_function
+        from backend.services.posttraining import objective
+        self.objective = objective(config["grpo_algorithm"])
         from backend.services.vlm_runtime import load_model, apply_adapters, runtime_types
-        from backend.services.vlm_grpo import native_config
+        from backend.services.trainers.policy import native_config
         self.config, self.metrics, self.torch = config, metrics, torch
         self.rl = native_config(config)
-        common.ensure_cuda_available()
+        if not torch.cuda.is_available():
+            raise ValueError('Native VLM GRPO requires CUDA in the selected ML runtime')
         random.seed(42)
         torch.manual_seed(42)
         torch.cuda.manual_seed_all(42)
         metrics.update(status='loading_model', stage='vlm_grpo', rl_engine='homellm_native',
-                       native_algorithm=self.rl.algorithm.value)
+                       native_algorithm=self.objective.id)
         self.processor = common.load_vlm_processor(config['base_model_path'], config)
         self.model = apply_adapters(load_model(config['base_model_path'], config, 'cuda'), config)
         if config['mixed_precision'] == 'fp16':
@@ -41,7 +43,7 @@ class NativeVLMTrainer:
         if self.rl.kl_weight > 0 and not hasattr(self.model, 'disable_adapter'):
             self.reference = load_model(config['base_model_path'], {**config, 'tuning_method': 'full'}, 'cuda')
             self.reference.requires_grad_(False).eval()
-        self.loss_fn = create_loss_function(self.model, self.rl)
+        self.loss_fn = self.objective.loss(self.model, self.rl)
         self.buffer = ReplayBuffer()
         self.data = runtime_types(config)[0](config['data_path'], field_map=config.get('vlm_columns') or None)
         if not len(self.data):
@@ -77,6 +79,11 @@ class NativeVLMTrainer:
                     'learning_rate', 'lora_dropout'):
             if payload[key] is not None:
                 payload[key] = float(payload[key])
+        from backend.services.rewards.registry import fingerprint
+        fingerprint(self.config, payload)
+        policy = getattr(self, 'objective', None)
+        if policy and policy.native_only:
+            payload['objective_version'] = policy.version
         digest = hashlib.sha256()
         with Path(self.config['data_path']).open('rb') as handle:
             for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b''):
@@ -87,10 +94,6 @@ class NativeVLMTrainer:
             payload['model_config_sha256'] = hashlib.sha256(model_config.read_bytes()).hexdigest()
         self.signature_payload = payload
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-
-    def _amp(self):
-        dtype = self.torch.bfloat16 if self.config['mixed_precision'] == 'bf16' else self.torch.float16
-        return self.torch.autocast('cuda', dtype=dtype) if self.config['mixed_precision'] != 'no' else nullcontext()
 
     def _training_mode(self):
         if self.config['training_backend'] == 'unsloth':
@@ -108,26 +111,13 @@ class NativeVLMTrainer:
             raise ValueError('Expanded image prompt + completion budget exceeds seq_len; image tokens cannot be truncated')
         return result.to(self.model.device)
 
-    def _log_probs(self, model, inputs, length):
-        from backend.services.vlm_grpo import selected_log_probs
-        with self._amp():
-            return selected_log_probs(model, inputs, length)
-
-    def _reference_log_probs(self, inputs, length):
-        if self.rl.kl_weight <= 0:
-            return None
-        with self.torch.no_grad():
-            if self.reference is not None:
-                return self._log_probs(self.reference, inputs, length).detach()
-            with self.model.disable_adapter():
-                return self._log_probs(self.model, inputs, length).detach()
-
     def _collect(self):
         from homellm.training.vlm_data import load_image
         from homellm.training.rl.experience import Experience
-        from homellm.training.rl.loss import compute_advantages, compute_overlong_penalty
-        from homellm.training.rl.rewards.base import BinaryReward
-        from backend.services.vlm_grpo import prompt_and_answer, reward_function, sequence_inputs
+        from homellm.training.rl.loss import compute_overlong_penalty
+        from backend.services.datasets.vision import prompt_and_answer
+        from backend.services.rewards.vision import reward_function
+        from backend.services.trainers.policy import sequence_inputs
         torch = self.torch
         index = self.cursor % len(self.data)
         self.cursor += 1
@@ -166,15 +156,14 @@ class NativeVLMTrainer:
                 raise ValueError('Empty VLM completion has no policy actions')
             completions.append(completion)
         texts = self.processor.batch_decode(completions, skip_special_tokens=True)
-        score = reward_function(self.config['grpo_reward_fn'])
-        reward = BinaryReward(lambda completion, reference: bool(score([completion], [reference])[0]))
-        rewards = reward.batch_call(texts, [answer] * len(texts)).to(self.model.device)
+        score = reward_function(self.config['grpo_reward_fn'], secondary=self.config.get('grpo_secondary_reward'))
+        rewards = torch.tensor(score(texts, [answer] * len(texts)), dtype=torch.float32, device=self.model.device)
         if self.rl.algorithm.value == 'dapo':
             lengths = torch.tensor([len(c) for c in completions], device=rewards.device)
             rewards += compute_overlong_penalty(lengths, self.rl.max_new_tokens,
                                                 self.rl.overlong_buffer, self.rl.overlong_penalty)
-        advantages = compute_advantages(rewards, use_std_normalization=self.rl.use_std_normalization)
-        if self.config['grpo_algorithm'] == 'sdpo':
+        advantages = self.objective.advantages(rewards, self.rl)
+        if self.rl.algorithm.value == 'sdpo':
             candidates = [(float(reward), text) for reward, text in zip(rewards, texts) if reward >= self.rl.sdpo_success_threshold]
             if candidates:
                 self.successful[index] = max(candidates, key=lambda item: item[0])[1]
@@ -203,7 +192,7 @@ class NativeVLMTrainer:
 
     def _teacher(self, experience, completion):
         from homellm.training.vlm_data import load_image
-        from backend.services.vlm_grpo import teacher_messages, sequence_inputs
+        from backend.services.trainers.policy import teacher_messages, sequence_inputs
         sidecar = self.sidecars[experience.prompt_id]
         solution = self.successful.get(sidecar['index'])
         if solution is None:
@@ -216,51 +205,6 @@ class NativeVLMTrainer:
         self.teacher_forwards += 1
         with self.torch.no_grad():
             return self._log_probs(self.model, sequence_inputs(inputs, sequence), completion.shape[1]).detach()
-
-    def _update(self):
-        from backend.services.vlm_grpo import sequence_inputs
-        torch = self.torch
-        self._training_mode()
-        self.optimizer.zero_grad(set_to_none=True)
-        items = self.buffer.items
-        token_count = sum(item.action_mask.sum().item() for item in items)
-        losses, kls, distills = [], [], []
-        for experience in items:
-            sidecar = self.sidecars[experience.prompt_id]
-            inputs = {key: value.to(self.model.device) for key, value in sidecar['inputs'].items()}
-            sequence = experience.sequences.to(self.model.device).unsqueeze(0)
-            completion = sequence[:, experience.prompt_length:]
-            inputs = sequence_inputs(inputs, sequence)
-            # Every model forward, including teacher/reference, carries the vision tensors.
-            batch = experience.to(self.model.device)
-            batch.action_log_probs = batch.action_log_probs.unsqueeze(0)
-            batch.log_probs_ref = batch.log_probs_ref.unsqueeze(0) if batch.log_probs_ref is not None else None
-            batch.advantages = batch.advantages.view(1, 1)
-            batch.action_mask = batch.action_mask.unsqueeze(0)
-            teacher = self._teacher(experience, completion) if self.config['grpo_algorithm'] == 'sdpo' else None
-            logps = self._log_probs(self.model, inputs, completion.shape[1])
-            if self.config['grpo_algorithm'] == 'sdpo':
-                loss, values = self.loss_fn(logps, batch, teacher_log_probs=teacher,
-                    distillation_mask=torch.ones(1, device=self.model.device) if teacher is not None else None)
-            else:
-                loss, values = self.loss_fn(logps, batch)
-            # Exact native reduction over the entire accumulated update, including
-            # variable-length completions (DAPO token-level vs sample-level GRPO).
-            weight = completion.shape[1] / token_count if self.rl.token_level_loss else 1 / len(items)
-            if not torch.isfinite(loss):
-                raise ValueError('Native VLM policy loss is not finite')
-            self.scaler.scale(loss * weight).backward()
-            losses.append(float(loss.detach()) * weight)
-            kls.append(float(values.get('kl_mean', 0)) * weight)
-            distills.append(float(values.get('sdpo_distill_loss', 0)) * weight)
-        self.scaler.unscale_(self.optimizer)
-        norm = torch.nn.utils.clip_grad_norm_([p for p in self.model.parameters() if p.requires_grad], 1.0)
-        if not torch.isfinite(norm):
-            raise ValueError('Native VLM policy gradient is not finite')
-        self.scaler.step(self.optimizer)
-        self.scaler.update()
-        self.scheduler.step()
-        return sum(losses), sum(kls), float(norm), sum(distills)
 
     def _save(self, directory, *, state):
         directory.mkdir(parents=True, exist_ok=False)
@@ -301,7 +245,8 @@ class NativeVLMTrainer:
             weights = {}
             for path in checkpoint.glob('*.safetensors'):
                 weights.update(load_file(str(path)))
-            self.model.load_state_dict(weights, strict=True)
+            from backend.services.native_checkpoints import load_full_state
+            load_full_state(self.model,weights)
         self.optimizer.load_state_dict(state['optimizer'])
         self.scheduler.load_state_dict(state['scheduler'])
         # The newly requested plan may extend the original scheduler horizon.

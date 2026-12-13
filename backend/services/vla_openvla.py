@@ -1,4 +1,4 @@
-"""Original OpenVLA action-token objective and generation (Transformers 4.40.1)."""
+"""Original OpenVLA weights/action-token objective on the shared Transformers runtime."""
 import json
 from pathlib import Path
 import numpy as np
@@ -36,12 +36,16 @@ def decode_actions(ids,vocab_size):
 
 
 def metadata(c):
-    from importlib.metadata import version
-    if version('transformers')!='4.40.1':raise ValueError('Original OpenVLA requires isolated transformers==4.40.1 (MAH_OPENVLA_PYTHON)')
-    from transformers import AutoConfig,AutoProcessor
-    cfg=AutoConfig.from_pretrained(c['model_path'],trust_remote_code=True,revision=c.get('policy_revision') or None)
+    from backend.vendor.openvla.configuration_prismatic import OpenVLAConfig
+    from backend.vendor.openvla.processing_prismatic import PrismaticImageProcessor,PrismaticProcessor
+    from transformers import LlamaTokenizerFast
+    cfg=OpenVLAConfig.from_pretrained(c['model_path'],revision=c.get('policy_revision') or None)
     if cfg.model_type!='openvla':raise ValueError('Choose an original OpenVLA checkpoint, not a generic VLM')
-    processor=AutoProcessor.from_pretrained(c.get('policy_processor_path') or c['model_path'],trust_remote_code=True,revision=c.get('policy_revision') or None)
+    source=c.get('policy_processor_path') or c['model_path']
+    revision=c.get('policy_revision') or None
+    image=PrismaticImageProcessor.from_pretrained(source,revision=revision)
+    tokenizer=LlamaTokenizerFast.from_pretrained(source,revision=revision,fix_mistral_regex=False)
+    processor=PrismaticProcessor(image,tokenizer)
     if not hasattr(processor,'image_processor') or not hasattr(processor,'tokenizer'):
         raise ValueError('OpenVLA checkpoint is missing its Prismatic processor configuration')
     if processor.tokenizer.vocab_size<512:raise ValueError('OpenVLA action vocabulary is invalid')
@@ -52,8 +56,8 @@ class Adapter(nn.Module):
     def __init__(self,c):
         super().__init__();self.studio_config=c
         _,self.processor=metadata(c)
-        from transformers import AutoModelForVision2Seq
-        self.policy=AutoModelForVision2Seq.from_pretrained(c['model_path'],trust_remote_code=True,
+        from backend.vendor.openvla.modeling_prismatic import OpenVLAForActionPrediction
+        self.policy=OpenVLAForActionPrediction.from_pretrained(c['model_path'],use_safetensors=True,
             revision=c.get('policy_revision') or None,torch_dtype=torch.bfloat16 if c['tuning_method']=='lora' and c['mixed_precision']=='bf16' else torch.float32,low_cpu_mem_usage=True,attn_implementation='eager')
         if c['freeze_vision_tower']:
             self.policy.vision_backbone.requires_grad_(False)
@@ -113,7 +117,14 @@ class Adapter(nn.Module):
         base=self.policy.get_base_model() if hasattr(self.policy,'get_base_model') else self.policy
         base.norm_stats={'studio':{'action':stats['openvla']}}
         base.config.norm_stats=base.norm_stats
+        from backend.vendor.openvla.configuration_prismatic import OpenVLAConfig
+        OpenVLAConfig.register_for_auto_class('AutoConfig')
+        type(base).register_for_auto_class('AutoModelForImageTextToText')
         self.policy.save_pretrained(directory/'policy',safe_serialization=True)
+        import shutil
+        vendor=Path(__file__).resolve().parents[1]/'vendor/openvla'
+        for name in ('LICENSE','UPSTREAM.txt'):
+            shutil.copy2(vendor/name,directory/'policy'/name)
         type(self.processor.image_processor).register_for_auto_class('AutoImageProcessor')
         type(self.processor).register_for_auto_class('AutoProcessor')
         self.processor.save_pretrained(directory/'processor')
@@ -129,7 +140,19 @@ class Adapter(nn.Module):
             if result.unexpected_keys:raise ValueError(f'Unexpected OpenVLA adapter weights: {result.unexpected_keys}')
         else:
             from safetensors.torch import load_model
-            # Handle sharded full exports through Transformers; checks all missing/unexpected keys.
-            from transformers.modeling_utils import load_sharded_checkpoint
-            if (directory/'model.safetensors.index.json').is_file():load_sharded_checkpoint(self.policy,str(directory),strict=True,prefer_safe=True)
+            # Safetensors only; modern Transformers removed load_sharded_checkpoint.
+            index=directory/'model.safetensors.index.json'
+            if index.is_file():
+                from safetensors.torch import load_file
+                from backend.services.native_checkpoints import load_full_state
+                manifest=json.loads(index.read_text())
+                weights={}
+                for name in sorted(set(manifest['weight_map'].values())):
+                    if Path(name).name!=name or not name.endswith('.safetensors'):
+                        raise ValueError('Unsafe OpenVLA shard filename')
+                    shard=load_file(str(directory/name))
+                    if set(weights)&set(shard):raise ValueError('Duplicate OpenVLA shard tensors')
+                    weights.update(shard)
+                if set(weights)!=set(manifest['weight_map']):raise ValueError('Incomplete OpenVLA shard index')
+                load_full_state(self.policy,weights)
             else:load_model(self.policy,str(directory/'model.safetensors'),strict=True)

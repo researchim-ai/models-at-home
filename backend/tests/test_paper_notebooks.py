@@ -53,6 +53,7 @@ def test_paper_actual_kernel(slug, tmp_path):
 
 def test_paper_library_metadata(client, workspace, monkeypatch):
     from backend.routes import notebooks
+    monkeypatch.setattr(notebooks, 'bundled_runtime_root', lambda: None)
     monkeypatch.setattr(notebooks, 'NOTEBOOKS_DIR', ROOT)
     for language in ('en', 'ru'):
         response = client.get(f'/api/notebooks/library?lang={language}')

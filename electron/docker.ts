@@ -58,7 +58,7 @@ export class DockerManager {
       const images = await this.docker.listImages({
         filters: { reference: [IMAGE_NAME] },
       })
-      return images.length > 0
+      return images.some(image => image.Labels?.['com.modelsathome.studio.backend-schema'] === '2')
     } catch {
       return false
     }
@@ -124,7 +124,7 @@ export class DockerManager {
       )
 
       await this.buildTaggedImage(
-        { context: this.studioRoot, src: ['backend', 'examples', 'requirements-world-foundation.txt', 'requirements-world-local.txt'] },
+        { context: this.studioRoot, src: ['backend', 'examples', 'requirements-benchmarking.txt', 'requirements-diffusion.txt', 'requirements-world-foundation.txt', 'requirements-world-local.txt'] },
         {
           t: IMAGE_NAME,
           dockerfile: 'backend/Dockerfile',

@@ -23,7 +23,7 @@ for line in sys.stdin:
                 from backend.services.world_local import LocalWorld
                 world=LocalWorld(p);value=world.reset()
             elif op=='step' and world is not None:value=world.step(p)
-            elif op=='reset' and world is not None:value=world.reset(p.get('spawn'))
+            elif op=='reset' and world is not None:value=world.reset()
             else:raise ValueError('Unknown world operation or model not loaded')
         print(json.dumps({'ok':True,'value':value},allow_nan=False),flush=True)
     except Exception as exc:

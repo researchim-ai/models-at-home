@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-29",
+  "repository": "models-at-home",
+  "activation": {
+    "base": "/home/user/workspace/models-at-home/.venv/bin/python",
+    "modern": "/home/user/workspace/models-at-home/.venv-vlm/bin/python",
+    "backup": "/home/user/workspace/models-at-home/.venv-backup-20261129-171041"
+  },
+  "installation": "Fresh isolated relocatable venvs, official PyTorch cu128 wheels and PyPI dependencies; no inherited Conda site-packages or symlinked packages from another ML venv. Base Python interpreter remains the existing Python 3.12.9.",
+  "environments": {
+    "base": {
+      "python": "/home/user/workspace/models-at-home/.venv/bin/python",
+      "version": "3.12.9",
+      "prefix": "/home/user/workspace/models-at-home/.venv",
+      "isolated": true,
+      "torch_file": "/home/user/workspace/models-at-home/.venv/lib/python3.12/site-packages/torch/__init__.py",
+      "versions": {
+        "torch": "2.9.1+cu128",
+        "torchvision": "0.24.1+cu128",
+        "transformers": "4.57.6",
+        "accelerate": "1.16.0",
+        "datasets": "4.8.5",
+        "peft": "0.18.1",
+        "bitsandbytes": "0.50.2",
+        "liger-kernel": "0.8.4",
+        "trl": "0.24.0",
+        "unsloth": null,
+        "unsloth-zoo": null,
+        "torchao": null,
+        "deepspeed": "0.20.2",
+        "diffusers": "0.35.2",
+        "wandb": "0.31.2",
+        "tensorboard": "2.20.0",
+        "xformers": "0.0.33.post2",
+        "triton": "3.5.1",
+        "numpy": "2.2.6",
+        "pandas": "2.3.3",
+        "scipy": "1.15.3",
+        "scikit-learn": "1.6.1",
+        "protobuf": "5.29.6",
+        "flash-attn": null,
+        "vllm": null
+      },
+      "pip_check": "No broken requirements found."
+    },
+    "modern": {
+      "python": "/home/user/workspace/models-at-home/.venv-vlm/bin/python",
+      "version": "3.12.9",
+      "prefix": "/home/user/workspace/models-at-home/.venv-vlm",
+      "isolated": true,
+      "torch_file": "/home/user/workspace/models-at-home/.venv-vlm/lib/python3.12/site-packages/torch/__init__.py",
+      "versions": {
+        "torch": "2.9.1+cu128",
+        "torchvision": "0.24.1+cu128",
+        "transformers": "5.17.0",
+        "accelerate": "1.16.0",
+        "datasets": "4.8.5",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "liger-kernel": "0.8.5",
+        "trl": "1.15.0",
+        "unsloth": "2026.11.12",
+        "unsloth-zoo": "2026.11.12",
+        "torchao": "0.15.0",
+        "deepspeed": null,
+        "diffusers": "0.43.0",
+        "wandb": null,
+        "tensorboard": null,
+        "xformers": "0.0.33.post2",
+        "triton": "3.5.1",
+        "numpy": "2.5.5",
+        "pandas": "3.1.1",
+        "scipy": null,
+        "scikit-learn": null,
+        "protobuf": "7.36.2",
+        "flash-attn": null,
+        "vllm": null
+      },
+      "pip_check": "No broken requirements found."
+    }
+  },
+  "before": {
+    "inherited_conda_site_packages": true,
+    "torch": "2.7.0",
+    "transformers": "4.57.3",
+    "accelerate": "1.9.0",
+    "datasets": "4.5.0",
+    "bitsandbytes": "0.49.1",
+    "original_environment_preserved": true
+  },
+  "checks": {
+    "backend": {
+      "passed": 615,
+      "skipped": 0,
+      "warnings": 41,
+      "command": "CUDA_VISIBLE_DEVICES='' .venv/bin/python -m pytest backend/tests -q -rs",
+      "scope": "Final code and activated .venv"
+    },
+    "frontend": {
+      "passed": 165,
+      "skipped": 1,
+      "command": "npm test -- --run"
+    },
+    "typecheck": "passed",
+    "vite_and_electron_bundle_build": "passed",
+    "additional_targets": {
+      "liger_and_training_release_passed": 43,
+      "diffusion_passed": 16
+    },
+    "deep_speed": "Real single CUDA rank, ZeRO-1 AdamW steps and checkpoint restore; passed",
+    "api_after_relocation": {
+      "success": true,
+      "health": {
+        "status": "ok"
+      },
+      "selection": {
+        "base": "/home/user/workspace/models-at-home/.venv/bin/python",
+        "unsloth": "/home/user/workspace/models-at-home/.venv-vlm/bin/python",
+        "vlm": "/home/user/workspace/models-at-home/.venv-vlm/bin/python"
+      }
+    },
+    "model_builder_after_relocation": "Real blueprint VLM/VLA training, resume, export and inference through default runtime selection; passed",
+    "cpu_lifecycles": [
+      {
+        "name": "backend",
+        "exit_code": 0,
+        "seconds": 127.86,
+        "environment": "base",
+        "log": "/tmp/mah-active-backend.log"
+      },
+      {
+        "name": "home",
+        "exit_code": 0,
+        "seconds": 14.98,
+        "environment": "base",
+        "log": "/tmp/mah-active-home.log"
+      },
+      {
+        "name": "looped",
+        "exit_code": 0,
+        "seconds": 15.69,
+        "environment": "base",
+        "log": "/tmp/mah-active-looped.log"
+      },
+      {
+        "name": "diffusion",
+        "exit_code": 0,
+        "seconds": 4.67,
+        "environment": "base",
+        "log": "/tmp/mah-active-diffusion.log"
+      },
+      {
+        "name": "world-rssm",
+        "exit_code": 0,
+        "seconds": 2.72,
+        "environment": "base",
+        "log": "/tmp/mah-active-world-rssm.log"
+      },
+      {
+        "name": "vla-native",
+        "exit_code": 0,
+        "seconds": 13.88,
+        "environment": "base",
+        "log": "/tmp/mah-active-vla-native.log"
+      },
+      {
+        "name": "research",
+        "exit_code": 0,
+        "seconds": 20.84,
+        "environment": "base",
+        "log": "/tmp/mah-active-research.log"
+      }
+    ],
+    "gpu_lifecycles": [
+      {
+        "name": "base-liger",
+        "exit_code": 0,
+        "seconds": 13.38,
+        "environment": "base",
+        "log": "/tmp/mah-active-base-liger.log"
+      },
+      {
+        "name": "base-grpo",
+        "exit_code": 0,
+        "seconds": 21.5,
+        "environment": "base",
+        "log": "/tmp/mah-active-base-grpo.log"
+      },
+      {
+        "name": "unsloth-sft",
+        "exit_code": 0,
+        "seconds": 17.44,
+        "environment": "modern",
+        "log": "/tmp/mah-active-unsloth-sft.log"
+      },
+      {
+        "name": "unsloth-grpo",
+        "exit_code": 0,
+        "seconds": 58.76,
+        "environment": "modern",
+        "log": "/tmp/mah-active-unsloth-grpo.log"
+      },
+      {
+        "name": "unsloth-fp16",
+        "exit_code": 0,
+        "seconds": 73.13,
+        "environment": "modern",
+        "log": "/tmp/mah-active-unsloth-fp16.log"
+      },
+      {
+        "name": "vlm-sdpo",
+        "exit_code": 0,
+        "seconds": 110.63,
+        "environment": "modern",
+        "log": "/tmp/mah-active-vlm-sdpo.log"
+      },
+      {
+        "name": "kernels",
+        "exit_code": 0,
+        "seconds": 3.97,
+        "environment": "modern",
+        "log": "/tmp/mah-active-kernels.log"
+      }
+    ],
+    "diff_check": "passed"
+  },
+  "proofs": {
+    "base-liger": {
+      "liger": true,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "transformers",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.280111074447632,
+          2.2738280296325684
+        ]
+      }
+    },
+    "base-grpo": {
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "api_continue_2_to_4": true,
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    "unsloth-sft": {
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "qlora",
+      "backend": "unsloth",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.2952544689178467,
+          2.2828128337860107
+        ]
+      }
+    },
+    "unsloth-grpo": {
+      "budget_extension_checked": true,
+      "success": true,
+      "backend": "unsloth",
+      "method": "qlora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "api_continue_2_to_4": true,
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    "unsloth-fp16": {
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "unsloth",
+      "method": "full",
+      "algorithm": "grpo",
+      "precision": "fp16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "api_continue_2_to_4": true,
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    "vlm-sdpo": {
+      "method": "lora",
+      "backend": "unsloth",
+      "stage": "vlm_grpo",
+      "algorithm": "sdpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "success": true,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          -0.11716858204454184,
+          -0.040992533788084984
+        ],
+        "grad_norm_history": [
+          0.06701583415269852,
+          0.06369869410991669
+        ],
+        "reward_std_history": [
+          0.5345224738121033,
+          0.5175491571426392
+        ],
+        "sdpo_teacher_forwards": 16,
+        "sdpo_distill_history": [
+          6.091599127344693e-07,
+          6.210095051528697e-07
+        ],
+        "native_loss_class": "homellm.training.rl.loss.SDPOLoss",
+        "rl_engine": "homellm_native"
+      },
+      "bitwise_equal_weights": true
+    },
+    "kernels": {
+      "rmsnorm_forward_backward": true,
+      "swiglu_forward_backward": true,
+      "fused_ce_forward_backward": true,
+      "legacy_fused_grpo_forward_backward": true,
+      "existing_qwen3_instance_backward": true,
+      "success": true
+    },
+    "vlm-sft": {
+      "method": "qlora",
+      "backend": "unsloth",
+      "stage": "vlm_sft",
+      "algorithm": "grpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "success": true,
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.728074789047241,
+          2.7276968955993652
+        ]
+      }
+    },
+    "base-qlora": {
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "qlora",
+      "backend": "transformers",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.2942914962768555,
+          2.2773284912109375
+        ]
+      }
+    },
+    "portable-base": {
+      "rmsnorm_forward_backward": true,
+      "swiglu_forward_backward": true,
+      "fused_ce_forward_backward": true,
+      "legacy_fused_grpo_forward_backward": true,
+      "existing_qwen3_instance_backward": true,
+      "portable_rmsnorm_cuda_backward_and_cpu_reload": true,
+      "portable_layernorm_cuda_backward_and_cpu_reload": true,
+      "portable_swiglu_cuda_backward_and_cpu_reload": true,
+      "success": true
+    },
+    "portable-modern": {
+      "rmsnorm_forward_backward": true,
+      "swiglu_forward_backward": true,
+      "fused_ce_forward_backward": true,
+      "legacy_fused_grpo_forward_backward": true,
+      "existing_qwen3_instance_backward": true,
+      "portable_rmsnorm_cuda_backward_and_cpu_reload": true,
+      "portable_layernorm_cuda_backward_and_cpu_reload": true,
+      "portable_swiglu_cuda_backward_and_cpu_reload": true,
+      "success": true
+    },
+    "relocated-grpo": {
+      "cpu": false,
+      "liger_requested": false,
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "grpo",
+      "method": "qlora",
+      "backend": "unsloth",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          -0.6409085839986801,
+          0.5424596220254898
+        ],
+        "grad_norm_history": [
+          0.6332738399505615,
+          0.7010849714279175
+        ],
+        "reward_std_history": [
+          0.10141851007938385,
+          0.10141851007938385
+        ],
+        "sdpo_teacher_forwards": 0,
+        "sdpo_distill_history": [
+          0.0,
+          0.0
+        ],
+        "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+        "rl_engine": "homellm_text_native_v1"
+      }
+    },
+    "cpu-liger-sft": {
+      "cpu": true,
+      "liger_requested": true,
+      "liger": false,
+      "weights_changed": true,
+      "success": true,
+      "stage": "sft",
+      "method": "lora",
+      "backend": "transformers",
+      "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+      "metrics": {
+        "current_step": 2,
+        "loss_history": [
+          2.27980899810791,
+          2.2696659564971924
+        ]
+      }
+    },
+    "world-rssm": {
+      "precision": "no",
+      "steps": 60,
+      "first_loss": 1.9119009971618652,
+      "last_loss": 0.40239763259887695,
+      "val_rollout_mse": 0.01618473082780838,
+      "resume_step": 62,
+      "export_reload_frames": 4,
+      "success": true
+    },
+    "vla-native": {
+      "success": true,
+      "bitwise_equal_weights": true,
+      "resume_step": 14,
+      "metrics": {
+        "current_step": 12,
+        "loss_history": [
+          1.3904197216033936,
+          1.246317744255066,
+          0.9655689001083374,
+          0.5336838960647583,
+          0.38029658794403076,
+          0.35042649507522583,
+          0.30923038721084595,
+          0.27155447006225586,
+          0.14245793223381042,
+          0.19343116879463196,
+          0.07168802618980408,
+          0.06290759146213531
+        ],
+        "grad_norm_history": [
+          0.361720472574234,
+          0.7790519595146179,
+          1.4186904430389404,
+          2.5605974197387695,
+          1.7545287609100342,
+          3.4832611083984375,
+          3.576336622238159,
+          3.420530319213867,
+          3.182677984237671,
+          3.0041580200195312,
+          1.4654977321624756,
+          1.1721198558807373
+        ]
+      }
+    },
+    "benchmarking": {
+      "success": true
+    }
+  },
+  "fixed": [
+    "Removed inherited unrelated Conda packages from the active workspace environment without modifying Conda.",
+    "Selected protobuf 5.29.6 for full EvalPlus/Benchmarking plus newest compatible TensorBoard 2.20.0; modern worker keeps its independent protobuf.",
+    "Made blueprint LayerNorm/RMSNorm/SwiGLU and Home/MoE Liger selection depend on the actual input device; kept Torch CPU paths and checkpoint key layouts.",
+    "Replaced incompatible blueprint SwiGLU constructor calls with a portable implementation using the actual Liger CUDA primitive.",
+    "CPU HF training now disables Triton/fused loss paths even when Liger is installed; real CPU SFT tested with Liger requested.",
+    "Explicitly selected local safetensors filenames for offline Diffusers LoRA reload; real Full/LoRA training/generation/resume tested.",
+    "Parametrized the VLA lifecycle test for unset, empty and explicit CUDA masks instead of depending on the parent shell."
+  ],
+  "limits": [
+    "Small random models and local synthetic training fixtures; no long pretrained quality or capacity guarantee.",
+    "One physical RTX 3090 plus CPU; no multi-GPU/DeepSpeed offload/Windows/macOS certification.",
+    "Old FlashAttention/vLLM binaries tied to Torch 2.7 were not copied into Torch 2.9. Core training uses Torch SDPA and Unsloth/Liger. Matching latest official FlashAttention CPython 3.12/Torch 2.9 wheel is unavailable; source build not attempted with host nvcc 12.0.",
+    "Docker recipe updated, but full Docker image and packaged desktop installers were not built.",
+    "External LeRobot/OpenVLA/Cosmos/provider runtimes retain their separate installation contracts; those full pretrained SDK workflows are not certified by this workspace upgrade.",
+    "PEFT 0.22 TorchAO-quantized checkpoint integration is disabled for TorchAO 0.15; tested QLoRA uses bitsandbytes.",
+    "Older native GRPO checkpoints check runtime version signatures. Preserve their original runtime for exact continuation rather than forcing compatibility."
+  ],
+  "sources": {
+    "deepspeed": "https://pypi.org/project/deepspeed/0.20.2/",
+    "transformers_legacy": "https://pypi.org/project/transformers/4.57.6/",
+    "unsloth": "https://pypi.org/project/unsloth/2026.11.12/",
+    "flash_attention_assets": "https://github.com/Dao-AILab/flash-attention/releases/tag/v2.8.3.post2",
+    "torchao_matrix": "https://github.com/pytorch/ao/issues/2919"
+  }
+}

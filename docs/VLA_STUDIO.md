@@ -21,7 +21,7 @@
 Для pretrained Qwen3.5 основной проверенный вариант — bf16 LoRA. QLoRA проверена технически, но сохраняются предупреждения upstream о погрешности 4-bit для этого семейства. Остальные семейства требуют отдельной проверки.
 
 Также подключены самостоятельные **OpenVLA, SmolVLA, ACT и π0** с их собственными
-objective, checkpoint и генерацией действий. У них отдельные окружения и ограничения
+objective, checkpoint и генерацией действий. У них общий Python Studio и ограничения
 форматов; [установка, контракты и границы проверок](VLA_POLICIES.md).
 
 ## Интерфейс
@@ -76,7 +76,7 @@ Checkpoint дополнительно хранит optimizer, scheduler, fp16 sc
 
 ## Runtime и API
 
-VLA workers используют ту же изолированную `.venv-vlm`/`MAH_VLM_PYTHON`, что современная VLM. Основной API/text Python не обновляется. Native policy может работать на CPU (float32); VLM backbone требует CUDA. Указывается одна GPU. Predict — отдельный ограниченный по времени процесс: он загружает экспорт, выдаёт JSON и освобождает модель/GPU после запроса.
+VLA workers используют единый Python backend, как LLM/VLM и другие разделы. См. [зависимости](TRAINING_DEPENDENCIES.md). Native policy может работать на CPU (float32); VLM backbone требует CUDA. Указывается одна GPU. Predict — отдельный ограниченный по времени процесс: он загружает экспорт, выдаёт JSON и освобождает модель/GPU после запроса.
 
 - `GET /api/vla/examples` — явно синтетические пресеты.
 - `POST /api/vla/preflight` — проверка без загрузки весов backbone и без создания run.
@@ -102,7 +102,7 @@ PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vla.py --domai
 PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vla.py --model-path /path/to/Qwen3.5-0.8B --method lora
 PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vla.py --model-path /path/to/Qwen3.5-0.8B --method qlora --action-type hybrid
 PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vla.py --model-path /path/to/Qwen3.5-0.8B --backend unsloth --domain desktop --action-type hybrid
-PYTHONPATH=/path/to/models-at-home .venv-vlm/bin/python scripts/smoke-vla.py --model-path /path/to/Qwen3.5-0.8B --tiny-backbone --method full
+PYTHONPATH=/path/to/models-at-home .venv/bin/python scripts/smoke-vla.py --model-path /path/to/Qwen3.5-0.8B --tiny-backbone --method full
 ```
 
 Успешный smoke проверяет реальные optimizer updates, nonzero gradients, validation, resume, изменение policy/head/LoRA weights и prediction после загрузки экспорта. Tiny и synthetic проверки не доказывают качество реального управления. Closed-loop environment success rate, multiple cameras/video, environment replay, rollout execution, RL rewards и готовые адаптеры LeRobot/OpenVLA/ACT не входят в эту первую реализацию.

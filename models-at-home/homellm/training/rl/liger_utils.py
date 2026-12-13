@@ -20,6 +20,7 @@ Liger Kernel — это набор оптимизированных Triton kerne
 from __future__ import annotations
 
 import logging
+import os
 from typing import Optional, Callable, TYPE_CHECKING, Tuple, Any
 
 import torch
@@ -41,12 +42,15 @@ _LIGER_FUSED_LINEAR_GRPO: Optional[type] = None
 _LIGER_KL_DIV: Optional[type] = None
 
 # Поддерживаемые архитектуры для автоматического патчинга
-LIGER_SUPPORTED_MODELS = {"qwen2", "qwen", "llama", "mistral", "gemma", "gemma2", "phi", "phi3", "mixtral"}
+LIGER_SUPPORTED_MODELS = {"qwen2", "qwen3", "llama", "mistral", "gemma", "gemma2", "phi3"}
 
 
 def is_liger_available() -> bool:
     """Проверяет доступность Liger Kernel."""
     global _LIGER_AVAILABLE
+    # An installed Triton package is not an executable CPU backend.
+    if not torch.cuda.is_available() or os.environ.get("ACCELERATE_USE_CPU", "").lower() in ("1", "true", "yes"):
+        return False
     if _LIGER_AVAILABLE is not None:
         return _LIGER_AVAILABLE
     
@@ -239,12 +243,12 @@ def apply_liger_patch_to_model(
     """
     Применяет Liger патчи к HuggingFace модели.
     
-    ВАЖНО для Liger 0.6.x:
+    ВАЖНО для Liger 0.8.4/0.8.5:
     - cross_entropy и fused_linear_cross_entropy нельзя включать одновременно
     - Для GRPO мы используем свой loss, поэтому патчим только RMSNorm/RoPE/MLP
     
     Поддерживаемые архитектуры:
-    - Qwen2
+    - Qwen2 / Qwen3 (dense)
     - Llama / Llama2 / Llama3
     - Mistral
     - Gemma / Gemma2
@@ -263,79 +267,38 @@ def apply_liger_patch_to_model(
     if not is_liger_available():
         return False
     
-    model_type = getattr(model.config, "model_type", "").lower()
-    
-    # Общие параметры для всех архитектур
-    # ВАЖНО: cross_entropy=False чтобы не конфликтовать с fused_linear_cross_entropy
-    common_kwargs = {
-        "rms_norm": patch_rms_norm,
-        "rope": patch_rope,
-        "cross_entropy": False,  # Отключаем — используем свой chunked CE или Liger CE отдельно
-        "fused_linear_cross_entropy": patch_fused_linear_ce,
+    # PEFT wraps the causal LM; patch its existing modules without dropping adapters.
+    target = model.get_base_model() if hasattr(model, "get_base_model") else model
+    model_type = getattr(target.config, "model_type", "").lower()
+    supported = {
+        "qwen2": ("apply_liger_kernel_to_qwen2", "swiglu"),
+        "qwen3": ("apply_liger_kernel_to_qwen3", "swiglu"),
+        "llama": ("apply_liger_kernel_to_llama", "swiglu"),
+        "mistral": ("apply_liger_kernel_to_mistral", "swiglu"),
+        "gemma": ("apply_liger_kernel_to_gemma", "geglu"),
+        "gemma2": ("apply_liger_kernel_to_gemma2", "geglu"),
+        "phi3": ("apply_liger_kernel_to_phi3", "swiglu"),
     }
-    
+    # Never route Qwen3-VL/MoE/3.5, Gemma3, etc. to a different architecture.
+    if model_type not in supported:
+        logger.info("Liger instance patch not configured for %r", model_type)
+        return False
     try:
-        # Qwen2
-        if "qwen2" in model_type or "qwen" in model_type:
-            from liger_kernel.transformers import apply_liger_kernel_to_qwen2
-            apply_liger_kernel_to_qwen2(
-                **common_kwargs,
-                swiglu=patch_mlp,
-            )
-            logger.info(f"✅ Liger патч применён к Qwen2 (rms={patch_rms_norm}, rope={patch_rope}, mlp={patch_mlp})")
-            return True
-        
-        # Llama
-        elif "llama" in model_type:
-            from liger_kernel.transformers import apply_liger_kernel_to_llama
-            apply_liger_kernel_to_llama(
-                **common_kwargs,
-                swiglu=patch_mlp,
-            )
-            logger.info(f"✅ Liger патч применён к Llama (rms={patch_rms_norm}, rope={patch_rope}, mlp={patch_mlp})")
-            return True
-        
-        # Mistral
-        elif "mistral" in model_type:
-            from liger_kernel.transformers import apply_liger_kernel_to_mistral
-            apply_liger_kernel_to_mistral(
-                **common_kwargs,
-                swiglu=patch_mlp,
-            )
-            logger.info(f"✅ Liger патч применён к Mistral (rms={patch_rms_norm}, rope={patch_rope}, mlp={patch_mlp})")
-            return True
-        
-        # Gemma
-        elif "gemma" in model_type:
-            from liger_kernel.transformers import apply_liger_kernel_to_gemma
-            apply_liger_kernel_to_gemma(
-                rms_norm=patch_rms_norm,
-                rope=patch_rope,
-                cross_entropy=False,
-                fused_linear_cross_entropy=patch_fused_linear_ce,
-                geglu=patch_mlp,
-            )
-            logger.info(f"✅ Liger патч применён к Gemma (rms={patch_rms_norm}, rope={patch_rope}, mlp={patch_mlp})")
-            return True
-        
-        # Phi3
-        elif "phi" in model_type:
-            from liger_kernel.transformers import apply_liger_kernel_to_phi3
-            apply_liger_kernel_to_phi3(
-                **common_kwargs,
-                swiglu=patch_mlp,
-            )
-            logger.info(f"✅ Liger патч применён к Phi3 (rms={patch_rms_norm}, rope={patch_rope}, mlp={patch_mlp})")
-            return True
-        
-        else:
-            # INFO а не WARNING — для HomeModel и других кастомных моделей это нормально,
-            # они используют Liger напрямую (LigerRMSNorm, LigerSiLUMul, LigerFusedCE)
-            logger.info(f"ℹ️ Liger: автопатч HF-стиля не применён к '{model_type}' (используются прямые оптимизации)")
-            return False
-            
-    except Exception as e:
-        logger.error(f"❌ Ошибка применения Liger патча: {e}")
+        import liger_kernel.transformers as kernels
+        name, mlp_flag = supported[model_type]
+        apply_patch = getattr(kernels, name)
+        apply_patch(
+            model=target,
+            rms_norm=patch_rms_norm,
+            rope=patch_rope,
+            cross_entropy=False,
+            fused_linear_cross_entropy=patch_fused_linear_ce,
+            **{mlp_flag: patch_mlp},
+        )
+        logger.info("Liger instance patch applied to %s", model_type)
+        return True
+    except Exception as exc:
+        logger.error("Liger instance patch failed for %s: %s", model_type, exc)
         return False
 
 

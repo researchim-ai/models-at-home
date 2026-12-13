@@ -184,3 +184,12 @@ def test_training_refuses_invalid_rows_beyond_the_preflight_sample(tmp_path):
     Dataset, _ = runtime_types()
     with pytest.raises(ValueError, match='line 202'):
         Dataset(path)
+
+
+@pytest.mark.parametrize('optimizer', [None, 'adamw', 'adamw_hf', 'adamw_torch'])
+def test_sft_default_optimizer_is_accepted_by_transformers(optimizer):
+    from backend.services.vlm_runtime import configure
+    from transformers.training_args import OptimizerNames
+    config = {} if optimizer is None else {'optimizer': optimizer}
+    configure(config)
+    assert OptimizerNames(config['optimizer']) == OptimizerNames.ADAMW_TORCH

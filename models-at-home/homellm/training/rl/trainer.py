@@ -1748,7 +1748,8 @@ Previous attempt feedback:
         except StopIteration:
             input_device = self.device
         
-        test_input = torch.randint(0, 1000, (1, 10), device=input_device)
+        test_vocab_size = self.model.get_input_embeddings().num_embeddings
+        test_input = torch.randint(0, test_vocab_size, (1, 10), device=input_device)
         test_mask = torch.ones_like(test_input)
         mp = (getattr(self.config, "mixed_precision", None) or "bf16").lower()
         use_autocast = torch.cuda.is_available() and mp in ("bf16", "fp16")
@@ -1773,11 +1774,7 @@ Previous attempt feedback:
             with autocast_ctx:
                 test_output = self.model(input_ids=test_input, attention_mask=test_mask, use_cache=False)
         if not test_output.logits.requires_grad:
-            logger.warning("⚠️ Тестовый forward pass не требует градиентов! Это может быть проблемой.")
-            # Попробуем принудительно включить градиенты для всех параметров
-            for param in self.model.parameters():
-                param.requires_grad = True
-            logger.info("Принудительно включены градиенты для всех параметров")
+            raise RuntimeError("Policy forward has no gradients; refusing to unfreeze frozen/quantized base weights silently")
         
         # Финальная проверка использования памяти
         if torch.cuda.is_available():
@@ -2044,32 +2041,20 @@ Previous attempt feedback:
             getattr(self.accelerator.state, 'deepspeed_plugin', None) is not None
         )
         
-        # При DeepSpeed используем стандартный AdamW - bitsandbytes может конфликтовать с CPU offload
-        if uses_deepspeed:
-            logger.info("⚡ DeepSpeed режим: используется стандартный AdamW (совместимо с ZeRO offload)")
-            self.optimizer = torch.optim.AdamW(
-                trainable_params,
-                lr=self.config.learning_rate,
-                weight_decay=self.config.weight_decay,
-            )
+        optimizer = getattr(self.config, 'optimizer', 'adamw')
+        if optimizer == 'adamw_8bit':
+            if uses_deepspeed or not torch.cuda.is_available():
+                raise ValueError('AdamW8bit requires CUDA without DeepSpeed CPU offload; select adamw')
+            from bitsandbytes.optim import AdamW8bit
+            optimizer_class = AdamW8bit
+        elif optimizer == 'adamw':
+            optimizer_class = torch.optim.AdamW
         else:
-            try:
-                from bitsandbytes.optim import AdamW8bit
-                logger.info("✅ Используется AdamW8bit (8-bit оптимизатор для экономии памяти)")
-                self.optimizer = AdamW8bit(
-                    trainable_params,
-                    lr=self.config.learning_rate,
-                    weight_decay=self.config.weight_decay,
-                )
-            except ImportError:
-                logger.info("ℹ️  Используется стандартный AdamW (bitsandbytes не установлен)")
-                self.optimizer = torch.optim.AdamW(
-                    trainable_params,
-                    lr=self.config.learning_rate,
-                    weight_decay=self.config.weight_decay,
-                )
-        
-        # Оцениваем память оптимизатора
+            raise ValueError(f'Unsupported native GRPO optimizer: {optimizer}')
+        self.optimizer = optimizer_class(trainable_params, lr=self.config.learning_rate,
+                                         weight_decay=self.config.weight_decay,
+                                         betas=self.config.optimizer_betas, eps=self.config.optimizer_eps)
+
         # AdamW хранит: градиенты (fp16), momentum (fp16), variance (fp16) = 3x trainable_params
         optimizer_memory_mb = (num_trainable * 3 * 2) / (1024 ** 2)  # 3 состояния * 2 bytes (fp16)
         logger.info(f"💾 Примерная память оптимизатора: ~{optimizer_memory_mb:.1f} MB")
@@ -2088,33 +2073,16 @@ Previous attempt feedback:
         else:
             logger.info(f"⚡ ZeRO-3: пропускаем проверку параметров оптимизатора (sharded)")
         
-        # Scheduler
-        # ВАЖНО: scheduler.step() вызывается на optimizer-step, поэтому num_training_steps должен быть в optim-шагах.
-        min_lr_ratio = float(getattr(self.config, "min_lr_ratio", 0.0) or 0.0)
-        if min_lr_ratio > 0:
-            from torch.optim.lr_scheduler import LambdaLR
+        from transformers import get_scheduler
+        self.scheduler = get_scheduler(self.config.lr_schedule, self.optimizer,
+            num_warmup_steps=self.config.warmup_steps, num_training_steps=num_training_steps)
+        floor = float(self.config.min_lr_ratio or 0.0)
+        if floor > 0:
             warmup = int(self.config.warmup_steps or 0)
-            total = max(int(num_training_steps), 1)
+            self.scheduler.lr_lambdas = [
+                (lambda step, fn=fn: fn(step) if step < warmup else floor + (1.0-floor)*fn(step))
+                for fn in self.scheduler.lr_lambdas]
 
-            def lr_lambda(step: int):
-                # warmup: 0 -> 1
-                if warmup > 0 and step < warmup:
-                    return float(step) / float(max(1, warmup))
-                # cosine with floor
-                denom = max(1, total - warmup)
-                progress = float(step - warmup) / float(denom)
-                progress = min(max(progress, 0.0), 1.0)
-                cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
-                return min_lr_ratio + (1.0 - min_lr_ratio) * cosine
-
-            self.scheduler = LambdaLR(self.optimizer, lr_lambda=lr_lambda)
-        else:
-            self.scheduler = get_cosine_schedule_with_warmup(
-                self.optimizer,
-                num_warmup_steps=self.config.warmup_steps,
-                num_training_steps=num_training_steps,
-            )
-        
         # Accelerate prepare
         if self.accelerator:
             self.model, self.optimizer, self.scheduler = self.accelerator.prepare(
@@ -2248,6 +2216,9 @@ Previous attempt feedback:
                 logger.info("Достигнут max_steps, останавливаем обучение")
                 break
         
+        if self.global_step == 0:
+            raise RuntimeError('No GRPO optimizer updates were performed; check batch sizes, accumulation, rewards and prompt budget')
+
         # Финальное сохранение (все ранки должны войти для синхронизации)
         self._save_checkpoint(output_dir / "final", is_final=True)
         
@@ -2756,7 +2727,7 @@ Previous attempt feedback:
         for epoch_idx in range(self.config.epochs_per_step):
             for batch_idx, exp_batch in enumerate(exp_loader):
                 # 🔥 Прерываем если достигли min_batches (для синхронизации multi-GPU)
-                if batch_idx >= local_num_batches:
+                if batch_idx >= local_num_batches or (self.config.max_steps and self.global_step >= self.config.max_steps):
                     break
                 exp_batch = exp_batch.to(self.device)
                 accumulate_ctx = (
@@ -3120,9 +3091,9 @@ Previous attempt feedback:
                     # rollout_step: сколько батчей промптов (prompts/step) уже обработано
                     "rollout_step": getattr(self, "rollout_step", 0),
                     # current_step для UI: по умолчанию прогресс в GRPO считаем по rollout_step (покрытие датасета)
-                    "current_step": int(getattr(self, "rollout_step", 0)),
+                    "current_step": self.global_step,
                     # total_steps для UI/ETA: план на обучение (на датасет/лимиты), а не только max_steps.
-                    "total_steps": int(getattr(self, "planned_total_steps", 0)) or None,
+                    "total_steps": int(getattr(self, "planned_optim_total_steps", 0)) or None,
                     # planned_total_steps: "план на эпоху" без лимитов по max_prompts/max_steps (полезно для сравнения)
                     "planned_total_steps": int(getattr(self, "planned_total_steps_uncapped", 0)) or None,
                     "reward": metrics.get("batch_reward_mean", metrics.get("reward", 0)),
@@ -3152,6 +3123,35 @@ Previous attempt feedback:
                 ui_metrics_file.parent.mkdir(parents=True, exist_ok=True)
                 with open(ui_metrics_file, "a", encoding="utf-8") as f:
                     f.write(json.dumps(log_entry) + "\n")
+                # Studio's REST/WebSocket monitor reads metrics.json, not JSONL.
+                # Keep one bounded, aligned history point per optimizer update.
+                snapshot_path = ui_metrics_file.parent / 'metrics.json'
+                try:
+                    snapshot = json.loads(snapshot_path.read_text())
+                except (OSError, ValueError):
+                    snapshot = {}
+                previous = dict(snapshot)
+                snapshot.update(log_entry)
+                snapshot['status'] = metrics.get('status', 'training')
+                for field, source in [('loss', 'loss'), ('reward', 'batch_reward_mean'),
+                                      ('kl', 'kl'), ('grad_norm', 'grad_norm')]:
+                    if source not in metrics and field not in metrics and field in previous:
+                        snapshot[field] = previous[field]
+                if 'loss' in metrics and self.global_step > 0:
+                    columns = {'steps_history': self.global_step, 'loss_history': snapshot['loss'],
+                        'lr_history': snapshot['learning_rate'], 'reward_history': snapshot['reward'],
+                        'kl_history': snapshot['kl'], 'grad_norm_history': snapshot['grad_norm']}
+                    replace_last = bool(snapshot.get('steps_history')) and snapshot['steps_history'][-1] == self.global_step
+                    for key, value in columns.items():
+                        values = snapshot.setdefault(key, [])
+                        if replace_last:
+                            values[-1] = value
+                        else:
+                            values.append(value)
+                        snapshot[key] = values[-5000:]
+                temporary = snapshot_path.with_suffix('.tmp')
+                temporary.write_text(json.dumps(snapshot, allow_nan=False))
+                temporary.replace(snapshot_path)
         except Exception as e:
             logger.debug(f"Не удалось записать метрики в JSONL: {e}")
 
@@ -3275,7 +3275,22 @@ Previous attempt feedback:
                         shutil.rmtree(final_tmp, ignore_errors=True)
                     final_tmp.mkdir(parents=True, exist_ok=True)
                 
-                if self.accelerator is None:
+                export_policy = self.accelerator.unwrap_model(self.model) if self.accelerator else self.model
+                single_lora = False
+                if use_lora:
+                    from peft import PeftModel
+                    single_lora = (isinstance(export_policy, PeftModel) and
+                        (self.accelerator is None or self.accelerator.num_processes == 1))
+                if single_lora:
+                    if not merge_lora or getattr(export_policy, 'is_loaded_in_4bit', False) or getattr(export_policy, 'is_loaded_in_8bit', False):
+                        export_policy.save_pretrained(final_tmp)
+                        logger.info('Saved quantized policy as an adapter; dequantized merge is a separate export operation')
+                    else:
+                        from homellm.models.adapters import merged_lora_cpu_state
+                        from safetensors.torch import save_file
+                        save_file(merged_lora_cpu_state(export_policy), str(final_tmp / 'model.safetensors'), metadata={'format':'pt'})
+                        export_policy.config.save_pretrained(final_tmp)
+                elif self.accelerator is None:
                     # === Single-process ===
                     # ВАЖНО: НЕ используем merge_and_unload() напрямую!
                     # Он модифицирует модель in-place и уничтожает LoRA адаптеры.
@@ -3374,6 +3389,14 @@ Previous attempt feedback:
                     self.accelerator.wait_for_everyone()
 
                 if self.accelerator is None or self.is_main_process:
+                    # Accelerator.save_model writes tensor files only. Without the
+                    # architecture config, from_pretrained silently constructs defaults.
+                    if not (final_tmp / 'adapter_config.json').is_file():
+                        exported = self.accelerator.unwrap_model(self.model) if self.accelerator else self.model
+                        exported.config.save_pretrained(final_tmp)
+                        generation = getattr(exported, 'generation_config', None)
+                        if generation is not None:
+                            generation.save_pretrained(final_tmp)
                     self.tokenizer.save_pretrained(final_tmp)
                 
                 # Финальная синхронизация перед переименованием

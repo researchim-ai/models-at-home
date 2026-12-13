@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from contextvars import ContextVar
+from contextlib import contextmanager
 import os
 import secrets
 import signal
@@ -11,7 +13,15 @@ from pathlib import Path
 
 import psutil
 from fastapi import HTTPException
-from backend.paths import atomic_json
+from backend.paths import atomic_json, runtime_pythonpath
+
+_worker_overrides = ContextVar('studio_worker_overrides',default=None)
+
+@contextmanager
+def worker_environment(values):
+    token=_worker_overrides.set(dict(values))
+    try:yield
+    finally:_worker_overrides.reset(token)
 
 _children: dict[str, subprocess.Popen | psutil.Process] = {}
 _lock = threading.RLock()
@@ -87,8 +97,14 @@ def launch(run_dir: Path, cmd: list[str], *, cwd: Path, env: dict) -> subprocess
     with _lock:
         if is_running(run_dir):
             raise HTTPException(409, "A worker already uses this run directory")
+        try:
+            from backend.services.launch_provenance import capture
+            atomic_json(run_dir/'launch-provenance.json',capture(cmd))
+        except (OSError,ValueError):
+            pass  # Missing optional provenance must not prevent an otherwise valid job.
         token = secrets.token_hex(32)
-        worker_env = {**env, "MAH_WORKER_TOKEN": token, "MAH_WORKER_RUN_DIR": str(run_dir.resolve())}
+        worker_env = {**env, **(_worker_overrides.get() or {}), "MAH_WORKER_TOKEN": token, "MAH_WORKER_RUN_DIR": str(run_dir.resolve())}
+        worker_env['PYTHONPATH'] = runtime_pythonpath(worker_env.get('PYTHONPATH', ''))
         with (run_dir / "stdout.log").open("a") as out, (run_dir / "stderr.log").open("a") as err:
             try:
                 proc = subprocess.Popen(cmd, cwd=str(cwd), env=worker_env, stdout=out, stderr=err,

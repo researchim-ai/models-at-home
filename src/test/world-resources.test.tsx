@@ -23,6 +23,12 @@ it('shows a measured duration after an actual benchmark response',async()=>{
 })
 it('does not advertise pretrained tuning or an invented ETA',async()=>{
  vi.spyOn(api,'worldResources').mockResolvedValue({...report,status:'unsupported',training_supported:false,benchmark_supported:false,memory_gib:[null,null],training_state_lower_bound_gib:5.7} as never)
- const v=show({modelId:'diamond_csgo'});expect(await screen.findByText(/Дообучение этой pretrained-модели пока не подключено/)).toBeInTheDocument()
+ const v=show({modelId:'diamond_atari'});expect(await screen.findByText(/Дообучение этой pretrained-модели пока не подключено/)).toBeInTheDocument()
  expect(screen.queryByRole('button',{name:'Измерить 5 шагов'})).not.toBeInTheDocument();v.unmount();v.qc.clear()
+})
+it('does not render empty resource hint bullets',async()=>{
+ vi.spyOn(api,'worldResources').mockResolvedValue({...report,hints:['','  ','Useful hint']} as never)
+ const view=show();await screen.findByText('Useful hint')
+ expect(view.container.querySelectorAll('li')).toHaveLength(1)
+ view.unmount();view.qc.clear()
 })

@@ -8,9 +8,9 @@ ARG LLAMA_CPP_BACKEND=vulkan
 # Современный стек 2026:
 # - Python 3.12
 # - CUDA 12.4.1 (Docker образ)
-# - PyTorch 2.9.x (устанавливается через vllm)
-# - Flash Attention 2.8.3 (pre-built wheel для torch 2.9 + cu12 + Python 3.12)
-# - Liger Kernel 0.6.4 (чистый Python/Triton)
+# - PyTorch 2.9.1 + matching torchvision/torchaudio
+# - Torch SDPA (no implicit FlashAttention binary)
+# - Liger Kernel 0.8.4 (Transformers 4 profile) (Python/Triton)
 FROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04 AS builder
 ARG LLAMA_CPP_BACKEND
 
@@ -47,47 +47,32 @@ ENV VIRTUAL_ENV="${VENV_PATH}"
 WORKDIR /app
 
 # Сначала зависимости (для кеширования слоёв)
-COPY requirements.txt /app/requirements.txt
+# Full Studio requirements are installed by the backend stage in this same venv.
 
 # ============================================================
 # УСТАНОВКА ЗАВИСИМОСТЕЙ ЧЕРЕЗ UV с кэшированием между сборками
 # --mount=type=cache сохраняет скачанные пакеты на хосте
 # ============================================================
 
-# 1. PyTorch 2.9.0 — ФИКСИРОВАННАЯ ВЕРСИЯ (совместима с flash-attn wheel)
+# 1. Pin the complete Torch pair; later dependency resolution cannot replace it.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install \
-    torch==2.9.0 \
-    torchvision \
-    torchaudio
+    torch==2.9.1 \
+    torchvision==0.24.1 \
+    torchaudio==2.9.1
 
-# 2. Flash Attention 2.8.3 — PRE-BUILT WHEEL для torch 2.9 + cu12 + Python 3.12
+# 2. Use Torch SDPA. Do not install an old FlashAttention binary into a new
+# Torch ABI. The current FlashAttention release has no matching official
+# Torch 2.9 / CPython 3.12 wheel; a source build needs separate validation.
+
+# Preserve the selected CUDA ABI through all later resolver operations.
+RUN python -c "from importlib.metadata import version; from pathlib import Path; Path('/app/torch-constraints.txt').write_text('\n'.join(n+'=='+version(n) for n in ('torch','torchvision','torchaudio'))+'\n')"
+
+# Minimal package dependencies here; the backend stage installs the canonical
+# unified profile into this exact /opt/venv, never a second environment.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install \
-    https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3+cu12torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
-
-# 3. Основные зависимости (без vllm — он отдельно)
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install -r /app/requirements.txt
-
-# 4. vLLM — ставим с --no-deps чтобы не переустанавливать torch
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-deps vllm \
- && uv pip install vllm --no-build-isolation 2>/dev/null || true
-
-# 5. llama.cpp Python bindings intentionally omitted.
-# Agent Studio uses prebuilt external `llama-server`, which is downloaded at runtime.
-# This avoids very long source builds of `llama-cpp-python`, especially for Vulkan.
-
-# 6. DeepSpeed
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install deepspeed
-
-# 7. Unsloth — ставим ПОСЛЕ основных пакетов с --no-deps
-# чтобы не перезаписывать уже установленные transformers/peft/trl
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-deps unsloth unsloth-zoo \
- || echo "Warning: Unsloth installation failed, continuing without it"
+    uv pip install --constraint /app/torch-constraints.txt \
+      transformers==5.17.0 accelerate==1.16.0 tqdm safetensors
 
 # Теперь код (ВАЖНО: .dockerignore должен исключать datasets/out/.runs и т.п.)
 COPY . /app
@@ -98,7 +83,8 @@ RUN if [ -d scripts ]; then \
     fi
 
 # Установим проект через uv
-RUN uv pip install -e .
+RUN uv pip install --constraint /app/torch-constraints.txt -e . \
+ && uv pip check
 
 ############################
 # 2) Runtime stage

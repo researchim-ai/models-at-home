@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import '@/i18n'
@@ -29,14 +30,15 @@ beforeEach(async () => {
 
 async function open() {
   render(<MemoryRouter><Notebooks /></MemoryRouter>)
-  fireEvent.click(await screen.findByText('Training basics'))
-  await screen.findByText('Learn by running')
+  fireEvent.click(await screen.findByRole('button', { name: /Training basics/ }))
+  await screen.findByRole('heading', { name: 'Learn by running' })
 }
 
 it('opens, edits and saves notebook cells inside the app', async () => {
   await open()
   expect(document.querySelector('iframe')).toBeNull()
-  fireEvent.change(screen.getByLabelText('Cell code 2'), { target: { value: 'print(123)' } })
+  const editor = EditorView.findFromDOM(await screen.findByLabelText('Cell code 2'))!
+  act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'print(123)' } }))
   vi.mocked(api.saveNotebook).mockResolvedValue({ path: 'test.ipynb', revision: 'revision2' })
   fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
   await waitFor(() => expect(api.saveNotebook).toHaveBeenCalledWith('test.ipynb', expect.objectContaining({ cells: expect.arrayContaining([expect.objectContaining({ source: 'print(123)' })]) }), 'revision1'))
@@ -57,7 +59,7 @@ it('shows missing dependency instructions while keeping lessons readable', async
   await open()
   expect(screen.getByText('pip install ipykernel')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Run all' })).toBeDisabled()
-  expect(screen.getByLabelText('Cell code 2')).toHaveValue('print(42)')
+  expect(await screen.findByLabelText('Cell code 2')).toHaveTextContent('print(42)')
 })
 
 
@@ -83,4 +85,15 @@ it('filters paper studies by collection and searches the original paper title', 
   expect(screen.getByText('Attention mechanism')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'basics' } })
   expect(screen.queryByText('Attention mechanism')).not.toBeInTheDocument()
+})
+
+it('exposes mechanistic interpretability as a separate collection and topic section', async () => {
+  const study = { ...lesson, path: 'interpretability/en/sae.ipynb', title: 'Sparse autoencoders', topic: 'interpretability', track: 'interpretability', paper: { title: 'Towards Monosemanticity', authors: 'Bricken et al.', year: 2023, url: 'https://transformer-circuits.pub/2023/monosemantic-features/index.html' } }
+  vi.mocked(api.notebookLibrary).mockResolvedValue({ notebooks: [lesson, study], runtime: { available: true, python: '3.12', executable: '/python', install: '' } })
+  render(<MemoryRouter><Notebooks /></MemoryRouter>)
+  await screen.findByText('Sparse autoencoders')
+  fireEvent.change(screen.getByLabelText('Collection'), { target: { value: 'interpretability' } })
+  expect(screen.getByRole('heading', { name: 'Mechanistic interpretability' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Training basics/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Sparse autoencoders/ })).toBeInTheDocument()
 })

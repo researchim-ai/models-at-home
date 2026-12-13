@@ -1,0 +1,23 @@
+{
+  "version": "0.1.25",
+  "results": [
+    {
+      "task": "leg_counting",
+      "passed": true,
+      "reference_answers_verified": true,
+      "exported": 5
+    },
+    {
+      "task": "basic_arithmetic",
+      "passed": true,
+      "reference_answers_verified": true,
+      "exported": 5
+    },
+    {
+      "task": "chain_sum",
+      "passed": true,
+      "reference_answers_verified": true,
+      "exported": 5
+    }
+  ]
+}

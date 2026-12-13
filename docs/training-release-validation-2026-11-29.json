@@ -1,0 +1,1706 @@
+{
+  "date": "2026-11-29",
+  "scope": "Short integration tests verify execution, gradients and export, not model quality or all supported model families.",
+  "llm_cpu": {
+    "pretrain": "passed",
+    "resume_2_to_4": "passed",
+    "export_and_inference": "passed",
+    "sft_chat_packing": "passed",
+    "sft_instruction_assistant_only": "passed"
+  },
+  "llm_native_grpo": {
+    "success": true,
+    "engine": "homellm.training.rl",
+    "device": "cpu",
+    "weight_delta_l1": 20.265115972608328,
+    "optimizer_metrics": [
+      {
+        "step": 0,
+        "optim_step": 0,
+        "rollout_step": 0,
+        "current_step": 0,
+        "total_steps": 2,
+        "planned_total_steps": 4,
+        "reward": 0,
+        "loss": 0,
+        "kl": 0,
+        "grad_norm": 0,
+        "epoch": 0,
+        "learning_rate": 0.001,
+        "timestamp": "2026-11-29T13:30:49.712081",
+        "prompt_batch_size": 1,
+        "group_size": 8,
+        "train_batch_size": 2,
+        "epochs_per_step": 1,
+        "status": "training_started",
+        "total_prompts": 4,
+        "planned_optim_steps": 2
+      },
+      {
+        "step": 2,
+        "optim_step": 2,
+        "rollout_step": 0,
+        "current_step": 2,
+        "total_steps": 2,
+        "planned_total_steps": 4,
+        "reward": 0.375,
+        "loss": 0.21833451092243195,
+        "kl": 0.0,
+        "grad_norm": 3.9472436904907227,
+        "epoch": 0,
+        "learning_rate": 0.0,
+        "timestamp": "2026-11-29T13:30:49.735819",
+        "prompt_batch_size": 1,
+        "group_size": 8,
+        "train_batch_size": 2,
+        "epochs_per_step": 1,
+        "batch_reward_mean": 0.375,
+        "buffer_size": 8,
+        "rollouts_count": 8,
+        "prompts_generated": 1,
+        "prompts_used": 1,
+        "filtered_groups": 0,
+        "completions_generated": 8,
+        "experiences_tuned": 8,
+        "refill_rounds": 0,
+        "cum_prompts_generated": 1,
+        "cum_prompts_used": 1,
+        "cum_completions_generated": 8,
+        "cum_experiences_tuned": 8
+      },
+      {
+        "step": 2,
+        "optim_step": 2,
+        "rollout_step": 1,
+        "current_step": 2,
+        "total_steps": 2,
+        "planned_total_steps": 4,
+        "reward": 0,
+        "loss": 0,
+        "kl": 0,
+        "grad_norm": 0,
+        "epoch": 0,
+        "learning_rate": 0.0,
+        "timestamp": "2026-11-29T13:30:49.746047",
+        "prompt_batch_size": 1,
+        "group_size": 8,
+        "train_batch_size": 2,
+        "epochs_per_step": 1,
+        "status": "completed",
+        "total_prompts_processed": 1
+      }
+    ],
+    "scope": "tiny random local policy; mechanics, not quality"
+  },
+  "vlm_blueprint_cpu": {
+    "sft": "passed",
+    "vision_gradients": "passed",
+    "resume_export_inference": "passed"
+  },
+  "gpu_checks": [
+    {
+      "check": "vlm-sft-native",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "lora",
+        "backend": "transformers",
+        "stage": "vlm_sft",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:09:27.814697",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            2.8074,
+            2.8074
+          ],
+          "lr_history": [
+            2e-05,
+            1e-05
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [],
+          "current_loss": 2.8074,
+          "current_lr": 1e-05,
+          "current_reward": 0.0,
+          "samples_per_second": 25.970600983269556,
+          "eta_seconds": 0,
+          "elapsed_seconds": 2.4574689865112305,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-oiv9arr4/out/vlm_20261129_130925_5c1691/checkpoint-1",
+              "loss": 2.8074,
+              "saved_at": "2026-11-29T13:09:30.234066"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-oiv9arr4/out/vlm_20261129_130925_5c1691/checkpoint-2",
+              "loss": 2.8074,
+              "saved_at": "2026-11-29T13:09:30.266377"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-oiv9arr4/out/vlm_20261129_130925_5c1691/final_model",
+              "loss": 2.8074,
+              "saved_at": "2026-11-29T13:09:30.272273"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.46,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.35,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [],
+          "stage": "vlm_sft",
+          "model_name_or_path": "/tmp/mah-vlm-smoke-oiv9arr4/model",
+          "gpu_memory_used_mb": 471,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-oiv9arr4/out/vlm_20261129_130925_5c1691/final_model"
+        }
+      },
+      "runtime_profile": "standard"
+    },
+    {
+      "check": "vlm-sft-full-native",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "full",
+        "backend": "transformers",
+        "stage": "vlm_sft",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:11:49.379371",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            2.8074,
+            2.7988
+          ],
+          "lr_history": [
+            2e-05,
+            1e-05
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [],
+          "current_loss": 2.7988,
+          "current_lr": 1e-05,
+          "current_reward": 0.0,
+          "samples_per_second": 2.4270513868025194,
+          "eta_seconds": 0,
+          "elapsed_seconds": 2.4307358264923096,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-8rvxk6hx/out/vlm_20261129_131147_357bd0/checkpoint-1",
+              "loss": 2.8074,
+              "saved_at": "2026-11-29T13:11:51.379004"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-8rvxk6hx/out/vlm_20261129_131147_357bd0/checkpoint-2",
+              "loss": 2.7988,
+              "saved_at": "2026-11-29T13:11:51.806130"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-8rvxk6hx/out/vlm_20261129_131147_357bd0/final_model",
+              "loss": 2.7988,
+              "saved_at": "2026-11-29T13:11:51.810212"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.46,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.35,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [],
+          "stage": "vlm_sft",
+          "model_name_or_path": "/tmp/mah-vlm-smoke-8rvxk6hx/model",
+          "gpu_memory_used_mb": 471,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-8rvxk6hx/out/vlm_20261129_131147_357bd0/final_model"
+        }
+      },
+      "runtime_profile": "standard"
+    },
+    {
+      "check": "vlm-grpo-native",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "lora",
+        "backend": "transformers",
+        "stage": "vlm_grpo",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:10:04.155053",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            -1.4901161193847656e-08,
+            -1.4901161193847656e-08
+          ],
+          "lr_history": [
+            1e-05,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [
+            0.375,
+            0.375
+          ],
+          "current_loss": -1.4901161193847656e-08,
+          "current_lr": 0.0,
+          "current_reward": 0.375,
+          "samples_per_second": 0.0,
+          "eta_seconds": 0,
+          "elapsed_seconds": 1.586723804473877,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-195s3h1t/out/vlm_20261129_131002_9ead4d/checkpoint-1",
+              "loss": null,
+              "saved_at": "2026-11-29T13:10:05.583371"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-195s3h1t/out/vlm_20261129_131002_9ead4d/checkpoint-2",
+              "loss": null,
+              "saved_at": "2026-11-29T13:10:05.735713"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-195s3h1t/out/vlm_20261129_131002_9ead4d/final_model",
+              "loss": null,
+              "saved_at": "2026-11-29T13:10:05.741606"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.46,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.38,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [
+            {
+              "prompt": "VLM native rollout",
+              "response": "? red square square ?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.407041"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.413323"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "square red red",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.419341"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.425388"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "square color ?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.431395"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "what red",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.437300"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "color square",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.443203"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.449265"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "color what ? what",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.612450"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "red what",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.618591"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "red color what square",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.624655"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.630672"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "red what ?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:10:05.636684"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.642705"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.648707"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:10:05.654717"
+            }
+          ],
+          "stage": "vlm_grpo",
+          "rl_engine": "homellm_native",
+          "native_algorithm": "grpo",
+          "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+          "trainable_params": 448,
+          "gpu_memory_used_mb": 471,
+          "grad_norm_history": [
+            0.15133559703826904,
+            0.13694338500499725
+          ],
+          "kl_history": [
+            0.0,
+            -1.4901161415892261e-09
+          ],
+          "reward_std_history": [
+            0.5175491571426392,
+            0.5175491571426392
+          ],
+          "sdpo_distill_history": [
+            0.0,
+            0.0
+          ],
+          "current_kl": -1.4901161415892261e-09,
+          "training_warning": null,
+          "filtered_groups": 0,
+          "generated_groups": 2,
+          "sdpo_teacher_forwards": 0,
+          "optimizer_step": 2,
+          "data_cursor": 2,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-195s3h1t/out/vlm_20261129_131002_9ead4d/final_model"
+        }
+      },
+      "runtime_profile": "standard"
+    },
+    {
+      "check": "llm-sft-lora-native",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "sft",
+        "method": "lora",
+        "backend": "transformers",
+        "scope": "tiny Qwen3 mechanics, not quality",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:24:15.250800",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 1,
+          "loss_history": [
+            2.2802300453186035,
+            2.2717955112457275
+          ],
+          "lr_history": [
+            0.0005,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "current_loss": 2.2717955112457275,
+          "current_lr": 0.0,
+          "samples_per_second": 29.944769683296684,
+          "eta_seconds": 0,
+          "error": null,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-y3cjkts4/out/20261129_132413_250616/checkpoint_step1",
+              "step": 1,
+              "time": "2026-11-29T13:24:16.426483",
+              "loss": 2.2802300453186035
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-y3cjkts4/out/20261129_132413_250616/checkpoint_step2",
+              "step": 2,
+              "time": "2026-11-29T13:24:16.457550",
+              "loss": 2.2717955112457275
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.35,
+              "memory_total_gb": 24.0,
+              "memory_percent": 1.5,
+              "utilization": 5
+            }
+          ],
+          "current_val_loss": null,
+          "val_loss_history": [],
+          "val_steps_history": [],
+          "stage": "sft",
+          "sample_prompt": "You are a helpful assistant. color ? red [EOS]",
+          "num_parameters": 77184,
+          "planned_total_steps": 2,
+          "max_steps_estimated": false,
+          "optimizer": "adamw",
+          "weight_decay": 0.1,
+          "betas": [
+            0.9,
+            0.95
+          ],
+          "eps": 1e-08,
+          "scheduler": "cosine",
+          "warmup_steps": 0,
+          "min_lr_ratio": 0.0,
+          "sharding_mode": "dataset",
+          "sharding_mode_requested": "auto",
+          "num_processes": 1,
+          "logged_cuda_peak": true,
+          "elapsed_seconds": 1.1877849102020264,
+          "stop_reason": "max_train_steps_reached",
+          "total_time_seconds": 0.4290330410003662,
+          "training_duration": "00:00:00.43",
+          "final_model_path": "/tmp/mah-llm-unsloth-y3cjkts4/out/20261129_132413_250616/final_model"
+        }
+      },
+      "runtime_profile": "standard"
+    },
+    {
+      "check": "llm-grpo-lora-native",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "grpo",
+        "method": "lora",
+        "backend": "transformers",
+        "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+        "metrics": {
+          "status": "completed",
+          "step": 2,
+          "loss": -0.2570944130420685,
+          "learning_rate": 0.0001,
+          "optim_step": 2,
+          "rollout_step": 1,
+          "current_step": 2,
+          "total_steps": 2,
+          "planned_total_steps": 16,
+          "reward": 0.13125000172294676,
+          "kl": 0.0,
+          "grad_norm": 0.578125,
+          "epoch": 0,
+          "timestamp": "2026-11-29T13:26:52.053388",
+          "prompt_batch_size": 1,
+          "group_size": 8,
+          "train_batch_size": 2,
+          "epochs_per_step": 1,
+          "total_prompts": 16,
+          "planned_optim_steps": 2,
+          "batch_reward_mean": 0.13125000172294676,
+          "buffer_size": 8,
+          "rollouts_count": 8,
+          "prompts_generated": 1,
+          "prompts_used": 1,
+          "filtered_groups": 0,
+          "completions_generated": 8,
+          "experiences_tuned": 8,
+          "refill_rounds": 0,
+          "cum_prompts_generated": 1,
+          "cum_prompts_used": 1,
+          "cum_completions_generated": 8,
+          "cum_experiences_tuned": 8,
+          "steps_history": [
+            2
+          ],
+          "loss_history": [
+            -0.2570944130420685
+          ],
+          "lr_history": [
+            0.0001
+          ],
+          "reward_history": [
+            0.13125000172294676
+          ],
+          "kl_history": [
+            0.0
+          ],
+          "grad_norm_history": [
+            0.578125
+          ],
+          "total_prompts_processed": 1
+        }
+      },
+      "runtime_profile": "standard"
+    },
+    {
+      "check": "llm-sft-unsloth",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "sft",
+        "method": "lora",
+        "backend": "unsloth",
+        "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:32:11.530290",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            2.2800724506378174,
+            2.2693192958831787
+          ],
+          "lr_history": [
+            0.001,
+            0.0005
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "current_loss": 2.2693192958831787,
+          "current_lr": 0.0005,
+          "samples_per_second": 1.5973554524750742,
+          "eta_seconds": 0,
+          "error": null,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-ndkvhoji/out/20261129_133206_30faba/checkpoint-1",
+              "step": 1,
+              "time": "2026-11-29T13:32:15.544106",
+              "loss": 2.2800724506378174
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-ndkvhoji/out/20261129_133206_30faba/checkpoint-2",
+              "step": 2,
+              "time": "2026-11-29T13:32:15.580570",
+              "loss": 2.2693192958831787
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.69,
+              "memory_total_gb": 24.0,
+              "memory_percent": 2.9,
+              "utilization": 3
+            }
+          ],
+          "current_val_loss": null,
+          "val_loss_history": [],
+          "val_steps_history": [],
+          "backend": "unsloth",
+          "num_train_examples": 16,
+          "elapsed_seconds": 4.0219950675964355,
+          "total_time_seconds": 1.281923532485962,
+          "training_duration": "00:00:01.28",
+          "final_model_path": "/tmp/mah-llm-unsloth-ndkvhoji/out/20261129_133206_30faba/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "llm-grpo-unsloth",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "grpo",
+        "method": "lora",
+        "backend": "unsloth",
+        "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:32:26.185881",
+          "elapsed_seconds": 1.7807228565216064,
+          "eta_seconds": 0.0,
+          "steps_history": [
+            1,
+            2
+          ],
+          "loss_history": [
+            -0.6323579549789429,
+            0.5128458738327026
+          ],
+          "lr_history": [
+            0.001,
+            0.0005
+          ],
+          "reward_history": [
+            0.06749999523162842,
+            0.0
+          ],
+          "kl_history": [
+            0.0,
+            0.0
+          ],
+          "backend": "unsloth",
+          "num_train_examples": 16,
+          "total_steps": 2,
+          "current_step": 2,
+          "current_loss": 0.5128458738327026,
+          "current_lr": 0.0005,
+          "samples_per_second": 1.123139399640616,
+          "current_reward": 0.0,
+          "current_kl": 0.0,
+          "elapsed_time": 1.7807228565216064,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-qboyl2zb/out/20261129_133222_28cbd9/checkpoint-1",
+              "step": 1
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-qboyl2zb/out/20261129_133222_28cbd9/checkpoint-2",
+              "step": 2
+            }
+          ],
+          "total_training_time": 1.7939720153808594,
+          "final_step": 2,
+          "total_time_seconds": 1.7953975200653076,
+          "training_duration": "00:00:01.80",
+          "final_model_path": "/tmp/mah-llm-unsloth-qboyl2zb/out/20261129_133222_28cbd9/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "llm-sft-qlora-unsloth",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "sft",
+        "method": "qlora",
+        "backend": "unsloth",
+        "scope": "tiny Qwen3 mechanics, not quality",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:19:51.550634",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            2.2952544689178467,
+            2.2828128337860107
+          ],
+          "lr_history": [
+            0.001,
+            0.0005
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "current_loss": 2.2828128337860107,
+          "current_lr": 0.0005,
+          "samples_per_second": 1.5764068759282188,
+          "eta_seconds": 0,
+          "error": null,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-s3gfqa6w/out/20261129_131947_fe3ce2/checkpoint-1",
+              "step": 1,
+              "time": "2026-11-29T13:19:55.591535",
+              "loss": 2.2952544689178467
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-s3gfqa6w/out/20261129_131947_fe3ce2/checkpoint-2",
+              "step": 2,
+              "time": "2026-11-29T13:19:55.631003",
+              "loss": 2.2828128337860107
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.69,
+              "memory_total_gb": 24.0,
+              "memory_percent": 2.9,
+              "utilization": 3
+            }
+          ],
+          "current_val_loss": null,
+          "val_loss_history": [],
+          "val_steps_history": [],
+          "backend": "unsloth",
+          "num_train_examples": 16,
+          "elapsed_seconds": 4.050586223602295,
+          "total_time_seconds": 1.3001761436462402,
+          "training_duration": "00:00:01.30",
+          "final_model_path": "/tmp/mah-llm-unsloth-s3gfqa6w/out/20261129_131947_fe3ce2/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "llm-grpo-qlora-unsloth",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "grpo",
+        "method": "qlora",
+        "backend": "unsloth",
+        "scope": "tiny Qwen3 mechanics, not quality",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:21:14.483028",
+          "elapsed_seconds": 2.0281012058258057,
+          "eta_seconds": 0.0,
+          "steps_history": [
+            1,
+            2
+          ],
+          "loss_history": [
+            0.3534534275531769,
+            0.34712809324264526
+          ],
+          "lr_history": [
+            0.001,
+            0.0005
+          ],
+          "reward_history": [
+            0.125,
+            0.0
+          ],
+          "kl_history": [
+            0.0,
+            0.0
+          ],
+          "backend": "unsloth",
+          "num_train_examples": 16,
+          "total_steps": 2,
+          "current_step": 2,
+          "current_loss": 0.34712809324264526,
+          "current_lr": 0.0005,
+          "samples_per_second": 0.986144081101533,
+          "current_reward": 0.0,
+          "current_kl": 0.0,
+          "elapsed_time": 2.0281012058258057,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-jfbg7ypk/out/20261129_132110_c67924/checkpoint-1",
+              "step": 1
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-jfbg7ypk/out/20261129_132110_c67924/checkpoint-2",
+              "step": 2
+            }
+          ],
+          "total_training_time": 2.0435526371002197,
+          "final_step": 2,
+          "total_time_seconds": 2.044985055923462,
+          "training_duration": "00:00:02.04",
+          "final_model_path": "/tmp/mah-llm-unsloth-jfbg7ypk/out/20261129_132110_c67924/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "vlm-sft-unsloth",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "lora",
+        "backend": "unsloth",
+        "stage": "vlm_sft",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "?square",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:17:45.988834",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            2.7218990325927734,
+            2.7218198776245117
+          ],
+          "lr_history": [
+            2e-05,
+            1e-05
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [],
+          "current_loss": 2.7218198776245117,
+          "current_lr": 1e-05,
+          "current_reward": 0.0,
+          "samples_per_second": 39.82627356027157,
+          "eta_seconds": 0,
+          "elapsed_seconds": 13.517155885696411,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-qf6mfnet/out/vlm_20261129_131742_d62a3f/checkpoint-1",
+              "loss": 2.7218990325927734,
+              "saved_at": "2026-11-29T13:17:59.461025"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-qf6mfnet/out/vlm_20261129_131742_d62a3f/checkpoint-2",
+              "loss": 2.7218198776245117,
+              "saved_at": "2026-11-29T13:17:59.498827"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-qf6mfnet/out/vlm_20261129_131742_d62a3f/final_model",
+              "loss": 2.7218198776245117,
+              "saved_at": "2026-11-29T13:17:59.506082"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 18.49,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.36,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [],
+          "stage": "vlm_sft",
+          "model_name_or_path": "/tmp/mah-vlm-smoke-qf6mfnet/model",
+          "gpu_memory_used_mb": 18933,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-qf6mfnet/out/vlm_20261129_131742_d62a3f/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "vlm-grpo-unsloth",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "lora",
+        "backend": "unsloth",
+        "stage": "vlm_grpo",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "?square",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:18:55.151668",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            7.092952728271484e-05,
+            4.349648952484131e-05
+          ],
+          "lr_history": [
+            1e-05,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [
+            0.5,
+            0.375
+          ],
+          "current_loss": 4.349648952484131e-05,
+          "current_lr": 0.0,
+          "current_reward": 0.375,
+          "samples_per_second": 0.0,
+          "eta_seconds": 0,
+          "elapsed_seconds": 18.84659194946289,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-lsxg86gz/out/vlm_20261129_131851_5c38a1/checkpoint-1",
+              "loss": null,
+              "saved_at": "2026-11-29T13:19:13.792621"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-lsxg86gz/out/vlm_20261129_131851_5c38a1/checkpoint-2",
+              "loss": null,
+              "saved_at": "2026-11-29T13:19:13.991301"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-lsxg86gz/out/vlm_20261129_131851_5c38a1/final_model",
+              "loss": null,
+              "saved_at": "2026-11-29T13:19:13.998098"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 18.49,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.4,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:10.568262"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "square",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:10.579976"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarered?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:10.590123"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?redwhatcolor",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:10.599078"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "redcolorcolorwhat",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:10.607915"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squareredsquare",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:10.617216"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:10.627310"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "colorsquaresquare",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:10.637279"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarecolorwhat?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:13.842734"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "what?redcolor",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:13.851667"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarered???square",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:13.860264"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "whatcolor",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:13.868835"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "colorsquare?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:13.877396"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "color",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:13.885925"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?colorwhatwhat?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:19:13.894476"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?colorcolor?red",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:19:13.903187"
+            }
+          ],
+          "stage": "vlm_grpo",
+          "rl_engine": "homellm_native",
+          "native_algorithm": "grpo",
+          "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+          "trainable_params": 448,
+          "gpu_memory_used_mb": 18933,
+          "grad_norm_history": [
+            0.21434436738491058,
+            0.13161835074424744
+          ],
+          "kl_history": [
+            1.0207295453312781e-07,
+            1.0838820774239366e-07
+          ],
+          "reward_std_history": [
+            0.5345224738121033,
+            0.5175491571426392
+          ],
+          "sdpo_distill_history": [
+            0.0,
+            0.0
+          ],
+          "current_kl": 1.0838820774239366e-07,
+          "training_warning": null,
+          "filtered_groups": 0,
+          "generated_groups": 2,
+          "sdpo_teacher_forwards": 0,
+          "optimizer_step": 2,
+          "data_cursor": 2,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-lsxg86gz/out/vlm_20261129_131851_5c38a1/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "vlm-grpo-qlora-native",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "qlora",
+        "backend": "transformers",
+        "stage": "vlm_grpo",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "?square",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:20:18.135877",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            0.0,
+            7.450580596923828e-09
+          ],
+          "lr_history": [
+            1e-05,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [
+            0.25,
+            0.5
+          ],
+          "current_loss": 7.450580596923828e-09,
+          "current_lr": 0.0,
+          "current_reward": 0.5,
+          "samples_per_second": 0.0,
+          "eta_seconds": 0,
+          "elapsed_seconds": 2.0164616107940674,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-z8pw96f8/out/vlm_20261129_132016_f5368b/checkpoint-1",
+              "loss": null,
+              "saved_at": "2026-11-29T13:20:19.775698"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-z8pw96f8/out/vlm_20261129_132016_f5368b/checkpoint-2",
+              "loss": null,
+              "saved_at": "2026-11-29T13:20:20.145276"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-z8pw96f8/out/vlm_20261129_132016_f5368b/final_model",
+              "loss": null,
+              "saved_at": "2026-11-29T13:20:20.152187"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 18.14,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.35,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [
+            {
+              "prompt": "VLM native rollout",
+              "response": "?redsquaresquare?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.419961"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.439601"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squareredred",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.471695"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.491243"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarecolor?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.510755"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.529794"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "colorsquare",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.548614"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.568409"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "redcolorwhat?what",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.865317"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "red?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.885146"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "redcolorwhatsquare",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.904405"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.923355"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "redcolor?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:20:19.942648"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.961657"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.980466"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "??",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:20:19.999261"
+            }
+          ],
+          "stage": "vlm_grpo",
+          "rl_engine": "homellm_native",
+          "native_algorithm": "grpo",
+          "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+          "trainable_params": 448,
+          "gpu_memory_used_mb": 18575,
+          "grad_norm_history": [
+            0.18197552859783173,
+            0.19685591757297516
+          ],
+          "kl_history": [
+            0.0,
+            3.8370490118566636e-08
+          ],
+          "reward_std_history": [
+            0.4629100561141968,
+            0.5345224738121033
+          ],
+          "sdpo_distill_history": [
+            0.0,
+            0.0
+          ],
+          "current_kl": 3.8370490118566636e-08,
+          "training_warning": null,
+          "filtered_groups": 0,
+          "generated_groups": 2,
+          "sdpo_teacher_forwards": 0,
+          "optimizer_step": 2,
+          "data_cursor": 2,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-z8pw96f8/out/vlm_20261129_132016_f5368b/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "vlm-grpo-qlora-unsloth",
+      "result": {
+        "family": "qwen3_vl",
+        "method": "qlora",
+        "backend": "unsloth",
+        "stage": "vlm_grpo",
+        "algorithm": "grpo",
+        "pretrained": null,
+        "weights_changed": true,
+        "resume_step": 4,
+        "image_inference": "?square",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:21:15.606442",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 0,
+          "loss_history": [
+            7.098913192749023e-05,
+            5.002319812774658e-05
+          ],
+          "lr_history": [
+            1e-05,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "reward_history": [
+            0.5,
+            0.375
+          ],
+          "current_loss": 5.002319812774658e-05,
+          "current_lr": 0.0,
+          "current_reward": 0.375,
+          "samples_per_second": 0.0,
+          "eta_seconds": 0,
+          "elapsed_seconds": 14.515167236328125,
+          "error": null,
+          "checkpoints": [
+            {
+              "step": 1,
+              "path": "/tmp/mah-vlm-smoke-2rzu869i/out/vlm_20261129_132111_2833c0/checkpoint-1",
+              "loss": null,
+              "saved_at": "2026-11-29T13:21:29.888804"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-2rzu869i/out/vlm_20261129_132111_2833c0/checkpoint-2",
+              "loss": null,
+              "saved_at": "2026-11-29T13:21:30.112036"
+            },
+            {
+              "step": 2,
+              "path": "/tmp/mah-vlm-smoke-2rzu869i/out/vlm_20261129_132111_2833c0/final_model",
+              "loss": null,
+              "saved_at": "2026-11-29T13:21:30.121432"
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 18.49,
+              "memory_total_gb": 23.99
+            },
+            {
+              "id": 1,
+              "memory_used_gb": 0.4,
+              "memory_total_gb": 24.0
+            }
+          ],
+          "sample_outputs": [
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:26.537261"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "square",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:26.547635"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarered?",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:26.557650"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?redwhatcolor",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:26.567493"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "redcolorcolorwhat",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:26.577426"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squareredsquare",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:26.587390"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:26.597284"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "colorsquaresquare",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:26.607113"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarecolorwhat?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:29.946529"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "what?redcolor",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:29.956522"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "squarered???square",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:29.966283"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "whatcolor",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:29.976023"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "colorsquare?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:29.985752"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "color",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:29.995454"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?colorwhatwhat?",
+              "reward": 0.0,
+              "ts": "2026-11-29T13:21:30.005167"
+            },
+            {
+              "prompt": "VLM native rollout",
+              "response": "?colorcolor?red",
+              "reward": 1.0,
+              "ts": "2026-11-29T13:21:30.015079"
+            }
+          ],
+          "stage": "vlm_grpo",
+          "rl_engine": "homellm_native",
+          "native_algorithm": "grpo",
+          "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+          "trainable_params": 448,
+          "gpu_memory_used_mb": 18933,
+          "grad_norm_history": [
+            0.21205955743789673,
+            0.1298382580280304
+          ],
+          "kl_history": [
+            1.3373792207005408e-07,
+            1.4182712337884595e-07
+          ],
+          "reward_std_history": [
+            0.5345224738121033,
+            0.5175491571426392
+          ],
+          "sdpo_distill_history": [
+            0.0,
+            0.0
+          ],
+          "current_kl": 1.4182712337884595e-07,
+          "training_warning": null,
+          "filtered_groups": 0,
+          "generated_groups": 2,
+          "sdpo_teacher_forwards": 0,
+          "optimizer_step": 2,
+          "data_cursor": 2,
+          "training_duration": "0 min",
+          "final_model_dir": "/tmp/mah-vlm-smoke-2rzu869i/out/vlm_20261129_132111_2833c0/final_model"
+        }
+      },
+      "runtime_profile": "isolated_modern"
+    },
+    {
+      "check": "llm-sft-qlora-native",
+      "result": {
+        "weights_changed": true,
+        "success": true,
+        "stage": "sft",
+        "method": "qlora",
+        "backend": "transformers",
+        "scope": "tiny Qwen3 mechanics, not quality; GRPO uses a synthetic completion-length reward",
+        "metrics": {
+          "status": "completed",
+          "start_time": "2026-11-29T13:27:25.189640",
+          "current_step": 2,
+          "total_steps": 2,
+          "epoch": 1,
+          "loss_history": [
+            2.293806552886963,
+            2.2825183868408203
+          ],
+          "lr_history": [
+            0.0005,
+            0.0
+          ],
+          "steps_history": [
+            1,
+            2
+          ],
+          "current_loss": 2.2825183868408203,
+          "current_lr": 0.0,
+          "samples_per_second": 24.53828197672718,
+          "eta_seconds": 0,
+          "error": null,
+          "checkpoints": [
+            {
+              "path": "/tmp/mah-llm-unsloth-uggamzk9/out/20261129_132722_e1e4e4/checkpoint_step1",
+              "step": 1,
+              "time": "2026-11-29T13:27:26.424495",
+              "loss": 2.293806552886963
+            },
+            {
+              "path": "/tmp/mah-llm-unsloth-uggamzk9/out/20261129_132722_e1e4e4/checkpoint_step2",
+              "step": 2,
+              "time": "2026-11-29T13:27:26.463208",
+              "loss": 2.2825183868408203
+            }
+          ],
+          "gpu_stats": [
+            {
+              "id": 0,
+              "memory_used_gb": 0.35,
+              "memory_total_gb": 24.0,
+              "memory_percent": 1.5,
+              "utilization": 5
+            }
+          ],
+          "current_val_loss": null,
+          "val_loss_history": [],
+          "val_steps_history": [],
+          "stage": "sft",
+          "sample_prompt": "You are a helpful assistant. color ? red [EOS]",
+          "num_parameters": 40320,
+          "planned_total_steps": 2,
+          "max_steps_estimated": false,
+          "optimizer": "adamw",
+          "weight_decay": 0.1,
+          "betas": [
+            0.9,
+            0.95
+          ],
+          "eps": 1e-08,
+          "scheduler": "cosine",
+          "warmup_steps": 0,
+          "min_lr_ratio": 0.0,
+          "sharding_mode": "dataset",
+          "sharding_mode_requested": "auto",
+          "num_processes": 1,
+          "logged_cuda_peak": true,
+          "elapsed_seconds": 1.2529256343841553,
+          "stop_reason": "max_train_steps_reached",
+          "total_time_seconds": 0.43837571144104004,
+          "training_duration": "00:00:00.44",
+          "final_model_path": "/tmp/mah-llm-unsloth-uggamzk9/out/20261129_132722_e1e4e4/final_model"
+        }
+      },
+      "runtime_profile": "standard"
+    }
+  ],
+  "limitations": [
+    "No quality holdout or long training stability run",
+    "Multi-GPU, Windows and macOS not certified by this audit",
+    "Native LLM GRPO resume remains explicitly unsupported",
+    "LLM Unsloth GRPO retains its legacy TRL adapter; VLM GRPO uses homellm native objectives"
+  ],
+  "runtime_profiles": {
+    "standard": {
+      "torch": "2.7.0+cu126",
+      "transformers": "4.57.3",
+      "peft": "0.18.1",
+      "accelerate": "1.9.0",
+      "bitsandbytes": "0.49.1"
+    },
+    "isolated_modern": {
+      "torch": "2.9.1+cu128",
+      "transformers": "5.17.0",
+      "peft": "0.22.0",
+      "accelerate": "1.12.0",
+      "bitsandbytes": "0.50.2",
+      "unsloth": "2026.11.9",
+      "trl": "1.15.0"
+    },
+    "gpu": "RTX 3090 24 GiB"
+  },
+  "checks": {
+    "frontend": 163,
+    "frontend_skipped": 1,
+    "typecheck": "passed",
+    "production_build": "passed",
+    "new_training_tests": 24,
+    "lora_export_cpu_regression": "passed",
+    "backend_full_passed": 572,
+    "final_targeted_log": "/tmp/mah-release-training-final.log",
+    "backend_full_scope": "Full suite passed before final no-update guard; final training/route regression run validates the last guard and added case.",
+    "final_targeted_passed": 93,
+    "llm_backend_selector_ui": "passed"
+  },
+  "native_vlm_resume_bitwise_identical": true,
+  "runtime_install_scope": "Validation runtime only; exact Torch/CUDA files reused from existing modelsathome conda env without upgrading API Python. This is not clean-install certification."
+}

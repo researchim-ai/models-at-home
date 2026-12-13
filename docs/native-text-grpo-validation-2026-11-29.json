@@ -1,0 +1,669 @@
+{
+  "date": "2026-11-29",
+  "engine": "homellm_text_native_v1",
+  "worker_version": 1,
+  "scope": "Tiny random Qwen3 and synthetic length rewards. Execution and exact same-plan resume; not pretrained quality, throughput or clean-install certification.",
+  "same_plan_proof": "Checkpoint 2 in a six-step plan; partial old rollout restored, new rollouts generated, final state compared. Separate API continue 2 to 4 extends the LR plan.",
+  "profiles": [
+    {
+      "profile": "resume-cpu-final",
+      "budget_extension_checked": true,
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "no",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.19474944472312927,
+        0.0855892077088356,
+        0.1221107766032219,
+        0.24857266247272491,
+        0.12161558121442795,
+        0.17674463987350464
+      ],
+      "reward_std": [
+        0.12675435841083527,
+        0.08995254337787628,
+        0.09685753285884857,
+        0.14056433737277985,
+        0.11747340112924576,
+        0.1385672502219677
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "no-trl",
+      "budget_extension_checked": true,
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "no",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.19474944472312927,
+        0.0855892077088356,
+        0.1221107766032219,
+        0.24857266247272491,
+        0.12161558121442795,
+        0.17674463987350464
+      ],
+      "reward_std": [
+        0.12675435841083527,
+        0.08995254337787628,
+        0.09685753285884857,
+        0.14056433737277985,
+        0.11747340112924576,
+        0.1385672502219677
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality",
+      "trl_imports_blocked": true
+    },
+    {
+      "profile": "gpu-standard",
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.1469683200120926,
+        0.11426930129528046,
+        0.21033251285552979,
+        0.19133827090263367,
+        0.18040834367275238,
+        0.1708206683397293
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.12300623208284378
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "unsloth-final",
+      "budget_extension_checked": true,
+      "success": true,
+      "backend": "unsloth",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.14687299728393555,
+        0.11422652751207352,
+        0.2106979340314865,
+        0.191200390458107,
+        0.1800878793001175,
+        0.1707850992679596
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.12300623208284378
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "resume-qlora",
+      "success": true,
+      "backend": "unsloth",
+      "method": "qlora",
+      "algorithm": "grpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.1470302939414978,
+        0.11490842700004578,
+        0.20794492959976196,
+        0.19756698608398438,
+        0.17453008890151978,
+        0.20872198045253754
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12424316629767418,
+        0.13896965980529785,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.11182433366775513
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "sdpo-unsloth",
+      "success": true,
+      "backend": "unsloth",
+      "method": "lora",
+      "algorithm": "sdpo",
+      "precision": "bf16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.SDPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.011390029452741146,
+        0.01354404166340828,
+        0.007756056729704142,
+        0.02046974189579487,
+        0.00581176346167922,
+        0.02068311907351017
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.10291308909654617
+      ],
+      "teacher_forwards": 18,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "full-fp16",
+      "success": true,
+      "backend": "unsloth",
+      "method": "full",
+      "algorithm": "grpo",
+      "precision": "fp16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        2.5785059928894043,
+        1.3384308815002441,
+        2.4353280067443848,
+        1.8809679746627808,
+        3.057701826095581,
+        0.9680740833282471
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.09110181778669357
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "lora-fp16",
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "unsloth",
+      "method": "lora",
+      "algorithm": "grpo",
+      "precision": "fp16",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.14666643738746643,
+        0.11435768753290176,
+        0.21057553589344025,
+        0.19099923968315125,
+        0.18018557131290436,
+        0.17056937515735626
+      ],
+      "reward_std": [
+        0.09660918265581131,
+        0.12087639793753624,
+        0.1356028914451599,
+        0.12606216967105865,
+        0.06137317419052124,
+        0.12300623208284378
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "drgrpo",
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "dr_grpo",
+      "precision": "no",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.010923787951469421,
+        0.008475223556160927,
+        0.004185554571449757,
+        0.014213130809366703,
+        0.012913097627460957,
+        0.008969316259026527
+      ],
+      "reward_std": [
+        0.12675435841083527,
+        0.08995254337787628,
+        0.09685753285884857,
+        0.14056433737277985,
+        0.11747340112924576,
+        0.1385672502219677
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "dapo",
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "transformers",
+      "method": "lora",
+      "algorithm": "dapo",
+      "precision": "no",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        0.016385681927204132,
+        0.008475225418806076,
+        0.0047820862382650375,
+        0.020062921568751335,
+        0.017227627336978912,
+        0.0239190012216568
+      ],
+      "reward_std": [
+        0.12675435841083527,
+        0.08995254337787628,
+        0.09685753285884857,
+        0.14056433737277985,
+        0.11747340112924576,
+        0.1385672502219677
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    },
+    {
+      "profile": "tied-full",
+      "tied_embeddings": true,
+      "budget_extension_checked": false,
+      "success": true,
+      "backend": "transformers",
+      "method": "full",
+      "algorithm": "grpo",
+      "precision": "no",
+      "engine": "homellm_text_native_v1",
+      "loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "bitwise_equal_weights": true,
+      "rng_equal": true,
+      "optimizer_scheduler_scaler_equal": true,
+      "pending_values_equal": true,
+      "pending_rollouts_restored": 2,
+      "new_rollouts_after_resume": true,
+      "api_continue_2_to_4": true,
+      "grad_norm": [
+        2.323538303375244,
+        2.77312970161438,
+        4.93628454208374,
+        1.3525134325027466,
+        1.5855488777160645,
+        1.3701694011688232
+      ],
+      "reward_std": [
+        0.0818026065826416,
+        0.10166038945317268,
+        0.11854821443557739,
+        0.11557825654745102,
+        0.18355289101600647,
+        0.09466319833882153
+      ],
+      "teacher_forwards": 0,
+      "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+    }
+  ],
+  "vlm_fp16_regression": {
+    "family": "qwen3_vl",
+    "method": "full",
+    "backend": "transformers",
+    "stage": "vlm_grpo",
+    "algorithm": "grpo",
+    "pretrained": null,
+    "weights_changed": true,
+    "resume_step": 4,
+    "image_inference": "",
+    "metrics": {
+      "status": "completed",
+      "start_time": "2026-11-29T14:42:33.895320",
+      "current_step": 2,
+      "total_steps": 2,
+      "epoch": 0,
+      "loss_history": [
+        -1.4901161193847656e-08,
+        9.5367431640625e-07
+      ],
+      "lr_history": [
+        1e-05,
+        0.0
+      ],
+      "steps_history": [
+        1,
+        2
+      ],
+      "reward_history": [
+        0.375,
+        0.375
+      ],
+      "current_loss": 9.5367431640625e-07,
+      "current_lr": 0.0,
+      "current_reward": 0.375,
+      "samples_per_second": 0.0,
+      "eta_seconds": 0,
+      "elapsed_seconds": 1.7387878894805908,
+      "error": null,
+      "checkpoints": [
+        {
+          "step": 1,
+          "path": "/tmp/mah-vlm-smoke-eeizdzno/out/vlm_20261129_144231_4566ae/checkpoint-1",
+          "loss": null,
+          "saved_at": "2026-11-29T14:42:35.417315"
+        },
+        {
+          "step": 2,
+          "path": "/tmp/mah-vlm-smoke-eeizdzno/out/vlm_20261129_144231_4566ae/checkpoint-2",
+          "loss": null,
+          "saved_at": "2026-11-29T14:42:35.629017"
+        },
+        {
+          "step": 2,
+          "path": "/tmp/mah-vlm-smoke-eeizdzno/out/vlm_20261129_144231_4566ae/final_model",
+          "loss": null,
+          "saved_at": "2026-11-29T14:42:35.633864"
+        }
+      ],
+      "gpu_stats": [
+        {
+          "id": 0,
+          "memory_used_gb": 4.34,
+          "memory_total_gb": 23.99
+        },
+        {
+          "id": 1,
+          "memory_used_gb": 1.05,
+          "memory_total_gb": 24.0
+        }
+      ],
+      "sample_outputs": [
+        {
+          "prompt": "VLM native rollout",
+          "response": "? red square square ?",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:34.382426"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:34.388791"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "square red red",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:34.394496"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:34.400080"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "square color ?",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:34.405729"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "what red",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:34.411656"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "color square",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:34.417564"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:34.423558"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "color what ? what",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:35.446144"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "red what",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:35.453387"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "red color what square",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:35.460873"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:35.468247"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "red what ?",
+          "reward": 1.0,
+          "ts": "2026-11-29T14:42:35.475790"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:35.483104"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:35.490491"
+        },
+        {
+          "prompt": "VLM native rollout",
+          "response": "?",
+          "reward": 0.0,
+          "ts": "2026-11-29T14:42:35.497880"
+        }
+      ],
+      "stage": "vlm_grpo",
+      "rl_engine": "homellm_native",
+      "native_algorithm": "grpo",
+      "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+      "trainable_params": 51744,
+      "gpu_memory_used_mb": 4444,
+      "grad_norm_history": [
+        2.185852289199829,
+        2.0457968711853027
+      ],
+      "kl_history": [
+        0.0,
+        2.4006391413422534e-05
+      ],
+      "reward_std_history": [
+        0.5175491571426392,
+        0.5175491571426392
+      ],
+      "sdpo_distill_history": [
+        0.0,
+        0.0
+      ],
+      "current_kl": 2.4006391413422534e-05,
+      "training_warning": null,
+      "filtered_groups": 0,
+      "generated_groups": 2,
+      "sdpo_teacher_forwards": 0,
+      "optimizer_step": 2,
+      "data_cursor": 2,
+      "training_duration": "0 min",
+      "final_model_dir": "/tmp/mah-vlm-smoke-eeizdzno/out/vlm_20261129_144231_4566ae/final_model"
+    }
+  },
+  "checks": {
+    "backend_full": {
+      "passed": 591,
+      "warnings": 43,
+      "scope": "Full suite before final LR horizon clamp, warning metadata and fingerprint suffix changes; those changes covered by final targeted tests and actual CPU resume control."
+    },
+    "final_targeted": {
+      "passed": 99
+    },
+    "final_fingerprint_targeted": {
+      "passed": 20,
+      "warnings": 4
+    },
+    "frontend": {
+      "passed": 165,
+      "skipped": 1
+    },
+    "typecheck": "passed",
+    "build": "passed",
+    "diff_check": "passed"
+  },
+  "limits": [
+    "Single device native transport; distributed/pure-FP16 remain on legacy compatibility path without new resume",
+    "Unsloth package still depends on TRL, while Studio objectives/update/checkpoint use homellm native code",
+    "No long pretrained/holdout or Windows/macOS certification",
+    "Validation used an isolated compatible runtime; it does not install optional Unsloth into the user API environment"
+  ],
+  "resume_controls": {
+    "scheduler_preservation_checked": true,
+    "tied_embeddings": false,
+    "budget_extension_checked": true,
+    "success": true,
+    "backend": "transformers",
+    "method": "lora",
+    "algorithm": "grpo",
+    "precision": "no",
+    "engine": "homellm_text_native_v1",
+    "loss_class": "homellm.training.rl.loss.GRPOLoss",
+    "bitwise_equal_weights": true,
+    "rng_equal": true,
+    "optimizer_scheduler_scaler_equal": true,
+    "pending_values_equal": true,
+    "pending_rollouts_restored": 2,
+    "new_rollouts_after_resume": true,
+    "api_continue_2_to_4": true,
+    "grad_norm": [
+      0.19474944472312927,
+      0.0855892077088356,
+      0.1221107766032219,
+      0.24857266247272491,
+      0.12161558121442795,
+      0.17674463987350464
+    ],
+    "reward_std": [
+      0.12675435841083527,
+      0.08995254337787628,
+      0.09685753285884857,
+      0.14056433737277985,
+      0.11747340112924576,
+      0.1385672502219677
+    ],
+    "teacher_forwards": 0,
+    "scope": "Tiny local Qwen3 and synthetic length reward; execution/resume proof, not model quality"
+  }
+}

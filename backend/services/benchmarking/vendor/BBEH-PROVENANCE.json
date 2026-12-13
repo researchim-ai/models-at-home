@@ -1,0 +1,6 @@
+{
+  "repository": "https://github.com/google-deepmind/bbeh",
+  "commit": "80d12ca916b7158f22293fcf3144f4d3d854d4be",
+  "path": "bbeh/evaluate.py",
+  "change": "Only example print calls removed; evaluator functions unchanged."
+}

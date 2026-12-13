@@ -1,0 +1,1107 @@
+{
+  "success": true,
+  "workspace": "/tmp/mah-benchmark-smoke-viucyqwp",
+  "run_id": "lab_20261127_215705_f9884069",
+  "harness_version": "0.4.13",
+  "device": "cpu",
+  "weights": "random tiny GPT2; integration only; scores are not a quality claim",
+  "dataset_source": "BBEH pinned full/mini and MathArena HMMT February 2026, SmallMath 2026, APEX 2025; official BBEH scorer, explicit Studio Math-Verify protocol",
+  "tasks": [
+    {
+      "id": "bbeh_mini",
+      "status": "completed",
+      "seconds": 0.1938224010009435,
+      "versions": {
+        "bbeh_mini": "80d12ca916b7158f22293fcf3144f4d3d854d4be"
+      },
+      "fewshot": {
+        "bbeh_mini": 0
+      },
+      "sample_counts": {
+        "bbeh_mini": {
+          "original": 460,
+          "effective": 23
+        },
+        "bbeh_mini/boardgame qa": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/boolean expressions": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/buggy tables": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/causal understanding": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/disambiguation qa": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/dyck languages": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/geometric shapes": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/hyperbaton": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/linguini": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/movie recommendation": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/multistep arithmetic": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/nycc": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/object counting": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/object properties": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/sarc triples": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/shuffled objects": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/spatial reasoning": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/sportqa": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/temporal sequence": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/time arithmetic": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/web of lies": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/word sorting": {
+          "original": 20,
+          "effective": 1
+        },
+        "bbeh_mini/zebra puzzles": {
+          "original": 20,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "0c65b2ef576ac11acf049b196ade5295d2af6c2497156c6e499baaedb01b3bd8",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 13,
+      "config_sha256": "2e5e4004e03f987ce43d78d6e44ff64ae63aa7ec7c01b9972da6f51b7c4b2b5a"
+    },
+    {
+      "id": "bbeh_full",
+      "status": "completed",
+      "seconds": 0.19056361600087257,
+      "versions": {
+        "bbeh_full": "80d12ca916b7158f22293fcf3144f4d3d854d4be"
+      },
+      "fewshot": {
+        "bbeh_full": 0
+      },
+      "sample_counts": {
+        "bbeh_full": {
+          "original": 4520,
+          "effective": 23
+        },
+        "bbeh_full/boardgame qa": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/boolean expressions": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/buggy tables": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/causal understanding": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/disambiguation qa": {
+          "original": 120,
+          "effective": 1
+        },
+        "bbeh_full/dyck languages": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/geometric shapes": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/hyperbaton": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/linguini": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/movie recommendation": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/multistep arithmetic": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/nycc": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/object counting": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/object properties": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/sarc triples": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/shuffled objects": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/spatial reasoning": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/sportqa": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/temporal sequence": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/time arithmetic": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/web of lies": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/word sorting": {
+          "original": 200,
+          "effective": 1
+        },
+        "bbeh_full/zebra puzzles": {
+          "original": 200,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "161b97b0acb0326cb55d4ae7b7357aa24040c87925a163e9cc29eee517cd6122",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 25,
+      "config_sha256": "5caf20e3a0b67471418fd77606899a61e7d39f7fe5c999f21535e99f84006239"
+    },
+    {
+      "id": "hmmt_feb_2026_math_verify",
+      "status": "completed",
+      "seconds": 2.5023292000005313,
+      "versions": {
+        "hmmt_feb_2026_math_verify": "Math-Verify-0.9.0"
+      },
+      "fewshot": {
+        "hmmt_feb_2026_math_verify": 0
+      },
+      "sample_counts": {
+        "hmmt_feb_2026_math_verify": {
+          "original": 33,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "38e5064591e54e3072db1c58f3b154d4e9355306298ff0f1d74494d9af15181c",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 25,
+      "config_sha256": "990f43b7e12f462138b12dbad64fdbbbcaf394b705864f0b8109cf9202a80188"
+    },
+    {
+      "id": "smallmath_2026_math_verify",
+      "status": "completed",
+      "seconds": 1.2466051709998283,
+      "versions": {
+        "smallmath_2026_math_verify": "Math-Verify-0.9.0"
+      },
+      "fewshot": {
+        "smallmath_2026_math_verify": 0
+      },
+      "sample_counts": {
+        "smallmath_2026_math_verify": {
+          "original": 600,
+          "effective": 6
+        }
+      },
+      "evaluation_items_sha256": "6d5af86700b5ed41e6f51d9a08514979ccc01bde7f636ba434fb5bb407a6c5e9",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 25,
+      "config_sha256": "51592a103a5ed57b1eb21b6aac8c64039d87d947b27254288e81778b1bfa4cad"
+    },
+    {
+      "id": "apex_2025_math_verify",
+      "status": "completed",
+      "seconds": 1.1839229229990451,
+      "versions": {
+        "apex_2025_math_verify": "Math-Verify-0.9.0"
+      },
+      "fewshot": {
+        "apex_2025_math_verify": 0
+      },
+      "sample_counts": {
+        "apex_2025_math_verify": {
+          "original": 12,
+          "effective": 1
+        }
+      },
+      "evaluation_items_sha256": "ba7f98fb54f6c9dd4ea83fc86b4bba23e697d0af8479716198809451c400670f",
+      "generation_kwargs": {
+        "max_gen_toks": 16,
+        "do_sample": false,
+        "temperature": 0.0
+      },
+      "context_overflows": 25,
+      "config_sha256": "bcc33f2f17a0ba6ffc90830f7076755043850add945151b33a1335d5cf27088f"
+    }
+  ],
+  "rows": [
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 23,
+      "group": false,
+      "ci95": [
+        0,
+        0.14311661845042006
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini",
+      "metric": "task_macro_accuracy,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 23,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/boardgame qa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/boolean expressions",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/buggy tables",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/causal understanding",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/disambiguation qa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/dyck languages",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/geometric shapes",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/hyperbaton",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/linguini",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/movie recommendation",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/multistep arithmetic",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/nycc",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/object counting",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/object properties",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/sarc triples",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/shuffled objects",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/spatial reasoning",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/sportqa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/temporal sequence",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/time arithmetic",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/web of lies",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/word sorting",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_mini",
+      "task": "bbeh_mini/zebra puzzles",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 23,
+      "group": false,
+      "ci95": [
+        0,
+        0.14311661845042006
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full",
+      "metric": "task_macro_accuracy,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 23,
+      "group": false,
+      "ci95": null,
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/boardgame qa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/boolean expressions",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/buggy tables",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/causal understanding",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/disambiguation qa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/dyck languages",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/geometric shapes",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/hyperbaton",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/linguini",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/movie recommendation",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/multistep arithmetic",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/nycc",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/object counting",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/object properties",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/sarc triples",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/shuffled objects",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/spatial reasoning",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/sportqa",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/temporal sequence",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/time arithmetic",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/web of lies",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/word sorting",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "bbeh_full",
+      "task": "bbeh_full/zebra puzzles",
+      "metric": "exact_match,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "hmmt_feb_2026_math_verify",
+      "task": "hmmt_feb_2026_math_verify",
+      "metric": "math_verify,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "smallmath_2026_math_verify",
+      "task": "smallmath_2026_math_verify",
+      "metric": "math_verify,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 6,
+      "group": false,
+      "ci95": [
+        0,
+        0.39033428790215224
+      ],
+      "higher_is_better": true
+    },
+    {
+      "benchmark": "apex_2025_math_verify",
+      "task": "apex_2025_math_verify",
+      "metric": "math_verify,none",
+      "value": 0.0,
+      "stderr": null,
+      "samples": 1,
+      "group": false,
+      "ci95": [
+        0,
+        0.7934506856227534
+      ],
+      "higher_is_better": true
+    }
+  ],
+  "sample_records": 54,
+  "unique_examples": 54,
+  "artifact_sha256": "7a932aeb79d58024deea4e7179a39fbb5ae41e4939cfdfd5ce89663885d79ff8",
+  "queue_status": "completed",
+  "performance": {
+    "model_requests": 54,
+    "generation_requests": 54,
+    "generated_tokens": 855,
+    "generation_seconds": 0.2945236739979009,
+    "generation_tokens_per_second": 2902.992443337827,
+    "request_seconds": 0.35732428100163816,
+    "mean_request_seconds": 0.006617116314845151,
+    "mean_ttft_seconds": 0.0010123627035446353,
+    "ttft_samples": 54,
+    "decoded_output_tokens_estimate": 125,
+    "note": "Native generated-token counts include stop tokens; throughput measures model.generate time. Request latency includes harness work. Per-request timings are available only at batch size 1; TTFT requires supported streaming."
+  },
+  "trace_summary": {
+    "enabled": true,
+    "count": 162,
+    "bytes": 687921,
+    "truncated": false
+  },
+  "model_source": {
+    "repo_id": "",
+    "revision": "main"
+  },
+  "automatic_download": false,
+  "catalog_variants": 86,
+  "protocol_sha256": "d07e96f85f3a309ea49a47ef8de1f3e5db564a98c57da143643ecea7fbbcfc5b",
+  "limits": [
+    "CPU random tiny GPT2 integration smoke, not model quality",
+    "54 prefix examples, 16 output tokens, explicit context truncation",
+    "No private, HLE judge, full agent benchmark or GPU quality run"
+  ],
+  "verified_math_references": {
+    "HMMT": 33,
+    "SmallMath": 600,
+    "APEX": 12,
+    "all_parseable": true
+  },
+  "checks": {
+    "benchmark_backend_tests": 34,
+    "frontend_full_passed": 157,
+    "frontend_skipped": 1,
+    "typecheck": "passed",
+    "production_build": "passed"
+  },
+  "browser_validation": "Production UI checked: current public task cards, years, modern-only presets, category preserves modern filter, separate frontier tab with explicit unavailable statuses."
+}

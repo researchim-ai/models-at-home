@@ -66,6 +66,10 @@ class GRPOConfig:
     # ============================================================
     # ОПТИМИЗАТОР
     # ============================================================
+    optimizer: str = "adamw"
+    optimizer_betas: tuple = (0.9, 0.95)
+    optimizer_eps: float = 1e-8
+    lr_schedule: str = "cosine"
     learning_rate: float = 5e-6
     min_lr_ratio: float = 0.1
     weight_decay: float = 0.01
@@ -300,6 +304,10 @@ Previous attempt feedback:
             "clip_eps_low": self.clip_eps_low,
             "clip_eps_high": self.clip_eps_high,
             "kl_weight": self.kl_weight,
+            "optimizer": self.optimizer,
+            "optimizer_betas": self.optimizer_betas,
+            "optimizer_eps": self.optimizer_eps,
+            "lr_schedule": self.lr_schedule,
             "learning_rate": self.learning_rate,
             "min_lr_ratio": self.min_lr_ratio,
             "max_steps": self.max_steps,
