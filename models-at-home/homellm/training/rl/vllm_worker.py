@@ -64,7 +64,7 @@ def main():
     
     llm_kwargs = {
         "model": model_path,
-        "trust_remote_code": True,
+        "trust_remote_code": False,
         "dtype": dtype_str,
         "tensor_parallel_size": 1,
         "max_model_len": max_model_len,

@@ -7,6 +7,10 @@ import json
 from pathlib import Path
 import sys
 import traceback
+
+# Keep backend/services/datasets from shadowing the Hugging Face package.
+if __name__ == '__main__' and sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    sys.path.pop(0)
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -31,11 +35,17 @@ def preflight(config):
         if external:validate_rows(data,config)
         stats = extra_statistics(data,data.statistics(),config) if external else data.statistics()
         check('Demonstrations', 'pass', f'{len(data)} rows; all action/state dimensions and finite values checked')
+        if config.get('offline_method', 'bc') != 'bc':
+            rewards = [row['reward'] for row in data.rows]
+            check(config['offline_method'].upper(), 'warning' if min(rewards)==max(rewards) else 'pass',
+                  f"Reward {min(rewards):g} … {max(rewards):g}, terminal {sum(r['done'] for r in data.rows)}/{len(data.rows)}")
         if config.get('val_data_path'):
             validation = Demonstrations(config['val_data_path'], config)
             if external:validate_rows(validation,config)
             check('Validation', 'pass', f'{len(validation)} rows; train-only normalization')
-            overlap = {row['image'] for row in data.rows} & {row['image'] for row in validation.rows}
+            def frame_paths(dataset):
+                return {item['image'] for row in dataset.rows for item in (row, row.get('next')) if item}
+            overlap = frame_paths(data) & frame_paths(validation)
             train_episodes = {str(row['episode_id']) for row in data.rows if row['episode_id'] is not None}
             val_episodes = {str(row['episode_id']) for row in validation.rows if row['episode_id'] is not None}
             if overlap or train_episodes & val_episodes:
@@ -74,6 +84,8 @@ def preflight(config):
             for row in dataset.rows[:200]:
                 with Image.open(row['image']) as image:
                     image.verify()
+                if 'next' in row:
+                    batch([row['next']], config, stats)
                 if external:policy_preprocessor.prepare([row],config,stats)
                 else:batch([row], config, stats, processor)
             if len(dataset) > 200:

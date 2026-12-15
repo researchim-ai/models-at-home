@@ -116,6 +116,7 @@ const api = {
     },
   },
   app: {
+    updates: () => ipcRenderer.invoke('app:updates') as Promise<string | null>,
     version: () => ipcRenderer.invoke('app:version') as Promise<string>,
     platform: () => ipcRenderer.invoke('app:platform') as Promise<NodeJS.Platform>,
     paths: () =>

@@ -11,6 +11,18 @@ def adapter_source(source):
     return source
 
 
+def _normalize_visual_exclusions(model_config):
+    """Expand legacy BnB tower names for Transformers path-prefix matching."""
+    quant = getattr(model_config, 'quantization_config', None)
+    if getattr(model_config, 'model_type', None) != 'qwen3_vl' or not isinstance(quant, dict):
+        return
+    skip = quant.get('llm_int8_skip_modules') or []
+    if quant.get('quant_method') == 'bitsandbytes' and 'visual' in skip and 'model.visual' not in skip:
+        # Unsloth Qwen3-VL stores the whole tower (including deepstack mergers)
+        # in floating point. Linear4bit cannot load these without quant_state.
+        model_config.quantization_config = {**quant, 'llm_int8_skip_modules': [*skip, 'model.visual']}
+
+
 def load_model(source, config, device):
     import torch
     from transformers import AutoModelForImageTextToText
@@ -40,7 +52,12 @@ def load_model(source, config, device):
             fast_inference=False, attn_implementation=attention,
         )
     else:
-        model = AutoModelForImageTextToText.from_pretrained(base, **kwargs)
+        from transformers import AutoConfig
+        model_config = AutoConfig.from_pretrained(base, trust_remote_code=True)
+        _normalize_visual_exclusions(model_config)
+        if getattr(model_config, 'quantization_config', None):
+            kwargs.pop('quantization_config', None)
+        model = AutoModelForImageTextToText.from_pretrained(base, config=model_config, **kwargs)
     if base != source:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, source, is_trainable=False)
@@ -61,6 +78,15 @@ def record_parts(record, prompt='Describe this image.', field_map=None):
     return refs, messages
 
 
+def training_record(record, config):
+    if config.get('stage') != 'vlm_grpo':
+        return record, None
+    from backend.services.posttraining import objective
+    from backend.services.posttraining.preferences import prepare_example
+
+    return prepare_example(record, objective(config.get('grpo_algorithm', 'grpo')).mode)
+
+
 def runtime_types(config=None):
     config = config or {}
     import torch
@@ -69,6 +95,7 @@ def runtime_types(config=None):
     class Dataset(VLMJsonlDataset):
         def __init__(self,*args,**kwargs):
             import inspect
+            self.record_limit = kwargs.pop('record_limit', None)
             self.field_map=kwargs.pop('field_map',config.get('vlm_columns'))
             if 'field_map' in inspect.signature(VLMJsonlDataset.__init__).parameters:
                 kwargs['field_map']=self.field_map
@@ -82,12 +109,14 @@ def runtime_types(config=None):
                     if not line.strip():
                         continue
                     try:
-                        record = json.loads(line)
+                        record, targets = training_record(json.loads(line), config)
                         refs, messages = record_parts(record, self.prompt_for_caption, getattr(self, 'field_map', config.get('vlm_columns')))
                         if not refs or not messages:
                             raise ValueError('Missing image references or conversation')
-                        self.examples.append({'messages': messages, 'image_refs': refs,
-                            'target_text': _extract_target_text(record, messages), 'metadata': {}})
+                        self.examples.append({'messages': messages, 'targets': targets, 'image_refs': refs,
+                            'target_text': _extract_target_text(record, messages), 'metadata': {'task_name': record.get('task_name')}})
+                        if self.record_limit is not None and len(self.examples) >= self.record_limit:
+                            break
                     except Exception as exc:
                         raise ValueError(f'{self.file_path}, line {line_number}: {exc}') from exc
 
@@ -168,6 +197,8 @@ def apply_adapters(model, config):
         from unsloth import FastVisionModel
         if config['tuning_method'] != 'full':
             model = FastVisionModel.get_peft_model(model,
+                random_state=config.get('seed', 42) if config.get('stage') == 'vlm_grpo' else 3407,
+                use_rslora=config.get('peft_variant')=='rslora',
                 r=config['lora_r'], lora_alpha=config['lora_alpha'],
                 lora_dropout=config['lora_dropout'],
                 target_modules=config.get('lora_target_modules') or 'all-linear',

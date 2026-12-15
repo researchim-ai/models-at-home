@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bookmark, Download, Upload } from 'lucide-react'
+import { Bookmark, Download, Upload, Undo2 } from 'lucide-react'
 import type { PipelineKind } from '@/api/endpoints/pipelines'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { parameterScope, validSet, type Parameters, type ParameterSet } from './parameterSchema'
+import { parameterScope, validSet, pickValues, reversibleFields, type Parameter, type Parameters, type ParameterSet } from './parameterSchema'
 
 type Props = {
+  policy?: import('@/api/endpoints/pipelines').PolicyOption
   kind: PipelineKind
   config: Record<string, unknown>
   apply: (values: Parameters) => void
@@ -15,7 +16,7 @@ type Props = {
 }
 
 export function ParameterSets(props: Props) {
-  const context = parameterScope(props.kind, props.config)
+  const context = parameterScope(props.kind, props.config, props.policy)
   return <Editor key={context.scope} {...props} context={context} />
 }
 
@@ -30,11 +31,24 @@ function Editor({ context, apply, disabled }: Props & { context: ReturnType<type
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [items, setItems] = useState<ParameterSet[]>([])
+  const [excluded, setExcluded] = useState<Parameter[]>([])
+  const [undo, setUndo] = useState<{ previous: Parameters; applied: Parameters }>()
   const changes = selected ? context.fields.filter(key => selected.values[key] !== context.values[key]) : []
   const saved = selected !== undefined && items.includes(selected)
   const draft: ParameterSet = { version: 1, scope: context.scope, name: name.trim(), values: context.values }
 
+  const checked = changes.filter(key => !excluded.includes(key))
+  const patch = selected ? pickValues(selected.values, checked) : {}
+  const restore = undo ? reversibleFields(context.values, undo.applied, undo.previous) : []
+  const reversePatch = undo ? pickValues(undo.previous, restore) : {}
+  function compatible(values: Parameters) {
+    return validSet({ ...draft, name: 'preview', values: { ...context.values, ...values } }, context)
+  }
+  const invalid = checked.length > 0 && !compatible(patch)
+  const undoInvalid = restore.length > 0 && !compatible(reversePatch)
+
   function choose(item?: ParameterSet) {
+    setExcluded([])
     select(item)
     setConfirm(false)
     setNotice('')
@@ -122,18 +136,39 @@ function Editor({ context, apply, disabled }: Props & { context: ReturnType<type
         onChange={event => choose(items.find(item => item.name === event.target.value))} />}
       {selected && <div className="rounded-md bg-muted/50 p-3 space-y-2">
         <strong className="break-all">{selected.name}</strong>
-        <dl className="grid gap-1 sm:grid-cols-2 tabular-nums">
-          {context.fields.map(key => <div key={key} className="flex justify-between gap-2 px-1">
-            <dt>{key.replaceAll('_', ' ')}</dt>
-            <dd>{changes.includes(key) && <span className="text-muted-foreground">{context.values[key]} → </span>}
-              <strong>{selected.values[key]}</strong></dd>
-          </div>)}
-        </dl>
+        {changes.length > 1 && <div className="flex items-center justify-between gap-2">
+          <span>{l('Выбрано изменений', 'Changes selected')} · {checked.length} / {changes.length}</span>
+          <button type="button" className="underline underline-offset-2"
+            onClick={() => setExcluded(checked.length === changes.length ? changes : [])}>
+            {checked.length === changes.length ? l('Снять выбор', 'Clear selection') : l('Выбрать все', 'Select all')}
+          </button>
+        </div>}
+        <div className="grid gap-1 tabular-nums [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
+          {context.fields.map(key => {
+            const changed = changes.includes(key)
+            const label = key.replaceAll('_', ' ')
+            return <label key={key} className={`flex items-center gap-2 rounded px-2 py-1.5 ${changed
+              ? 'cursor-pointer bg-background hover:bg-accent' : 'text-muted-foreground'}`}>
+              {changed && <input type="checkbox" className="accent-primary" checked={checked.includes(key)}
+                aria-label={label} onChange={event => setExcluded(event.target.checked
+                  ? excluded.filter(field => field !== key) : [...excluded, key])} />}
+              <span className="flex-1">{label}</span>
+              <span>{changed && <span className="text-muted-foreground">{context.values[key]} → </span>}
+                <strong>{selected.values[key]}</strong></span>
+            </label>
+          })}
+        </div>
+        {invalid && <p role="alert" className="text-warning">{l(
+          'Проверьте выбранные значения. В GRPO размер обучающего батча не может превышать число промптов × размер группы.',
+          'Check the combined settings. GRPO train batch size cannot exceed prompt batch size × group size.')}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={disabled || !changes.length} onClick={() => {
-            apply(selected.values)
+          <Button type="button" size="sm" disabled={disabled || invalid || !checked.length} onClick={() => {
+            setUndo({ previous: pickValues(context.values, checked), applied: patch })
+            apply(patch)
+            setExcluded(context.fields)
+            setConfirm(false)
             setNotice(l('Параметры применены. Проверьте конфигурацию перед запуском.', 'Settings applied. Check the configuration before launch.'))
-          }}>{changes.length ? l('Применить', 'Apply') + ' · ' + changes.length : l('Настройки совпадают', 'Settings match')}</Button>
+          }}>{changes.length ? l('Применить', 'Apply') + ' · ' + checked.length : l('Настройки совпадают', 'Settings match')}</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => download(selected)}>
             <Download className="size-3.5" />JSON
           </Button>
@@ -143,6 +178,19 @@ function Editor({ context, apply, disabled }: Props & { context: ReturnType<type
           </Button>}
           {confirm && <Button type="button" size="sm" variant="ghost" onClick={() => setConfirm(false)}>{l('Отмена', 'Cancel')}</Button>}
         </div>
+      </div>}
+      {undo && restore.length > 0 && <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={disabled || undoInvalid} onClick={() => {
+          apply(reversePatch)
+          setUndo(undefined)
+          setExcluded([])
+          setNotice(l('Предыдущие значения восстановлены.', 'Previous values restored.'))
+        }}>
+          <Undo2 className="size-3.5" />{l('Отменить применение', 'Undo apply')} · {restore.length}
+        </Button>
+        <span className="text-muted-foreground">{undoInvalid
+          ? l('Отмена приведёт к несовместимым настройкам.', 'Undo would produce incompatible settings.')
+          : l('Ручные правки сохранятся.', 'Manual edits will be kept.')}</span>
       </div>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}

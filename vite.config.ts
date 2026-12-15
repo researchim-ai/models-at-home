@@ -42,6 +42,8 @@ export default defineConfig({
       ignored: [
         '**/.venv*',
         '**/.lab/**',
+        '**/.jepa/**',
+        '**/.jepa-evals/**',
         '**/.trash/**',
         '**/environment-runtimes/**',
         '**/environment-assets/**',

@@ -30,5 +30,5 @@ export const worldModelsApi = {
   preflightWorld: (config: Record<string, unknown>) => request<{ ready: boolean; checks: { name: string; status: string; detail: string }[] }>('/world-models/preflight', { method: 'POST', body: JSON.stringify(config) }),
   startWorld: (config: Record<string, unknown>) => request<{ run_id: string }>('/world-models/start', { method: 'POST', body: JSON.stringify(config) }),
   stopWorld: (id: string) => request<{ success: boolean }>(`/world-models/stop/${encodeURIComponent(id)}`, { method: 'POST' }),
-  rolloutWorld: (payload: Record<string, unknown>) => request<{ frames: string[]; states: number[][] | null; rewards: number[] | null; done_probabilities: number[] | null; warning: string }>('/world-models/rollout', { method: 'POST', body: JSON.stringify(payload) }),
+  rolloutWorld: (payload: Record<string, unknown>) => request<{ planning?: {actions:unknown[]; baseline:number; score:number; candidates:number; discount:number; seed:number; uses_done:boolean} | null; frames: string[]; states: number[][] | null; rewards: number[] | null; done_probabilities: number[] | null; warning: string }>('/world-models/rollout', { method: 'POST', body: JSON.stringify(payload) }),
 }

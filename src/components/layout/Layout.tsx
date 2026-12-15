@@ -1,3 +1,4 @@
+import { FirstRun } from '@/components/FirstRun'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
@@ -11,6 +12,7 @@ export function Layout() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Header />
+        {location.pathname === '/' && <FirstRun />}
         <main className="studio-content min-h-0 flex-1 overflow-auto">
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />

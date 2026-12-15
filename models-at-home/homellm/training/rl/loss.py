@@ -46,7 +46,7 @@ def approx_kl_divergence(
     if action_mask is not None:
         log_ratio = log_ratio * action_mask
     
-    return log_ratio.exp() - log_ratio - 1
+    return torch.expm1(log_ratio) - log_ratio
 
 
 def masked_mean(
@@ -128,32 +128,24 @@ def compute_advantages(
     Returns:
         Advantages той же размерности
     """
-    # 🔥 Обработка группы из 1 элемента (из verl)
-    # В этом случае mean = 0, std = 1 чтобы advantage = reward
-    if returns.numel() == 1:
+    if returns.ndim == 0 or returns.size(-1) == 1:
         return returns.clone()
-    
-    # Проверяем размер группы по последнему измерению
-    group_size = returns.size(-1) if returns.dim() > 0 else 1
-    if group_size == 1:
-        # Для группы из 1: advantage = reward (mean=0, std=1)
-        return returns.clone()
-    
-    mean_return = returns.mean(dim=-1, keepdim=True)
-    advantages = returns - mean_return
-    
+
+    advantages = returns - returns.mean(dim=-1, keepdim=True)
     if use_std_normalization:
-        std_return = returns.std(dim=-1, keepdim=True)
-        # 🔥 Если std очень маленький (все rewards одинаковы), не делим
-        # Это предотвращает очень большие advantages
-        std_return = torch.where(
-            std_return < eps,
-            torch.ones_like(std_return),  # Используем 1 вместо деления на eps
-            std_return
-        )
-        advantages = advantages / std_return
-    
+        std = returns.std(dim=-1, keepdim=True)
+        # Keep nearly constant groups centered without amplifying roundoff.
+        advantages = advantages / torch.where(std < eps, torch.ones_like(std), std)
     return advantages
+
+
+def reduce_token_loss(values, mask, *, token_level, fixed_length):
+    """Use one denominator for policy and distillation terms, excluding padding."""
+    if token_level:  # DAPO: equal weight per valid action.
+        return values.mean() if mask is None else (values * mask).sum() / mask.sum().clamp(min=1)
+    if fixed_length is not None:  # Dr.GRPO: a fixed budget per sequence.
+        return masked_sum(values, mask, dim=-1, constant_normalizer=fixed_length).mean()
+    return masked_mean(values, mask, dim=-1).mean()
 
 
 class GRPOLoss(nn.Module):
@@ -172,6 +164,8 @@ class GRPOLoss(nn.Module):
     где ratio = exp(log_π - log_π_old)
     """
     
+    supports_compact_metrics = True
+
     def __init__(
         self,
         config: Optional[GRPOConfig] = None,
@@ -214,6 +208,8 @@ class GRPOLoss(nn.Module):
         self,
         log_probs: torch.Tensor,
         experience: Experience,
+        *,
+        compact_metrics: bool = False,
     ) -> Tuple[torch.Tensor, dict]:
         """
         Вычисляет GRPO loss.
@@ -230,79 +226,44 @@ class GRPOLoss(nn.Module):
         action_mask = experience.action_mask
         advantages = experience.advantages
         
-        # KL дивергенция
-        if log_probs_ref is not None and self.kl_weight > 0:
-            kl = approx_kl_divergence(
-                log_probs=log_probs,
-                log_probs_ref=log_probs_ref,
-                action_mask=action_mask,
-            )
-        else:
-            kl = torch.zeros_like(log_probs)
-        
-        # Policy ratio: r(θ) = π(a|s) / π_old(a|s) = exp(log_π - log_π_old)
-        # 🔥 Clamp для численной стабильности (из verl)
-        log_ratio = log_probs - old_log_probs
-        log_ratio = torch.clamp(log_ratio, min=-20.0, max=20.0)
-        ratio = log_ratio.exp()
-        
-        # PPO-style clipped surrogate loss
-        # Для DAPO используем асимметричный клиппинг [1-eps_low, 1+eps_high]
-        ratio_clipped = ratio.clamp(
-            1.0 - self.clip_eps_low, 
-            1.0 + self.clip_eps_high
+        # Clamp before exp to avoid overflow on stale rollouts.
+        ratio = (log_probs - old_log_probs).clamp(-20.0, 20.0).exp()
+        clipped_ratio = ratio.clamp(1.0 - self.clip_eps_low, 1.0 + self.clip_eps_high)
+        clip_pg_losses = torch.maximum(-advantages * ratio, -advantages * clipped_ratio)
+
+        # For negative advantages, cap the loss at -3A when the ratio is large.
+        pg_losses_lower = -advantages * 3.0
+        policy_loss = torch.where(
+            advantages < 0, torch.minimum(pg_losses_lower, clip_pg_losses), clip_pg_losses
         )
-        
-        # Surrogate objectives
-        # verl использует max(-r*A, -clip(r)*A), что эквивалентно -min(r*A, clip(r)*A)
-        pg_losses1 = -advantages * ratio
-        pg_losses2 = -advantages * ratio_clipped
-        clip_pg_losses = torch.maximum(pg_losses1, pg_losses2)
-        
-        # 🔥 Dual-clip PPO для negative advantages (из verl)
-        # Нижний порог c=3.0 для стабильности при A < 0
-        clip_ratio_c = 3.0
-        pg_losses_lower = -advantages * clip_ratio_c
-        dual_clip_losses = torch.minimum(pg_losses_lower, clip_pg_losses)
-        
-        # Применяем dual-clip только для negative advantages
-        policy_loss = torch.where(advantages < 0, dual_clip_losses, clip_pg_losses)
-        loss_per_token = policy_loss + self.kl_weight * kl
-        
-        # Агрегация loss
-        if self.token_level_loss:
-            # Token-level: каждый токен имеет равный вес (DAPO)
-            if action_mask is not None:
-                total_tokens = action_mask.sum()
-                loss = (loss_per_token * action_mask).sum() / total_tokens.clamp(min=1)
-            else:
-                loss = loss_per_token.mean()
-        else:
-            # Sample-level с опциональной фиксированной нормализацией (Dr.GRPO)
-            if self.fixed_length_normalizer is not None:
-                # Dr.GRPO: делим на фиксированную константу
-                loss = masked_sum(
-                    loss_per_token, 
-                    action_mask, 
-                    dim=-1,
-                    constant_normalizer=self.fixed_length_normalizer
-                ).mean()
-            else:
-                # Стандартный GRPO: среднее по токенам в каждом сэмпле
-                loss = masked_mean(loss_per_token, action_mask, dim=-1).mean()
-        
+        kl_mean = 0.0
+        if log_probs_ref is not None and self.kl_weight > 0:
+            kl = approx_kl_divergence(log_probs, log_probs_ref, action_mask)
+            policy_loss = policy_loss + self.kl_weight * kl
+            kl_mean = masked_mean(kl.detach(), action_mask)
+        loss = reduce_token_loss(
+            policy_loss, action_mask,
+            token_level=self.token_level_loss, fixed_length=self.fixed_length_normalizer,
+        )
+
+        # Native trainers consume only the detached KL value per response.
+        # Avoid synchronizing CUDA for every unused diagnostic.
+        if compact_metrics:
+            metrics = {"kl_mean": kl_mean}
+            self.last_components = metrics
+            return loss, metrics
+
         # Сохраняем компоненты для логирования
         metrics = {
             "loss": loss.item(),
-            "kl_mean": masked_mean(kl, action_mask).mean().item() if self.kl_weight > 0 else 0,
+            "kl_mean": float(kl_mean),
             "ratio_mean": ratio.mean().item(),
             "ratio_std": ratio.std(unbiased=False).item(),
             "ratio_max": ratio.max().item(),
             "ratio_min": ratio.min().item(),
             "advantages_mean": advantages.mean().item(),
-            "advantages_std": advantages.std().item(),
+            "advantages_std": advantages.std(unbiased=advantages.numel() > 1).item(),
             "clip_fraction": ((ratio < 1 - self.clip_eps_low) | (ratio > 1 + self.clip_eps_high)).float().mean().item(),
-            # 🔥 Dual-clip метрики (из verl)
             "dual_clip_fraction": ((advantages < 0) & (clip_pg_losses > pg_losses_lower)).float().mean().item(),
         }
         self.last_components = metrics
@@ -353,7 +314,7 @@ class PolicyGradientLoss(nn.Module):
             advantages = returns
         
         # Нормализация
-        if self.normalize_advantages and advantages.std() > 1e-8:
+        if self.normalize_advantages and advantages.numel() > 1 and advantages.std() > 1e-8:
             advantages = advantages / (advantages.std() + 1e-8)
         
         # Policy gradient: L = -log_π * A
@@ -371,7 +332,7 @@ class PolicyGradientLoss(nn.Module):
         metrics = {
             "loss": loss.item(),
             "advantages_mean": advantages.mean().item(),
-            "advantages_std": advantages.std().item(),
+            "advantages_std": advantages.std(unbiased=advantages.numel() > 1).item(),
         }
         
         return loss, metrics
@@ -423,21 +384,10 @@ def compute_overlong_penalty(
     Returns:
         Штрафы [batch]
     """
-    threshold_start = max_length - buffer_length
-    
-    penalties = torch.zeros_like(completion_lengths, dtype=torch.float)
-    
-    # Промежуточная зона: линейная интерполяция
-    in_buffer = (completion_lengths >= threshold_start) & (completion_lengths <= max_length)
-    if in_buffer.any():
-        progress = (completion_lengths[in_buffer] - threshold_start).float() / max(buffer_length, 1)
-        penalties[in_buffer] = progress * penalty_value
-    
-    # Превышение максимума
-    over_max = completion_lengths > max_length
-    penalties[over_max] = penalty_value
-    
-    return penalties
+    if buffer_length <= 0:
+        return (completion_lengths > max_length).float() * penalty_value
+    excess = completion_lengths - (max_length - buffer_length)
+    return (excess.float() / buffer_length).clamp(0, 1) * penalty_value
 
 
 # ============================================================
@@ -580,7 +530,7 @@ class LigerFusedGRPOLoss(nn.Module):
         metrics = {
             "loss": loss.item() if hasattr(loss, 'item') else float(loss),
             "advantages_mean": advantages.mean().item(),
-            "advantages_std": advantages.std().item(),
+            "advantages_std": advantages.std(unbiased=advantages.numel() > 1).item(),
         }
         
         # Метрики из Liger
@@ -690,6 +640,8 @@ class SDPOLoss(nn.Module):
         loss_weight: Вес distillation loss относительно GRPO loss
     """
     
+    supports_compact_metrics = True
+
     def __init__(
         self,
         config: Optional[GRPOConfig] = None,
@@ -773,6 +725,8 @@ class SDPOLoss(nn.Module):
         distillation_mask: Optional[torch.Tensor] = None,  # [batch] — какие сэмплы имеют teacher
         student_topk_log_probs: Optional[torch.Tensor] = None,  # [batch, seq, topk] — Top-K логиты
         teacher_topk_log_probs: Optional[torch.Tensor] = None,  # [batch, seq, topk] — Top-K логиты
+        *,
+        compact_metrics: bool = False,
     ) -> Tuple[torch.Tensor, dict]:
         """
         Вычисляет self-distillation loss между student и teacher.
@@ -892,22 +846,12 @@ class SDPOLoss(nn.Module):
             ratio = torch.exp(negative_approx_kl).clamp(max=self.is_clip)
             per_token_loss = per_token_loss * ratio
         
-        # Агрегация loss
-        if self.token_level_loss:
-            total_tokens = loss_mask.sum().clamp(min=1)
-            loss = (per_token_loss * loss_mask).sum() / total_tokens
-        else:
-            if self.fixed_length_normalizer is not None:
-                loss = masked_sum(
-                    per_token_loss,
-                    loss_mask,
-                    dim=-1,
-                    constant_normalizer=self.fixed_length_normalizer
-                ).mean()
-            else:
-                loss = masked_mean(per_token_loss, loss_mask, dim=-1).mean()
-        
-        metrics["sdpo_distill_loss"] = loss.item()
+        loss = reduce_token_loss(
+            per_token_loss, loss_mask,
+            token_level=self.token_level_loss, fixed_length=self.fixed_length_normalizer,
+        )
+
+        metrics["sdpo_distill_loss"] = loss.detach() if compact_metrics else loss.item()
         metrics["sdpo_empty_batch"] = False
         
         return loss, metrics
@@ -920,6 +864,8 @@ class SDPOLoss(nn.Module):
         distillation_mask: Optional[torch.Tensor] = None,
         student_topk_log_probs: Optional[torch.Tensor] = None,  # 🔥 Top-K optimization
         teacher_topk_log_probs: Optional[torch.Tensor] = None,  # 🔥 Top-K optimization
+        *,
+        compact_metrics: bool = False,
     ) -> Tuple[torch.Tensor, dict]:
         """
         Вычисляет комбинированный SDPO loss.
@@ -940,7 +886,7 @@ class SDPOLoss(nn.Module):
             (total_loss, metrics)
         """
         # 1. Стандартный GRPO loss
-        grpo_loss, grpo_metrics = self.grpo_loss(log_probs, experience)
+        grpo_loss, grpo_metrics = self.grpo_loss(log_probs, experience, compact_metrics=compact_metrics)
         
         # 2. Self-distillation loss (если есть teacher данные)
         if teacher_log_probs is not None:
@@ -952,6 +898,7 @@ class SDPOLoss(nn.Module):
                 distillation_mask=distillation_mask,
                 student_topk_log_probs=student_topk_log_probs,
                 teacher_topk_log_probs=teacher_topk_log_probs,
+                compact_metrics=compact_metrics,
             )
             
             # Комбинируем losses
@@ -959,9 +906,9 @@ class SDPOLoss(nn.Module):
             
             # Собираем метрики
             metrics = {**grpo_metrics, **distill_metrics}
-            metrics["grpo_loss"] = grpo_loss.item()
+            metrics["grpo_loss"] = grpo_loss.detach() if compact_metrics else grpo_loss.item()
             metrics["sdpo_weight"] = self.loss_weight
-            metrics["total_loss"] = total_loss.item()
+            metrics["total_loss"] = total_loss.detach() if compact_metrics else total_loss.item()
         else:
             # Нет teacher данных — только GRPO loss
             total_loss = grpo_loss

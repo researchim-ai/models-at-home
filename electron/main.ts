@@ -1,3 +1,4 @@
+import { checkUpdates } from './updates'
 import { app, BrowserWindow, ipcMain, shell, dialog, Menu, nativeImage } from 'electron'
 import {saveBackendArchive} from './archive'
 import path from 'path'
@@ -267,7 +268,7 @@ function buildAppMenu() {
       submenu: [
         {
           label: 'Documentation',
-          click: () => shell.openExternal('https://github.com/models-at-home'),
+          click: () => shell.openExternal('https://github.com/researchim-ai/models-at-home#readme'),
         },
         {
           label: 'About',
@@ -695,6 +696,7 @@ function registerIpcHandlers() {
     dockerManager?.getContainerLogs(tail),
   )
 
+  ipcMain.handle('app:updates', () => checkUpdates(app.getVersion()))
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('app:platform', () => process.platform)
   ipcMain.handle('app:paths', () => ({

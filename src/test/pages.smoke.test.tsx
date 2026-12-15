@@ -78,7 +78,18 @@ const agentRuns = {
 function payloadFor(url: string): unknown {
   if (url.includes('/environments/data/catalog')) return {datasets:[],generators:[],frameworks:[],reasoning_gym_available:false}
 
-  if(url.includes('/training/objectives')) return ['grpo','sdpo','rank_grpo'].map(id=>({id,label:id.toUpperCase(),native_only:id==='rank_grpo'}))
+  if(url.includes('/training/objectives')) return ['grpo','sdpo','rank_grpo','dpo','simpo','seq_kd','online_dpo'].map(id=>{
+    const mode = id==='seq_kd'?'teacher':id==='online_dpo'?'online':['simpo','dpo'].includes(id)?'pairs':'rollout'
+    const sample = mode==='teacher'?{teacher_response:'Blue'}:{chosen:'Blue',rejected:'Green'}
+    return {id,label:id.toUpperCase(),native_only:id==='rank_grpo',mode,
+      examples:{llm:sample,vlm:{...sample,image:'sky.jpg'}},
+      controls:['pairs','online'].includes(mode)?[
+        {key:'preference_beta',label:'β',min:.01,max:10,step:.01,default:id==='simpo'?2:.1},
+        ...(id==='simpo'?[{key:'preference_margin',label:'γ',min:0,max:10,step:.05,default:1}]:[])
+      ]:[]}
+  })
+  if(url.includes('/jepa/catalog')) return {ijepa:{name:'I-JEPA',frames:1,family:'masked',paper:'https://arxiv.org/abs/2301.08243'}}
+  if(url.includes('/jepa/jobs')) return []
   if(url.includes('/diffusion/catalog')) return {models:[{
     id:'native_unet', name:'Native U-Net', kind:'image', family:'native_ddpm',
     methods:['full'], repo_id:'', parameters:1000, description:'Train a U-Net', license:'MIT'
@@ -171,6 +182,7 @@ const routes = [
   { path: '/vla', name: 'VLAStudio', content: /Turn demonstrations into action policies/ },
   { path: '/builder', name: 'ModelBuilder', content: /Saved Blueprints/ },
   { path: '/world-models', name: 'WorldModelsStudio', content: /Explore local pretrained worlds/ },
+  { path: '/self-supervised', name: 'SelfSupervised', content: /Train an encoder on unlabeled/ },
   { path: '/diffusion', name: 'DiffusionStudio', content: /Generate images and text, train small models/ },
   { path: '/study', name: 'StudyCenter', content: /Understand how models work/ },
   { path: '/notebooks', name: 'Notebooks', content: /Learning Lab/ },
@@ -205,7 +217,7 @@ describe('page smoke tests', () => {
           timeout: 5000,
         })
         await screen.findByText(route.content, {}, { timeout: 5000 })
-        if (['/', '/vlm', '/vla', '/world-models', '/diffusion'].includes(route.path)) {
+        if (['/', '/vlm', '/vla', '/world-models', '/diffusion', '/self-supervised'].includes(route.path)) {
           const launch = screen.getAllByRole('tab')[0]
           expect(launch).toHaveTextContent('Launch')
           expect(launch).toHaveAttribute('aria-selected','true')
@@ -311,11 +323,18 @@ describe('page smoke tests', () => {
     try {
       await screen.findByText('Loss 0.42000')
       expect(screen.getByRole('alert')).toHaveTextContent('Image missing')
-      const grpo = screen.getByRole('option', { name: /VLM GRPO$/i })
+      const grpo = screen.getByRole('option', { name: /^(Post-training|Посттрейнинг)$/i })
       expect(grpo).toBeEnabled()
       fireEvent.change(grpo.closest('select')!, { target: { value: 'vlm_grpo' } })
       expect(screen.getByLabelText('VLM GRPO algorithm')).toHaveValue('grpo')
       await screen.findByRole('option',{name:'RANK_GRPO'})
+      fireEvent.change(screen.getByLabelText('VLM GRPO algorithm'), { target: { value: 'simpo' } })
+      expect(screen.getByText(/"rejected"/)).toHaveTextContent('sky.jpg')
+      expect(screen.getByLabelText('γ')).toHaveValue('1')
+      expect(screen.queryByLabelText('VLM GRPO group size')).toBeNull()
+      fireEvent.change(screen.getByLabelText('VLM GRPO algorithm'), { target: { value: 'seq_kd' } })
+      expect(screen.getByText(/teacher_response/)).toBeVisible()
+      expect(screen.queryByLabelText('β')).toBeNull()
       fireEvent.change(screen.getByLabelText('VLM GRPO algorithm'), { target: { value: 'sdpo' } })
       expect(screen.getByLabelText('VLM GRPO algorithm')).toHaveValue('sdpo')
       fireEvent.change(screen.getByLabelText('VLM backend'), { target: { value: 'unsloth' } })
@@ -655,6 +674,25 @@ describe('page smoke tests', () => {
       fireEvent.click(screen.getByRole('button',{name:/Continue|Продолжить/}))
       await waitFor(()=>expect(requests).toEqual([{max_steps:4,max_prompts:8}]))
     } finally {queryClient.clear();useTrainingStore.getState().resetConfig();useTrainingStore.getState().setActiveRunId(null)}
+  })
+
+  it('switches LLM between offline pairs and generated pairs', async () => {
+    const store = useTrainingStore.getState()
+    store.resetConfig()
+    store.setStage('grpo')
+    const { queryClient } = renderAt('/')
+    try {
+      await screen.findByRole('option', { name: 'SIMPO' })
+      const select = screen.getByLabelText('LLM GRPO algorithm')
+      fireEvent.change(select, { target: { value: 'simpo' } })
+      expect(screen.getByText(/"chosen"/)).toBeVisible()
+      fireEvent.change(screen.getByLabelText('γ'), { target: { value: '1.5' } })
+      expect(useTrainingStore.getState().config).toMatchObject({ preference_beta: 2, preference_margin: 1.5 })
+      fireEvent.change(select, { target: { value: 'online_dpo' } })
+      expect(screen.queryByLabelText('γ')).toBeNull()
+      expect(screen.getByText('Group size (G)')).toBeVisible()
+      expect(useTrainingStore.getState().config.preference_beta).toBe(0.1)
+    } finally { queryClient.clear(); store.resetConfig() }
   })
 
   it('preserves Full and SDPO when switching native GRPO to Unsloth', async () => {

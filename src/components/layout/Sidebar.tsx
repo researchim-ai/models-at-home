@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity, Sparkles, Cable, TestTube2, Gauge, GitCompareArrows, FolderArchive, Database, ListChecks, ScanSearch } from 'lucide-react'
+import { Scan, GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity, Sparkles, Cable, TestTube2, Gauge, GitCompareArrows, FolderArchive, Database, ListChecks, ScanSearch } from 'lucide-react'
 import { useDockerStore } from '@/stores/dockerStore'
 import { BrandMark } from './BrandMark'
 
@@ -11,6 +11,7 @@ const groups = [
     { path: '/vlm', icon: Eye, labelKey: 'nav.vlm' },
     { path: '/vla', icon: Bot, labelKey: 'nav.vla' },
     { path: '/diffusion', icon: Sparkles, labelKey: 'nav.diffusion' },
+    { path: '/self-supervised', icon: Scan, labelKey: 'nav.selfSupervised' },
     { path: '/world-models', icon: Activity, labelKey: 'nav.worldModels' },
   ] },
   { en: 'Research', ru: 'Исследования', items: [

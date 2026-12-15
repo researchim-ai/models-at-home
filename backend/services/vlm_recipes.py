@@ -12,7 +12,10 @@ RECIPES = [
                    for stage in ('vlm_sft', 'vlm_grpo') for method in ('full', 'lora', 'qlora')
                    for backend in ('transformers', 'unsloth')],
      'rl_engine': 'homellm_native',
-     'policy_algorithms': {'lora': ['grpo', 'dr_grpo', 'dapo', 'sdpo'],
+     'additional_lora_smoke': {'date': '2026-12-14', 'scope': 'tiny-local-gpu-smoke',
+                               'transformers': ['gspo', 'loo_grpo', 'dpo', 'simpo', 'seq_kd'],
+                               'unsloth': ['sapo', 'ipo', 'orpo', 'online_dpo']},
+     'policy_algorithms': {'lora': ['grpo', 'dr_grpo', 'dapo', 'sdpo', 'gspo', 'sapo', 'loo_grpo'],
                            'full': ['grpo'], 'qlora': ['grpo']}},
     {'id': 'qwen3.5-native-v1', 'model_type': 'qwen3_5', 'name': 'Qwen3.5', 'schema_version': 3,
      'models': ['Qwen/Qwen3.5-0.8B', 'Qwen/Qwen3.5-2B', 'Qwen/Qwen3.5-4B'],
@@ -57,6 +60,9 @@ def evidence(model_type, config):
     if config['stage'] == 'vlm_grpo':
         algorithms = recipe.get('policy_algorithms', {})
         tested = algorithms.get(config['tuning_method'], algorithms.get(scenario['training_backend'], []))
+        if config['tuning_method'] == 'lora':
+            extra = recipe.get('additional_lora_smoke', {}).get(scenario['training_backend'], [])
+            tested = [*tested, *extra]
         if config.get('grpo_algorithm', 'grpo') not in tested:
             return 'warning', f"{recipe['name']}: этот policy objective/backend не входил в проверенную матрицу."
     installed = catalog()['installed']

@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,ConfigDict,Field,model_validator
 from backend.paths import get_project_root,atomic_json,safe_id,runtime_pythonpath
 from backend.services import processes
+from backend.services.environments.simulation.fetch import TASKS
 
 router=APIRouter()
 PROJECT_ROOT=get_project_root(Path(__file__).resolve().parents[2]/'models-at-home')
@@ -43,13 +44,14 @@ class Collection(Connection):
     seed:int=Field(default=42,ge=0,le=2**32-1)
     image_size:Literal[32,64,128]=64
     validation_fraction:float=Field(default=.2,ge=0,le=.5)
-    policy:Literal['random','expert']='random'
+    policy:Literal['random','expert','ngu']='random'
+    ngu_beta:float=Field(default=.3,ge=0,le=1)
     instruction:str=Field(default='Explore the environment',min_length=1,max_length=512)
     @model_validator(mode='after')
     def bounded(self):
         if self.episodes*self.max_steps>10000:raise ValueError('At most 10,000 transitions per collection; reduce episodes or steps')
         if self.validation_fraction and self.episodes<2:raise ValueError('An episode-level validation split requires at least two episodes')
-        if self.adapter=='gymnasium' and self.policy=='expert':raise ValueError('Gymnasium currently supports random collection; use HTTP expert_action for an external demonstrator')
+        if self.adapter=='gymnasium' and self.policy=='expert' and self.env_id not in TASKS:raise ValueError('Only registered Fetch tasks support scripted Gymnasium collection; use HTTP expert_action for an external demonstrator')
         if len(self.instruction.encode('utf-8'))>512:raise ValueError('Instruction must fit the VLA 512-byte default limit')
         return self
 
@@ -558,3 +560,11 @@ def install_training_runtime(kind:Literal['gem','harbor']):
                          '--root',str(PROJECT_ROOT/'environment-runtimes'/kind),'--metrics',str(run/'metrics.json')],
                          cwd=PROJECT_ROOT,env=environment())
     return {'success':True}
+
+
+@router.post('/ngu/notebook')
+def ngu_notebook(req: Collection, language: Literal['ru', 'en'] = 'en'):
+    from backend.services.environments.ngu_notebook import build
+    if req.policy != 'ngu':
+        raise HTTPException(422, 'Select Never Give Up to export this notebook')
+    return build(req, language == 'ru')

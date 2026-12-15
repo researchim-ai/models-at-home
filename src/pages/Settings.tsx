@@ -1,3 +1,4 @@
+import { SystemCheck, ReleaseInfo } from '@/components/SystemCheck'
 import { EnvironmentSetup } from '@/components/EnvironmentSetup'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -100,6 +101,7 @@ export function SettingsPage() {
         <p className="text-sm text-muted-foreground mt-1">Configure your studio preferences</p>
       </div>
 
+      <SystemCheck/>
       {isElectron && <EnvironmentSetup />}
 
       {/* Backend Mode */}
@@ -281,9 +283,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-1 text-sm text-muted-foreground">
-            <p>Models at Home Studio v0.1.0</p>
-            <p>Train LLMs, VLMs and more — right at home</p>
-            <p className="text-xs mt-2">Apache 2.0 License</p>
+            <ReleaseInfo/>
           </div>
         </CardContent>
       </Card>

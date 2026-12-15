@@ -139,7 +139,8 @@ class TinyUNet(nn.Module):
 def create_native(config):
     size=NATIVE_SIZES[config.get('native_size','tiny')]
     if config['model_id']=='native_mdlm':return MaskedTextModel(size['text_width'],size['text_layers'])
-    if config['model_id']=='native_unet':return TinyUNet(size['image_width'])
+    from .transport import METHODS
+    if config['model_id'] in METHODS or config['model_id']=='native_unet':return TinyUNet(size['image_width'])
     if config['model_id']=='native_ddpm':return ImageDenoiser(size['image_width'])
     raise ValueError('Not a native diffusion model')
 

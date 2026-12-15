@@ -1,3 +1,10 @@
+import { OptimizerControls } from '@/features/training/OptimizerControls'
+import { AdapterControls } from '@/features/training/AdapterControls'
+import { EvaluationFields } from '@/features/training/PolicyEvaluation'
+import { NGUPanel } from '@/features/training/NGUPanel'
+import { PreferencePanel } from '@/features/training/PreferencePanel'
+import { preferenceDefaults, usePolicyCatalog } from '@/features/training/preferences'
+import { ScoringBatch } from '@/features/training/ScoringBatch'
 import { PolicySelect, RewardSelect } from '@/features/training'
 import { ConfigPanel } from '@/components/layout/ConfigPanel'
 import { ModelDownload } from '@/components/models/ModelDownload'
@@ -19,26 +26,23 @@ export function ConfigSidebar() {
   const { data: gpuData } = useGpuInfo()
 
   const stage = config.stage ?? 'pretrain'
+  const findPolicy = usePolicyCatalog()
+  const policy = findPolicy(config.grpo_algorithm)
+  const mode = policy?.mode ?? 'rollout'
+  const offline = mode === 'pairs' || mode === 'teacher'
   const nativePolicy = stage === 'grpo' && (config.parallel_mode ?? 'single') === 'single' && !(config.fp16_pure && config.mixed_precision === 'fp16')
 
   const stageOptions = [
     { value: 'pretrain', label: t('stage.pretrain') },
     { value: 'continual_pretrain', label: t('stage.continual_pretrain') },
     { value: 'sft', label: t('stage.sft') },
-    { value: 'grpo', label: t('training.posttraining')+' · GRPO' },
+    { value: 'grpo', label: t('training.posttraining') },
   ]
 
   const precisionOptions = [
     { value: 'no', label: 'Float32 (no)' },
     { value: 'fp16', label: 'Float16' },
     { value: 'bf16', label: 'BFloat16' },
-  ]
-
-  const optimizerOptions = [
-    { value: 'adamw', label: 'adamw' },
-    { value: 'adamw_8bit', label: 'adamw_8bit' },
-    { value: 'muon', label: 'muon', disabled: stage === 'grpo' || config.training_backend === 'unsloth' },
-    { value: 'magma_adamw', label: 'magma_adamw', disabled: stage === 'grpo' || config.training_backend === 'unsloth' },
   ]
 
   const schedulerOptions = [
@@ -119,13 +123,19 @@ export function ConfigSidebar() {
             {stage === 'pretrain' && 'Предобучение с нуля. LR~3e-4, большой warmup, seq_len.'}
             {stage === 'continual_pretrain' && 'Продолжение претрейна на новых токенах. Нужна базовая модель.'}
             {stage === 'sft' && 'Supervised fine-tuning по chat/instruct данным. Нужна базовая модель.'}
-            {stage === 'grpo' && (russian?'Посттрейнинг по наградам. Выберите алгоритм здесь и функцию награды в параметрах посттрейнинга.':'Post-training with rewards. Choose an algorithm here and a reward in post-training settings.')}
+            {stage === 'grpo' && (russian?'Выберите метод. Формат данных и параметры зависят от алгоритма.':'Choose a method to see its required data and settings.')}
           </div>
           {stage==='grpo' && <div className="space-y-1">
               <Label className="text-xs">{russian?'Алгоритм':'Algorithm'}</Label>
               <PolicySelect label="LLM GRPO algorithm" native={nativePolicy}
                 value={config.grpo_algorithm ?? 'grpo'}
-                onChange={(id,defaults)=>updateConfig({grpo_algorithm:id,...defaults})}
+                onChange={(id, defaults) => updateConfig({
+                  grpo_algorithm: id, policy_rollout_gpu: findPolicy(id)?.prefetch ? config.policy_rollout_gpu : undefined, policy_turns: findPolicy(id)?.lookup ? config.policy_turns : undefined, ...defaults, ...preferenceDefaults(findPolicy(id)),
+                  ...(['pairs', 'teacher'].includes(findPolicy(id)?.mode ?? 'rollout') && {
+                    val_data_path: '', policy_save_best: false, policy_patience: 0, policy_token_budget: 0, grpo_reward_fn: 'exact_match', grpo_secondary_reward: undefined,
+                    grpo_reward_recipe: undefined, grpo_reward_rules: [],
+                  }),
+                })}
               />
             </div>}
         </div>
@@ -248,6 +258,13 @@ export function ConfigSidebar() {
           />
           {isLora && (
             <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
+              {tuningMethod==='lora' && (stage==='sft'||nativePolicy) && (config.parallel_mode??'single')==='single' &&
+                <AdapterControls settings={config} backend={config.training_backend} stage={stage} steps={config.max_steps}
+                  lr={stage==='grpo'?(config.grpo_learning_rate||config.learning_rate||5e-6):(config.learning_rate??2e-5)}
+                  change={patch=>updateConfig({...patch,
+                    ...(patch.peft_variant==='adalora'?{training_mode:'steps' as const}:{}),
+                    ...(patch.peft_variant==='loraplus'&&!['adamw','adamw_8bit'].includes(config.optimizer??'adamw')?{optimizer:'adamw' as const}:{}),
+                    ...(patch.peft_variant&&patch.peft_variant!=='lora'?{policy_rollout_gpu:undefined}:{})})}/>}
               <Slider
                 label={t('tuning.lora_r')}
                 value={config.lora_r ?? 32}
@@ -300,20 +317,15 @@ export function ConfigSidebar() {
             value={(stage === 'grpo' && config.grpo_dataset_path) || config.dataset_path || ''}
             onChange={e=>updateConfig(stage==='grpo' ? {grpo_dataset_path:e.target.value,dataset_path:e.target.value} : {dataset_path:e.target.value})}/>
         </Label>
+        {nativePolicy && !offline && <EvaluationFields settings={config} change={updateConfig}
+          trainingPath={config.grpo_dataset_path || config.dataset_path || ''} ngu={!!policy?.retry}/>}
         {/* Common Hyperparameters */}
         <div className="space-y-3">
           <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t('sidebar.hyperparams')}
           </Label>
 
-          <div className="space-y-1">
-            <Label className="text-xs">Optimizer</Label>
-            <Select
-              data-training-field="parameters" options={optimizerOptions}
-              value={config.optimizer ?? 'adamw'}
-              onChange={(e) => updateConfig({ optimizer: e.target.value as any })}
-            />
-          </div>
+          <OptimizerControls settings={config} change={updateConfig}/>
 
           <Slider
             label={stage === 'grpo' ? 'Train batch size' : t('training.batch_size')}
@@ -395,6 +407,7 @@ export function ConfigSidebar() {
                 <button
                   key={m}
                   type="button"
+                  disabled={m==='epochs' && config.peft_variant==='adalora'}
                   onClick={() => updateConfig({ training_mode: m })}
                   className={`rounded-md px-2 py-1 text-xs border transition-colors ${
                     trainingMode === m
@@ -535,18 +548,59 @@ export function ConfigSidebar() {
             <Label className="text-xs font-semibold uppercase tracking-wide text-purple-500">
               {russian?'Посттрейнинг':'Post-training'}
             </Label>
+            {policy?.retry
+              ? <NGUPanel settings={config} change={updateConfig} groupSize={config.grpo_group_size ?? 8}
+                  maxTokens={config.grpo_max_new_tokens ?? 1024} />
+              : <PreferencePanel policy={policy} settings={config} change={updateConfig} />}
+            {nativePolicy && policy?.prefetch && (gpuData?.gpus.length ?? 0) > 1 &&
+              <details className="space-y-2 rounded-md border p-3 text-xs">
+                <summary className="cursor-pointer">vLLM · {russian?'асинхронная генерация (эксперимент)':'async rollout (experimental)'}</summary>
+                <p>{russian
+                  ? 'Для Linux с установленным vLLM. Выберите Transformers, LoRA до 64, AMP и отключите LOOKUP и лимит токенов. На второй GPU должна помещаться базовая модель.'
+                  : 'Requires Linux with vLLM installed, Transformers, LoRA rank ≤64, AMP, no LOOKUP or token cap. The base model must fit on the second GPU.'}</p>
+                <Select aria-label="vLLM GPU" value={config.policy_rollout_gpu == null ? '' : config.gpu_ids?.[0] + '/' + config.policy_rollout_gpu}
+                  disabled={!!(config.peft_variant && config.peft_variant!=='lora') || config.training_backend !== 'models-at-home' || tuningMethod !== 'lora' ||
+                    !!config.fp16_pure || config.mixed_precision === 'no' || (config.lora_r ?? 0) > 64 ||
+                    (config.policy_turns ?? 1) > 1 || !!config.policy_token_budget}
+                  options={[{value:'',label:russian?'Отключено':'Off'}, ...(gpuData?.gpus ?? []).flatMap(train =>
+                    (gpuData?.gpus ?? []).filter(g=>g.id!==train.id).map(g=>({
+                      value:train.id+'/'+g.id, label:(russian?'Обучение':'Training')+' GPU '+train.id+' · vLLM GPU '+g.id,
+                    })))]}
+                  onChange={event=>{
+                    const [train,rollout] = event.target.value.split('/').map(Number)
+                    updateConfig(event.target.value ? {gpu_ids:[train],policy_rollout_gpu:rollout} : {policy_rollout_gpu:undefined})
+                  }}/>
+              </details>}
+            {nativePolicy && policy?.lookup && <>
+              <Slider label={russian ? 'Ходы с инструментами · 1 выключает' : 'Tool turns · 1 disables tools'}
+                value={config.policy_turns ?? 1} min={1} max={32} step={1}
+                onValueChange={policy_turns => updateConfig({policy_turns})}/>
+              {(config.policy_turns ?? 1) > 1 && <div className="space-y-2 rounded-md border p-3 text-xs">
+                <p>{russian
+                  ? 'По умолчанию нужен словарь lookup. SEARCH ищет подстроку в нём и возвращает до пяти ключей. CALC вычисляет одно действие (+ − * /) без словаря. Укажите доступные инструменты в policy_tools каждой строки. Модель пишет LOOKUP ключ и завершает ход. Награду получает за финальный ответ. Оставьте место для наблюдений в лимите длины.'
+                  : 'Default LOOKUP uses a lookup table. SEARCH finds up to five keys by substring. CALC handles one arithmetic operation (+ - * /) without a table. Set policy_tools on each row. The model emits LOOKUP key and ends the turn. Only the final answer is scored. Leave room for observations in the length limit.'}</p>
+                <p>{russian?'ACT меняет состояние среды. Оставьте ход для итогового ответа. До достижения цели награда равна нулю.':'ACT changes the environment state. Reserve one turn for the final answer. Reward is zero until the goal is reached.'}</p>
+                <code className="block break-all">{JSON.stringify({prompt:'Call ACT open and return the color.',policy_tools:['ACT'],environment:{start:'box',goal:'inside',states:{box:{observation:'Closed',actions:{open:'inside'}},inside:{observation:'red'}}},answer:'red'})}</code>
+                <code className="block break-all">{JSON.stringify({prompt:'Use SEARCH blue, then LOOKUP the matching key. Return the price.',policy_tools:['SEARCH','LOOKUP'],lookup:{sku42:'blue, price 12'},answer:'12'})}</code>
+                <code className="block break-all">{JSON.stringify({prompt:'Call CALC 18 * 7 and return only the number.',policy_tools:['CALC'],answer:'126'})}</code>
+                <code className="block break-all">{JSON.stringify({prompt:'Reply LOOKUP sku42, wait for Observation, then give only the value.',lookup:{sku42:'blue'},answer:'blue'})}</code>
+              </div>}
+            </>}
+            {!offline && <>
             <Slider
               label="Group size (G)"
               value={config.grpo_group_size ?? 8}
               onValueChange={(v) => updateConfig({ grpo_group_size: v })}
               min={nativePolicy ? 2 : 8} max={32} step={1}
             />
-            <Slider
+            {mode === 'rollout' && nativePolicy && <ScoringBatch value={config.grpo_scoring_batch_size ?? 1}
+              onChange={size => updateConfig({ grpo_scoring_batch_size: size })} />}
+            {mode === 'rollout' && <Slider
               label="Prompt batch size"
               value={config.grpo_prompt_batch_size ?? 8}
               onValueChange={(v) => updateConfig({ grpo_prompt_batch_size: v })}
               min={1} max={64} step={1}
-            />
+            />}
             <Slider
               label="Max new tokens"
               value={config.grpo_max_new_tokens ?? 1024}
@@ -560,6 +614,7 @@ export function ConfigSidebar() {
               min={0.1} max={2.0} step={0.1}
               formatValue={(v) => v.toFixed(1)}
             />
+            {mode === 'rollout' && <>
             <Slider
               label="KL weight"
               value={config.grpo_kl_weight ?? 0}
@@ -567,20 +622,20 @@ export function ConfigSidebar() {
               min={0} max={0.1} step={0.001}
               formatValue={(v) => v.toFixed(3)}
             />
-            <Slider
-              label="Clip ε (high)"
-              value={config.grpo_clip_eps_high ?? 0.2}
-              onValueChange={(v) => updateConfig({ grpo_clip_eps_high: v })}
-              min={0.05} max={0.5} step={0.01}
-              formatValue={(v) => v.toFixed(2)}
-            />
-            <Slider
-              label="Clip ε (low)"
-              value={config.grpo_clip_eps_low ?? 0.2}
-              onValueChange={(v) => updateConfig({ grpo_clip_eps_low: v })}
-              min={0.05} max={0.5} step={0.01}
-              formatValue={(v) => v.toFixed(2)}
-            />
+            {policy?.clipping !== 'smooth' && (['high', 'low'] as const).map(side => {
+              const key = `grpo_clip_eps_${side}` as const
+              const sequence = policy?.clipping === 'sequence'
+              const fallback = policy?.text_defaults?.[key] ?? 0.2
+              const label = `Clip ε (${side})`
+              return <Slider key={side} label={label} aria-label={label}
+                value={config[key] ?? fallback}
+                onValueChange={value => updateConfig({ [key]: value })}
+                min={sequence ? 0.0001 : 0.05} max={sequence ? 0.005 : 0.5}
+                step={sequence ? 0.0001 : 0.01}
+                formatValue={value => value.toFixed(sequence ? 4 : 2)}
+              />
+            })}
+            </>}
             <Slider
               label="Max prompts"
               value={config.grpo_max_prompts ?? 1000}
@@ -590,9 +645,10 @@ export function ConfigSidebar() {
             <div className="space-y-1">
               <Label className="text-xs">Reward функция</Label>
               <RewardSelect kind="llm" native={nativePolicy} value={config.grpo_reward_fn ?? 'exact_match'}
-                secondary={config.grpo_secondary_reward}
-                onChange={(grpo_reward_fn, grpo_secondary_reward) => updateConfig({ grpo_reward_fn, grpo_secondary_reward, grpo_reward_rules: [] })} />
+                secondary={config.grpo_secondary_reward} recipe={config.grpo_reward_recipe}
+                onChange={(grpo_reward_fn, grpo_secondary_reward, grpo_reward_recipe) => updateConfig({ grpo_reward_fn, grpo_secondary_reward, grpo_reward_recipe, grpo_reward_rules: [] })} />
             </div>
+            </>}
           </div>
         )}
 
@@ -698,7 +754,8 @@ export function ConfigSidebar() {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={config.export_on_checkpoint ?? true}
+              disabled={config.peft_variant==='adalora'}
+              checked={config.peft_variant!=='adalora' && (config.export_on_checkpoint ?? true)}
               onChange={(e) => updateConfig({ export_on_checkpoint: e.target.checked })}
               className="rounded"
             />
@@ -707,7 +764,8 @@ export function ConfigSidebar() {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={config.merge_lora ?? true}
+              disabled={['dora','adalora'].includes(config.peft_variant??'')}
+              checked={!['dora','adalora'].includes(config.peft_variant??'') && (config.merge_lora ?? true)}
               onChange={(e) => updateConfig({ merge_lora: e.target.checked })}
               className="rounded"
             />

@@ -32,6 +32,7 @@ const Benchmarking = lazy(() => import('@/pages/Benchmarking').then(m => ({defau
 const ResearchWorkspace = lazy(() => import('@/pages/ResearchWorkspace').then(m => ({default:m.ResearchWorkspace})))
 const Environments = lazyWithReload(() => import('@/pages/Environments').then(m => ({ default: m.Environments })))
 const TrainingStudio = lazyWithReload(() => import('@/pages/TrainingStudio').then((m) => ({ default: m.TrainingStudio })))
+const SelfSupervised = lazyWithReload(() => import('@/pages/SelfSupervised'))
 const DiffusionStudio = lazyWithReload(() => import('@/pages/DiffusionStudio').then(m => ({ default: m.DiffusionStudio })))
 const WorldModelsStudio = lazyWithReload(() => import('@/pages/WorldModelsStudio').then(m => ({ default: m.WorldModelsStudio })))
 const VLAStudio = lazyWithReload(() => import('@/pages/VLAStudio').then(m => ({ default: m.VLAStudio })))
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/benchmarking" element={<Suspense fallback={<PageFallback/>}><Benchmarking/></Suspense>}/>
           {(['evaluation','experiments','models','data','jobs','interpretability'] as const).map(view=><Route key={view} path={'/'+view} element={<Suspense fallback={<PageFallback/>}><ResearchWorkspace view={view}/></Suspense>}/>)}
           <Route path="/environments" element={<Suspense fallback={<PageFallback />}><Environments /></Suspense>} />
+          <Route path="/self-supervised" element={<Suspense fallback={<PageFallback />}><SelfSupervised /></Suspense>} />
           <Route path="/diffusion" element={<Suspense fallback={<PageFallback />}><DiffusionStudio /></Suspense>} />
           <Route path="/world-models" element={<Suspense fallback={<PageFallback />}><WorldModelsStudio /></Suspense>} />
           <Route path="/vla" element={<Suspense fallback={<PageFallback />}><VLAStudio /></Suspense>} />

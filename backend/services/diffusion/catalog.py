@@ -1,7 +1,10 @@
 """Explicit capabilities: a model appearing here does not imply all tuning methods."""
+from .transport import catalog as transport_catalog
+
 MODELS = [
     dict(id='native_unet', name='Native U-Net DDPM · from scratch', kind='image', family='native_ddpm', repo_id='', revision='', methods=['full'], parameters=0,
          description='Small three-scale U-Net with timestep-conditioned residual blocks and skip connections. Nano/Tiny/Small sizes, no pretrained weights required. Unconditional image generation.', source='https://arxiv.org/abs/2006.11239', license='Project license'),
+    *transport_catalog(),
     dict(id='native_ddpm', name='Native DDPM · images', kind='image', family='native_ddpm', repo_id='', revision='', methods=['full'], parameters=120000,
          description='Train a small unconditional image denoiser from scratch. CPU-friendly experiments, not pretrained text-to-image.', source='https://arxiv.org/abs/2006.11239', license='Project license'),
     dict(id='native_mdlm', name='Native masked diffusion · text', kind='text', family='native_mdlm', repo_id='', revision='', methods=['full'], parameters=150000,

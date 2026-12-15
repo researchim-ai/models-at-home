@@ -80,7 +80,7 @@ def preflight(config):
             raise ValueError('GPU does not support bf16')
         check('Research adapter', 'pass', f"Snapshot {config['effective_blueprint_hash'][:12]}; trainable image patches + byte tokenizer (259) + blueprint core")
         check('Device', 'pass', torch.cuda.get_device_name(0) if cuda else 'CPU')
-        check('Training', 'pass', 'Native full-weight SFT/pretrain from scratch; no pretrained vision encoder or Unsloth')
+        check('Training', 'pass', 'Native SFT/pretrain · ' + (config.get('vision_component') or {}).get('method', 'scratch'))
         for kind, path in [('train', config['data_path']), ('validation', config.get('val_data_path'))]:
             if not path:
                 continue
@@ -116,6 +116,10 @@ def signature(config):
     keys = ('model_blueprint_spec', 'vision_image_size', 'vision_patch_size', 'byte_tokenizer_version',
             'batch_size', 'gradient_accumulation', 'learning_rate', 'warmup_steps', 'mixed_precision', 'assistant_only_loss')
     payload = {key: config.get(key) for key in keys}
+    if config.get('seed', 42) != 42:
+        payload['seed'] = config['seed']
+    if config.get('vision_component'):
+        payload['vision_component'] = config['vision_component']
     for key in ('data_path', 'val_data_path'):
         if config.get(key):
             payload[key] = hashlib.sha256(Path(config[key]).read_bytes()).hexdigest()
@@ -136,7 +140,8 @@ def train(config, metrics):
     from contextlib import nullcontext
     import math
     torch.set_num_threads(4)
-    random.seed(42); torch.manual_seed(42)
+    seed = config.get('seed', 42)
+    random.seed(seed); torch.manual_seed(seed)
     cuda = config.get('device') != 'cpu' and torch.cuda.is_available()
     if config.get('device') == 'cuda' and not cuda:
         raise ValueError('CUDA is unavailable')
@@ -148,6 +153,8 @@ def train(config, metrics):
     rows = load_rows(config, config['data_path'])
     validation = load_rows(config, config['val_data_path']) if config.get('val_data_path') else []
     model = BlueprintVisionLM(config).to(device)
+    from backend.services.vision_components import initialize
+    initialize(model, config)
     from backend.services.research_signals import RuntimeSignals
     observer=RuntimeSignals(model.core.graph,config['model_blueprint_spec']) if config.get('research_diagnostics') else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=config['learning_rate'])
@@ -158,7 +165,7 @@ def train(config, metrics):
         return .5 * (1 + math.cos(math.pi * min(1, ratio)))
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule)
     scaler = torch.amp.GradScaler('cuda', enabled=cuda and config['mixed_precision'] == 'fp16')
-    generator = torch.Generator().manual_seed(42)
+    generator = torch.Generator().manual_seed(seed)
     order = torch.randperm(len(rows), generator=generator).tolist()
     step = cursor = 0
     fingerprint = signature(config)
@@ -193,8 +200,11 @@ def train(config, metrics):
             from backend.paths import atomic_json
             atomic_json(path / 'complete.json', {'format':'mah_blueprint_vlm_training_v1', 'step':step})
         metrics.log_checkpoint(str(path), step=step)
-    metrics.update(status='training', trainable_params=sum(p.numel() for p in model.parameters()), total_steps=config['max_steps'], step=step)
+    metrics.update(status='training', trainable_params=sum(p.numel() for p in model.parameters() if p.requires_grad), total_steps=config['max_steps'], step=step)
+    from backend.services.trainers.profile import TrainingProfile
+    profile = TrainingProfile(device)
     while step < config['max_steps']:
+        profile.phase('prepare')
         batches = []
         for _ in range(config['gradient_accumulation']):
             items = []
@@ -206,6 +216,7 @@ def train(config, metrics):
         model.train()
         if observer: observer.begin(step+1)
         for attempt in range(16):
+            profile.phase("gradients")
             optimizer.zero_grad(set_to_none=True); loss_value = 0.
             for batch in batches:
                 with amp():
@@ -213,6 +224,7 @@ def train(config, metrics):
                 if not torch.isfinite(loss):
                     raise ValueError('Research VLM loss is not finite')
                 scaler.scale(loss / len(batches)).backward(); loss_value += float(loss.detach()) / len(batches)
+            profile.phase('optimizer')
             scaler.unscale_(optimizer)
             norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
             if not torch.isfinite(norm) and not scaler.is_enabled():
@@ -226,10 +238,11 @@ def train(config, metrics):
             signals=observer.collect()
             if signals: metrics.update(research_signals=signals)
         scheduler.step(); step += 1
+        metrics.metrics['training_profile'] = profile.finish(0)
         metrics.log_step(step, loss_value, optimizer.param_groups[0]['lr'])
         metrics.metrics.setdefault('grad_norm_history', []).append(float(norm))
         metrics.update(optimizer_step=step)
-        if validation and config.get('eval_steps', 0) and step % config['eval_steps'] == 0:
+        if validation and (step == config['max_steps'] or (config.get('eval_steps') and step % config['eval_steps'] == 0)):
             model.eval(); total = count = 0.
             with torch.no_grad(), amp():
                 for offset in range(0, len(validation), config['batch_size']):
@@ -238,7 +251,7 @@ def train(config, metrics):
                     total += float(model(**batch)['loss']) * tokens; count += tokens
             metrics.metrics.setdefault('val_loss_history', []).append(total / count)
             metrics.metrics.setdefault('val_steps_history', []).append(step)
-            metrics.update(val_loss=total / count)
+            metrics.update(val_loss=total / count, current_val_loss=total / count)
         if step % config['save_every'] == 0:
             save(Path(config['output_dir']) / f'checkpoint-{step}')
     save(Path(config['output_dir']) / 'final_model', final=True)

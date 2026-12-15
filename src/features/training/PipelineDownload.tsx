@@ -6,7 +6,7 @@ import type {PipelineKind} from '@/api/endpoints/pipelines'
 import {Button} from '@/components/ui/button'
 
 export function PipelineDownload({kind,config,disabled}:{
-  kind:PipelineKind
+  kind:PipelineKind | 'diffusion' | 'distillation' | 'selection'
   config:object
   disabled:boolean
 }){

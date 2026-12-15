@@ -6,7 +6,7 @@ import { BlockEditor } from '@/components/builder/BlockEditor'
 import { Select } from '@/components/ui/select'
 import { initialParams, recipe, duplicateSequenceBlock, type BlockDefinition, type BlueprintAnalysis } from '@/lib/builder'
 import { useState, useCallback, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -92,6 +92,16 @@ export function ModelBuilder() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const draft = useBuilderDraft()
+  const location = useLocation()
+  useEffect(() => {
+    const vision = location.state?.vision
+    if (!vision) return
+    draft.setField('labProfile', previous => ({
+      ...previous, task: previous.task === 'vla' ? 'vla' : 'vlm', vision_component: vision,
+      vision_image_size: 64, vision_patch_size: 16,
+    }))
+    navigate('/builder', {replace:true, state:null})
+  }, [location.key])
   const { blocks, blueprintName, hiddenSize, vocabSize, maxPositions, autoProject, blueprintExtras } = draft
   const setBlocks = (value: React.SetStateAction<BlockInstance[]>) => draft.setField('blocks', value)
   const setBlueprintName = (value: string) => draft.setField('blueprintName', value)

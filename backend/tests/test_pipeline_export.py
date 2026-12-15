@@ -82,7 +82,14 @@ def test_export_contract(client,workspace,kind,stage,path):
     cfg,_ = validate(kind,params)
     assert cfg['stage']==stage and cfg['max_steps']==7 and cfg['data_path']==str(data)
     if stage.endswith('grpo'):
+        assert 'backend/services/trainers/profile.py' in nb['metadata']['studio']['sha256']
         assert cfg['grpo_algorithm']=='rank_grpo'
+        from backend.services.posttraining import objective
+        method = objective(cfg['grpo_algorithm'])
+        markdown = '\n'.join(c['source'] for c in nb['cells'] if c['cell_type']=='markdown')
+        for field in method.guide.localized('ru').values():
+            assert field in markdown
+        assert 'rewards = ' + str(list(method.example_rewards)) in code
         assert any('def rank_advantage(' in c for c in code)
         assert any('class GRPOLoss(' in c for c in code)
 
@@ -95,3 +102,33 @@ def test_export_blocks_incompatible_worker_and_credentials(client,workspace):
         response = client.post('/api/training/notebook/llm',json={**request,**extra})
         assert response.status_code==400
     assert not list((workspace/'.runs').glob('*/config.json'))
+
+
+@pytest.mark.parametrize('async_rollout', [False, True])
+def test_export_interactive_and_prefetched_grpo(client, workspace, monkeypatch, async_rollout):
+    from backend.services.trainers import prefetch
+    monkeypatch.setattr(prefetch, 'find_spec', lambda name: object())
+    monkeypatch.setattr(prefetch, 'sys', type('Platform', (), {'platform': 'linux'}))
+    model = workspace / 'base'
+    model.mkdir()
+    data = workspace / 'tasks.jsonl'
+    data.write_text('{"prompt":"color?","answer":"blue","lookup":{"sku42":"blue"}}')
+    settings = dict(stage='grpo', dataset_path=str(data), model_path=str(model),
+                    training_backend='models-at-home', grpo_algorithm='grpo', tuning_method='lora',
+                    use_lora=True, gpu_ids=[0], mixed_precision='bf16', fp16_pure=False)
+    if async_rollout:
+        settings['policy_rollout_gpu'] = 1
+    else:
+        settings.update(policy_turns=3, policy_token_budget=500)
+    response = client.post('/api/training/notebook/llm', json=settings)
+    assert response.status_code == 200, response.text[:300]
+    nb = response.json()
+    files = nb['metadata']['studio']['sha256']
+    assert 'backend/services/trainers/prefetch.py' in files
+    assert 'backend/services/trainers/interaction.py' in files
+    assert ('models-at-home/homellm/training/rl/vllm_worker.py' in files) == async_rollout
+    config = next(c['source'] for c in nb['cells'] if c['source'].startswith('config = '))
+    restored = ast.literal_eval(config.removeprefix('config = '))
+    for key in ('policy_turns', 'policy_token_budget', 'policy_rollout_gpu'):
+        if key in settings:
+            assert restored[key] == settings[key]

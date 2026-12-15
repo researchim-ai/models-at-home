@@ -7,6 +7,9 @@ const IMAGE_NAME = 'models-at-home-studio:latest'
 const CONTAINER_NAME = 'mah-studio-backend'
 const CONTAINER_PORT = 8000
 const OWNER_LABEL = 'com.modelsathome.studio'
+const persistent = ['.jepa', '.jepa-evals', '.selection', '.lab', '.trash', '.downloads', 'environment-assets']
+const workspaceFolders = ['datasets', 'out', '.runs', 'blueprints', 'models', 'configs', 'notebooks', ...persistent]
+const cacheFolder = '.cache/huggingface'
 
 export type BuildProgress = (line: string) => void
 
@@ -113,7 +116,7 @@ export class DockerManager {
 
     try {
       await this.buildTaggedImage(
-        { context: this.projectRoot, src: ['.'] },
+        { context: this.projectRoot, src: ['Dockerfile', 'pyproject.toml', 'README.md', 'LICENSE', 'homellm', 'requirements.txt', 'scripts'] },
         {
           t: BASE_IMAGE_NAME,
           dockerfile: 'Dockerfile',
@@ -182,6 +185,15 @@ export class DockerManager {
       if (c.Labels?.[OWNER_LABEL] !== '1') throw new Error('Container name is already used by an unmanaged container; stop or rename it explicitly')
       const container = this.docker.getContainer(c.Id)
       if (c.State === 'running') await container.stop({ t: 5 })
+      // Older versions wrote some experiment artifacts into the container layer.
+      if (c.Labels?.['com.modelsathome.workspace'] !== '2') {
+        const changes: {Kind:number; Path:string}[] | null = await container.changes()
+        const affected = persistent.filter(dir => changes?.some(item =>
+          item.Kind !== 2 && item.Path.startsWith('/app/'+dir+'/')))
+        if (affected.length) throw new Error(
+          'Previous Docker workspace contains local results. Keep the stopped container by renaming it before restarting Studio. Restore using docker cp for '+
+          affected.map(dir=>'/app/'+dir).join(', '))
+      }
       await container.remove()
     }
   }
@@ -194,7 +206,7 @@ export class DockerManager {
   }): Promise<{ success: boolean; hostPort?: number; error?: string }> {
     try {
       await this.ensureContainerRemoved()
-      for (const dir of ['datasets', 'out', '.runs', 'blueprints', 'models', 'configs', 'notebooks', 'study_materials']) {
+      for (const dir of [...workspaceFolders, 'study_materials', cacheFolder]) {
         fs.mkdirSync(path.join(this.workspaceRoot, dir), { recursive: true })
       }
 
@@ -205,7 +217,7 @@ export class DockerManager {
       const container = await this.docker.createContainer({
         Image: IMAGE_NAME,
         name: CONTAINER_NAME,
-        Labels: { [OWNER_LABEL]: '1' },
+        Labels: { [OWNER_LABEL]: '1', 'com.modelsathome.workspace': '2' },
         Cmd: [
           'python',
           '-m',
@@ -225,13 +237,10 @@ export class DockerManager {
           Binds: [
             // Keep API source current while ML dependencies remain in the image.
             `${this.studioRoot}/backend:/app/backend:ro`,
-            `${this.workspaceRoot}/datasets:/app/datasets`,
-            `${this.workspaceRoot}/out:/app/out`,
-            `${this.workspaceRoot}/.runs:/app/.runs`,
-            `${this.workspaceRoot}/blueprints:/app/blueprints`,
-            `${this.workspaceRoot}/models:/app/models`,
-            `${this.workspaceRoot}/configs:/app/configs`,
-            `${this.workspaceRoot}/notebooks:/app/notebooks`,
+            `${this.studioRoot}/examples:/app/examples:ro`,
+            `${this.projectRoot}/homellm:/app/homellm:ro`,
+            ...workspaceFolders.map(dir=>`${this.workspaceRoot}/${dir}:/app/${dir}`),
+            `${this.workspaceRoot}/${cacheFolder}:/tmp/.cache/huggingface`,
             `${this.workspaceRoot}/study_materials:/app/study_materials:ro`,
           ],
           ShmSize: 8 * 1024 * 1024 * 1024,

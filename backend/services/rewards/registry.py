@@ -1,9 +1,11 @@
 """Reward presets and trusted scalar extensions. Importable before any ML framework."""
 import math
 import re
+from importlib import import_module
 from types import MappingProxyType
 
-from . import token_f1
+RULES = {'exact_match', 'contains', 'numeric', 'json', 'xml', 'tool', 'structure',
+         'length', 'repetition', 'regex', 'semantic', 'judge', 'python_io'}
 
 BUILTINS = {
     'llm': {'exact_match': 'Exact match', 'math': 'Math correctness', 'format': 'Format (tags)',
@@ -16,7 +18,7 @@ def index(modules):
     result = {}
     for module in modules:
         key = module.ID
-        if key in result or any(key in choices for choices in BUILTINS.values()):
+        if key in result or key in RULES or any(key in choices for choices in BUILTINS.values()):
             raise ValueError(f'Duplicate reward: {key}')
         if (not re.fullmatch(r'[a-z][a-z0-9_]{0,63}', key) or not callable(module.score)
                 or type(module.VERSION) is not int or module.VERSION < 1 or not module.LABEL):
@@ -25,7 +27,12 @@ def index(modules):
     return MappingProxyType(result)
 
 
-EXTENSIONS = index((token_f1,))
+ENABLED = (
+    'token_f1',
+)
+
+MODULES = tuple(import_module('.' + name, __package__) for name in ENABLED)
+EXTENSIONS = index(MODULES)
 
 
 def catalog(kind):
@@ -49,6 +56,15 @@ def evaluate(key, answer, reference):
 
 
 def fingerprint(config, payload):
+    recipe = config.get('grpo_reward_recipe')
+    if recipe:
+        from .recipe import VERSION
+        payload['grpo_reward_recipe'] = recipe
+        payload['reward_recipe_version'] = VERSION
+        payload['recipe_extensions'] = {t['id']: EXTENSIONS[t['id']].VERSION
+                                        for t in recipe['terms'] if t['id'] in EXTENSIONS}
+    else:
+        payload.pop('grpo_reward_recipe', None)
     secondary = config.get('grpo_secondary_reward')
     if secondary:
         payload['grpo_secondary_reward'] = secondary

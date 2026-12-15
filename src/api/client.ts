@@ -1,3 +1,6 @@
+import { jepaEvaluationApi } from './endpoints/jepaEvaluation'
+import { jepaApi } from './endpoints/jepa'
+import { selectionApi } from './endpoints/selection'
 import { systemApi } from './endpoints/system'
 import { trainingApi } from './endpoints/training'
 import { pipelinesApi } from './endpoints/pipelines'
@@ -23,6 +26,7 @@ export const api = {
   ...systemApi,
   ...trainingApi,
   ...pipelinesApi,
+  ...selectionApi,
   ...modelsApi,
   ...datasetsApi,
   ...chatApi,
@@ -30,6 +34,8 @@ export const api = {
   ...vlmApi,
   ...vlaApi,
   ...diffusionApi,
+  ...jepaApi,
+  ...jepaEvaluationApi,
   ...worldModelsApi,
   ...environmentsApi,
   ...benchmarksApi,

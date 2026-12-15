@@ -1,17 +1,17 @@
-import {useQuery} from '@tanstack/react-query'
+import {PolicyLesson, usePolicies} from './AlgorithmGuide'
 import {useTranslation} from 'react-i18next'
-import {api} from '@/api/client'
 import type {PolicyDefaults} from '@/api/endpoints/pipelines'
 import {Select} from '@/components/ui/select'
 
-export function PolicySelect({value, onChange, native=true, label}:{
+export function PolicySelect({value, onChange, native=true, kind="llm", label}:{
   value:string
   onChange:(id:string,defaults:PolicyDefaults)=>void
   native?:boolean
+  kind?:'llm'|'vlm'
   label:string
 }){
   const ru=useTranslation().i18n.language.startsWith('ru')
-  const query=useQuery({queryKey:['training','objectives'], queryFn:api.trainingObjectives, staleTime:60000})
+  const query=usePolicies()
   const options=Array.isArray(query.data)?query.data:[]
   const current=options.find(o=>o.id===value)
   return <>
@@ -27,6 +27,10 @@ export function PolicySelect({value, onChange, native=true, label}:{
     {current && <p className="text-xs leading-relaxed text-muted-foreground">
       {ru?current.description_ru:current.description}
     </p>}
+    {current?.guide && <details key={current.id} className="space-y-3 rounded-lg border p-3 text-xs">
+      <summary className="cursor-pointer font-medium">{ru?'Как работает метод и какие данные нужны':'How it works and what data to use'}</summary>
+      <PolicyLesson policy={current} kind={kind}/>
+    </details>}
     {current?.native_only && !native && <p role="alert" className="text-xs text-warning">
       {ru?'Выберите одно устройство и отключите pure FP16.':'Select a single device and disable pure FP16.'}
     </p>}

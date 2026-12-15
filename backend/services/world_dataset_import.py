@@ -92,12 +92,17 @@ def prepare(c,progress):
             paths.append((index,safe_repo_path(info['data_path'].format(**fields)),safe_repo_path(info['video_path'].format(**fields))))
         # Download only the selected episodes and camera, never a full dataset snapshot.
         needed={path for _,data,video in paths for path in (data,video)}
-        metadata=HfApi().dataset_info(spec['repo_id'],revision=spec['revision'],files_metadata=True)
-        sizes={f.rfilename:f.size or 0 for f in metadata.siblings if f.rfilename in needed}
-        if set(sizes)!=needed:raise ValueError('Episode files missing from the pinned dataset snapshot')
+        missing = {name for name in needed if not isinstance(try_to_load_from_cache(
+            spec['repo_id'], name, repo_type='dataset', revision=spec['revision']), str)}
+        uncached = 0
+        if missing:
+            metadata = HfApi().dataset_info(spec['repo_id'], revision=spec['revision'], files_metadata=True)
+            sizes = {f.rfilename: f.size or 0 for f in metadata.siblings if f.rfilename in missing}
+            if set(sizes) != missing:
+                raise ValueError('Episode files missing from the pinned dataset snapshot')
+            uncached = sum(sizes.values())
         cache=Path(constants.HF_HUB_CACHE)
         while not cache.exists():cache=cache.parent
-        uncached=sum(size for name,size in sizes.items() if not isinstance(try_to_load_from_cache(spec['repo_id'],name,repo_type='dataset',revision=spec['revision']),str))
         decoded_bound=c['episodes']*c['max_frames']*c['image_size']**2*4
         # Conservative allowance for PNG frames and HF downloads if both share a disk.
         if shutil.disk_usage(cache).free<uncached or shutil.disk_usage(staging).free<decoded_bound+uncached:

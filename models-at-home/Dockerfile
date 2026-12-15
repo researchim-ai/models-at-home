@@ -51,12 +51,11 @@ WORKDIR /app
 
 # ============================================================
 # УСТАНОВКА ЗАВИСИМОСТЕЙ ЧЕРЕЗ UV с кэшированием между сборками
-# --mount=type=cache сохраняет скачанные пакеты на хосте
+# Keep this stage compatible with Docker Engine API builds.
 # ============================================================
 
 # 1. Pin the complete Torch pair; later dependency resolution cannot replace it.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install \
+RUN uv pip install --no-cache \
     torch==2.9.1 \
     torchvision==0.24.1 \
     torchaudio==2.9.1
@@ -70,8 +69,7 @@ RUN python -c "from importlib.metadata import version; from pathlib import Path;
 
 # Minimal package dependencies here; the backend stage installs the canonical
 # unified profile into this exact /opt/venv, never a second environment.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --constraint /app/torch-constraints.txt \
+RUN uv pip install --no-cache --constraint /app/torch-constraints.txt \
       transformers==5.17.0 accelerate==1.16.0 tqdm safetensors
 
 # Теперь код (ВАЖНО: .dockerignore должен исключать datasets/out/.runs и т.п.)
@@ -123,6 +121,7 @@ RUN getent group 1000 >/dev/null || groupadd -g 1000 appgroup \
 
 # Подхватываем venv из builder
 ENV VENV_PATH=/opt/venv
+COPY --from=builder /root/.local/bin/uv /usr/local/bin/uv
 COPY --from=builder ${VENV_PATH} ${VENV_PATH}
 ENV PATH="${VENV_PATH}/bin:${PATH}"
 

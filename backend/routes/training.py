@@ -16,10 +16,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from backend.services.pipelines.stages import stage_for
+from backend.services.optimizer_methods import normalize as normalize_optimizer, comparison
+from backend.services.peft_methods import run_summary
 from backend.services.accelerators.runtime import configure_native_policy, validate_text_backend
 from backend.services.posttraining import objective
 from backend.services.rewards.registry import EXTENSIONS
-from backend.routes.policy import SecondaryReward, TextReward, ObjectiveId, validate_native_policy
+from backend.services.rewards.recipe import Recipe
+from backend.routes.policy import PolicySettings, validate_holdout, SecondaryReward, TextReward, ObjectiveId, apply_policy_defaults, validate_native_policy
 from pydantic import BaseModel, ConfigDict, model_validator, Field
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes, metrics as run_metrics
@@ -33,7 +36,7 @@ RUNS_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR = PROJECT_ROOT / "out"
 
 
-class TrainingRequest(BaseModel):
+class TrainingRequest(PolicySettings):
     model_config = ConfigDict(allow_inf_nan=False)
 
     research_diagnostics: bool = False
@@ -59,7 +62,7 @@ class TrainingRequest(BaseModel):
     num_experts: int = 8
     num_experts_per_tok: int = 2
     expert_type: Literal['swiglu', 'mlp'] = "swiglu"
-    optimizer: Literal['adamw', 'adamw_8bit', 'muon', 'magma_adamw'] = "adamw"
+    optimizer: Literal['galore', 'adafactor', 'adamw', 'adamw_8bit', 'muon', 'magma_adamw'] = "adamw"
     batch_size: int = 4
     gradient_accumulation: int = 8
     learning_rate: float = 5e-4
@@ -114,7 +117,12 @@ class TrainingRequest(BaseModel):
     sft_packing: bool = False
     sft_train_on_completions_only: bool = False
     # GRPO
+    preference_beta: float | None = Field(default=None, gt=0, le=100)
+    preference_margin: float | None = Field(default=None, ge=0, le=100)
+    policy_rollout_gpu: int | None = Field(default=None, ge=0)
+    policy_turns: int = Field(default=1, ge=1, le=32)
     grpo_algorithm: ObjectiveId = 'grpo'
+    grpo_scoring_batch_size: int = Field(default=1, ge=1, le=4)
     grpo_group_size: int = 8
     grpo_temperature: float = 0.7
     grpo_max_new_tokens: int = 512
@@ -127,6 +135,7 @@ class TrainingRequest(BaseModel):
     grpo_learning_rate: float = 0.0
     grpo_max_steps: int = 0
     grpo_max_optim_steps: int = 0
+    grpo_reward_recipe: Recipe | None = None
     grpo_secondary_reward: SecondaryReward | None = None
     grpo_reward_fn: TextReward = "exact_match"
     grpo_reward_rules: list[dict] = []
@@ -149,6 +158,7 @@ class TrainingRequest(BaseModel):
     @classmethod
     def normalize_aliases(cls, values):
         values = dict(values)
+        apply_policy_defaults(values)
         if values.get('model_type') == 'checkpoint' and values.get('stage') in ('sft', 'continual_pretrain', 'grpo'):
             values['model_type'] = 'hf'
         for canonical, alias in (("n_heads", "num_heads"), ("lora_r", "lora_rank"),
@@ -266,6 +276,7 @@ def list_runs():
                 pass
 
         status = "unknown"
+        metrics = {}
         current_step = 0
         total_steps = config.get("max_steps", 0)
 
@@ -287,6 +298,8 @@ def list_runs():
             ])
 
         runs.append({
+            "optimizer_stats": comparison(config, metrics),
+            "adapter": run_summary(config, metrics),
             "run_id": d.name,
             "process_running": processes.is_running(d),
             "stage": config.get("stage", "unknown"),
@@ -398,6 +411,10 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
     if processes.is_running(run_dir):
         raise HTTPException(409, "Run is still running")
     config = json.loads(config_file.read_text())
+    if config.get('peft_variant')=='adalora':
+        raise HTTPException(400,'AdaLoRA requires a new run to rebuild rank statistics')
+    if config.get('stage') == 'distillation':
+        raise HTTPException(400, 'Distillation exports final weights only. Start a new run.')
     if config.get('stage') == 'sft' and config.get('training_backend') == 'unsloth':
         raise HTTPException(400, 'This Unsloth runtime does not support checkpoint resume')
     if config.get("stage") == "grpo" and config.get('llm_grpo_worker_version') != 1:
@@ -438,7 +455,7 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
         config['grpo_max_prompts'] = options.max_prompts
     if config.get('stage') == 'grpo':
         manifest=json.loads((checkpoint/'native_manifest.json').read_text())
-        if manifest.get('cursor',0) >= config.get('grpo_max_prompts',1000) and manifest.get('pending_completions',0) == 0:
+        if objective(config.get('grpo_algorithm', 'grpo')).mode in ('online', 'rollout') and manifest.get('cursor',0) >= config.get('grpo_max_prompts',1000) and not manifest.get('ngu_waiting') and manifest.get('pending_completions',0) == 0:
             raise HTTPException(400, 'GRPO generation budget is exhausted; increase max_prompts to continue training')
     if options and options.max_steps is not None:
         config["max_steps"] = options.max_steps
@@ -555,6 +572,9 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         config['model_blueprint_spec'] = spec
         config['hidden_size'] = spec['hidden_size']
         config['vocab_size'] = spec['vocab_size']
+    if config.get('policy_rollout_gpu') is not None:
+        from backend.services.trainers.prefetch import validate_rollout
+        validate_rollout(config)
     if len(set(config.get('gpu_ids', []))) != len(config.get('gpu_ids', [])):
         raise ValueError('gpu_ids must be unique')
     validate_text_backend(config)
@@ -582,6 +602,8 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             source = PROJECT_ROOT / source
         saved_config = source / 'config.json'
         if saved_config.is_file() and json.loads(saved_config.read_text()).get('model_type') == 'homellm_blueprint':
+            if config.get('peft_variant','lora')!='lora':
+                raise ValueError('Advanced adapters require a Hugging Face model')
             if stage == 'grpo' or config.get('training_backend') == 'unsloth' or config.get('tuning_method') == 'qlora':
                 raise ValueError('Blueprint models support standard SFT/continual training; GRPO, Unsloth and QLoRA are not supported')
     if config.get('model_type') == 'home_moe' and not 1 <= config['num_experts_per_tok'] <= config['num_experts']:
@@ -611,7 +633,7 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         for key in ('grpo_group_size', 'grpo_prompt_batch_size', 'grpo_train_batch_size', 'grpo_max_new_tokens', 'grpo_max_prompts'):
             if config.get(key, 0) <= 0:
                 raise ValueError(f'{key} must be positive')
-        if config['grpo_train_batch_size'] > config['grpo_prompt_batch_size'] * config['grpo_group_size']:
+        if objective(config['grpo_algorithm']).mode == 'rollout' and config['grpo_train_batch_size'] > config['grpo_prompt_batch_size'] * config['grpo_group_size']:
             raise ValueError('GRPO train batch cannot exceed the number of generated completions per rollout')
         if config['grpo_group_size'] < 2 or config['grpo_temperature'] <= 0:
             raise ValueError('GRPO requires group size >= 2 and positive temperature')
@@ -622,13 +644,17 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         if config.get('grpo_reward_fn') == 'custom' and not any(rule.get('enabled', True) for rule in config.get('grpo_reward_rules', [])):
             raise ValueError('Custom reward requires enabled grpo_reward_rules; dataset metadata alone is not an executable reward')
         config['llm_grpo_worker_version'] = 1 if config.get('parallel_mode', 'single') == 'single' and not (config.get('fp16_pure') and config.get('mixed_precision') == 'fp16') else 0
-        if config.get('grpo_reward_fn') in EXTENSIONS or config.get('grpo_secondary_reward'):
+        if config.get('grpo_reward_recipe') or config.get('grpo_reward_fn') in EXTENSIONS or config.get('grpo_secondary_reward'):
             if not config['llm_grpo_worker_version']:
                 raise ValueError('Scalar rewards require single-device native training without pure FP16')
             if config.get('grpo_reward_rules'):
                 raise ValueError('Scalar rewards cannot be combined with grpo_reward_rules')
         if not config['llm_grpo_worker_version'] and objective(config['grpo_algorithm']).native_only:
             raise ValueError('This objective requires single-device native training without pure FP16')
+        if config.get('policy_turns', 1) > 1 and (
+            not config['llm_grpo_worker_version'] or not objective(config['grpo_algorithm']).lookup
+        ):
+            raise ValueError('Multi-turn lookup requires native GRPO or NGU')
         if config['llm_grpo_worker_version'] == 1:
             configure_native_policy(config)
             validate_native_policy(config)
@@ -682,6 +708,10 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             resolved = _resolve_existing_path(grpo_path, label="grpo_dataset_path")
             config["grpo_dataset_path"] = resolved
             config["data_path"] = resolved
+
+        if config.get('val_data_path'):
+            config['val_data_path'] = _resolve_existing_path(config['val_data_path'], label='validation dataset')
+        validate_holdout(config)
 
     # Worker expects seq_len under this exact name.
     config["seq_len"] = int(config.get("seq_len") or config.get("sft_max_seq_length") or 2048)
@@ -742,9 +772,13 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             config["grpo_max_steps"] = grpo_steps
             config["max_steps"] = grpo_steps
         if (config.get("grpo_reward_fn") and config["grpo_reward_fn"] not in EXTENSIONS
-                and not config.get("grpo_secondary_reward") and not config.get("grpo_reward_rules")):
+                and not config.get("grpo_reward_recipe") and not config.get("grpo_secondary_reward") and not config.get("grpo_reward_rules")):
             reward_fn = str(config.get("grpo_reward_fn"))
             config["grpo_reward_rules"] = [{"type": reward_fn}]
+
+    from backend.services.peft_methods import normalize
+    normalize(config)
+    normalize_optimizer(config)
 
 
 def _raise_if_exited_early(proc: subprocess.Popen, run_dir: Path) -> None:

@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 
 
-def load_records(path):
+def load_records(path, mode='rollout', *, limit=None):
+    from backend.services.posttraining.preferences import prepare_example
     records=[]
     with Path(path).open(encoding='utf-8') as handle:
         for line_number,line in enumerate(handle,1):
@@ -12,6 +13,7 @@ def load_records(path):
                 if not isinstance(row,dict): raise ValueError('expected a JSON object')
                 if any(row.get(key) for key in ('image','images','image_refs','pixel_values')):
                     raise ValueError('image data requires VLM GRPO')
+                row, targets = prepare_example(row, mode)
                 if 'messages' in row:
                     import copy
                     messages=copy.deepcopy(row['messages'])
@@ -33,7 +35,9 @@ def load_records(path):
                     raise ValueError('missing nonempty reference answer')
                 answer=str(answer)
                 if '####' in answer: answer=answer.rsplit('####',1)[-1].strip()
-                records.append({'messages':messages,'answer':answer,'metadata':{k:v for k,v in row.items() if k not in ('messages','answer','reference_answer')}})
+                records.append({'messages':messages,'targets':targets,'answer':answer,'metadata':{k:v for k,v in row.items() if k not in ('messages','answer','reference_answer')}})
+                if limit is not None and len(records) >= limit:
+                    break
             except Exception as exc:
                 raise ValueError(f'{path}, line {line_number}: {exc}') from exc
     if not records: raise ValueError('GRPO dataset is empty')

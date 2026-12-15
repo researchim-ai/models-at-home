@@ -4,6 +4,10 @@ import json
 import sys
 from pathlib import Path
 
+# Direct script launches put services/ before the Hugging Face datasets package.
+if __name__ == '__main__' and sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    sys.path.pop(0)
+
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 

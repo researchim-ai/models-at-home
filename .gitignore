@@ -300,3 +300,11 @@ environment-assets/
 # Private research workspace state and recoverable model artifacts
 .lab/
 .trash/
+
+# Local candidate traces and STaR checkpoints
+.selection/
+
+# Self-supervised local runs
+.jepa/
+.jepa-evals/
+/.managed-test/

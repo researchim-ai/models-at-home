@@ -7,9 +7,11 @@ import math
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from backend.services.blueprints import validate, hidden_block, execution_summary
+from backend.services.vision_components import VisionComponent, validate_component
 
 
 class LabProfile(BaseModel):
+    vision_component: VisionComponent | None = None
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     task: Literal['llm', 'vlm', 'vla'] = 'llm'
     batch_size: int = Field(default=1, ge=1, le=4)
@@ -46,6 +48,8 @@ def assert_analyzable(spec):
 
 def build(spec, profile):
     from backend.services.blueprint_model import StudioBlueprintConfig, StudioBlueprintForCausalLM
+    if profile.task == 'llm' and profile.vision_component:
+        raise ValueError('Choose VLM or VLA for vision components')
     if profile.task == 'llm':
         model = StudioBlueprintForCausalLM(StudioBlueprintConfig(vocab_size=spec['vocab_size'], hidden_size=spec['hidden_size'],
             max_position_embeddings=spec['max_position_embeddings'], blueprint=spec, tie_word_embeddings=False, use_cache=False, studio_graph_version=1))
@@ -53,6 +57,7 @@ def build(spec, profile):
     from backend.services.blueprint_multimodal import normalize, BlueprintVisionLM
     config = profile.model_dump()
     config.update(model_blueprint_spec=spec, tuning_method='full', architecture='blueprint_'+profile.task)
+    validate_component(config)
     normalize(config, '.', task=profile.task)
     if profile.task == 'vlm':
         model = BlueprintVisionLM(config)
@@ -74,8 +79,8 @@ def capabilities(spec,profile=None):
             options=profile.model_dump() if profile is not None else {}
             c = normalize({**options,'model_blueprint_spec':spec, 'tuning_method':'full'}, '.', task=task)
             result[task] = {'supported':True, 'modes':['SFT / full weights'], 'notes':[
-                f"Native from-scratch adapter: {c['vision_tokens']} image patches + explicit byte vocabulary (259).",
-                'No pretrained vision knowledge; Unsloth/LoRA/QLoRA/GRPO are not implemented for this adapter.']}
+                f"Native vision adapter: {c['vision_tokens']} image patches + explicit byte vocabulary (259).",
+                'Unsloth/LoRA/QLoRA/GRPO are not implemented for this adapter.']}
         except (ValueError, TypeError) as exc:
             result[task] = {'supported':False, 'modes':[], 'notes':[str(exc)]}
     return result
@@ -88,6 +93,14 @@ def macs(module, batch, tokens, *, image_size=32, mode='train'):
     name = type(module).__name__
     if hasattr(module,'research_core') and hasattr(module,'head'):
         return macs(module.research_core,batch,tokens,image_size=image_size,mode=mode)+macs(module.head,batch,1,image_size=image_size,mode=mode)
+    if name == 'VisionAdapter':
+        encoder = module.encoder
+        return (macs(encoder.patch, batch, 64, image_size=64)
+                + sum(macs(layer, batch, 64) for layer in encoder.layers)
+                + macs(module.projection, batch, tokens, image_size=module.grid))
+    if isinstance(module, nn.MultiheadAttention):
+        return batch * (tokens * (module.in_proj_weight.numel() + module.out_proj.weight.numel())
+                        + 2 * tokens**2 * module.embed_dim)
     if isinstance(module, LoopedBlock):
         count = module.iterations if mode == 'train' else module.eval_iterations
         return count * (macs(module.body, batch, tokens, image_size=image_size, mode=mode) + (macs(module.adapter, batch, tokens) if module.adapter else 0))
@@ -167,10 +180,11 @@ def analyze(spec, profile=None):
             warnings.append(f"{loop['id']}: additional inference depth does not guarantee improved quality.")
     if any(row['type']=='groupnorm' for row in trace):
         warnings.append('Causality warning: GroupNorm wrapper uses sequence-wide statistics and can leak future tokens.')
-    floor = parameter_count * 16 / 2**20
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    floor = (parameter_count * 4 + trainable * 12) / 2**20
     available = psutil.virtual_memory().available / 2**20
     return {'blueprint':spec, 'effective_blueprint':effective, 'source_hash':identity(spec), 'effective_hash':identity(effective),
-        'profile':profile.model_dump(), 'parameters':parameter_count,'parameter_memory_fp32_mib':parameter_count*4/2**20,
+        'profile':profile.model_dump(), 'parameters':parameter_count,'trainable_parameters':trainable,'parameter_memory_fp32_mib':parameter_count*4/2**20,
         'fp32_adam_parameter_floor_mib':floor,'max_block_applications':calls,'loops':loops,'blocks':trace,
         'dense_macs_estimate':int(macs(model,profile.batch_size,tokens,image_size=profile.vision_image_size)),
         'eval_dense_macs_estimate':int(macs(model,profile.batch_size,tokens,image_size=profile.vision_image_size,mode='eval')),
@@ -179,7 +193,7 @@ def analyze(spec, profile=None):
                     'fit_status':'parameter_floor_exceeds_ram' if floor>available*.8 else 'requires_activation_measurement'},
         'contracts':{'task':profile.task, 'text_tokens':tokens-config.get('vision_tokens',0),'vision_tokens':config.get('vision_tokens',0),
             'vocabulary':effective['vocab_size'],'output':'token logits' if profile.task!='vla' else 'action chunks',
-            'adapter':'none' if profile.task=='llm' else 'trainable patch projection + positional vectors + byte tokenizer' + (' + action head' if profile.task=='vla' else ' + LM head')},
+            'adapter':'none' if profile.task=='llm' else (profile.vision_component.method + ' + ' if profile.vision_component else '') + 'trainable patch projection + positional vectors + byte tokenizer' + (' + action head' if profile.task=='vla' else ' + LM head')},
         'capabilities':capabilities(spec,profile), 'warnings':warnings}
 
 
@@ -218,6 +232,8 @@ def synthetic_probe(spec, profile):
     torch.manual_seed(profile.seed)
     started = time.perf_counter()
     model, graph, effective, config = build(validate(spec),profile)
+    from backend.services.vision_components import initialize
+    initialize(model, config)
     b,t = profile.batch_size,profile.seq_len
     t=min(t,effective['max_position_embeddings']-config.get('vision_tokens',0))
     data_generator=torch.Generator().manual_seed(profile.seed)

@@ -12,6 +12,12 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function main() {
   assert(process.argv[2], 'Provide the unpacked application executable')
   const root = mkdtempSync(path.join(tmpdir(), 'mah-desktop-smoke-'))
+  if (process.env.MAH_SETUP_SMOKE_ROOT) {
+    const setup = process.env.MAH_SETUP_SMOKE_ROOT
+    const {environment} = JSON.parse(require('node:fs').readFileSync(path.join(setup,'active.json'),'utf8'))
+    assert(/^n-[a-f0-9]{8}$/.test(environment))
+    process.env.MAH_PYTHON = path.join(setup,'envs',environment,process.platform==='win32'?'Scripts/python.exe':'bin/python')
+  }
   const config = path.join(root, 'config')
   for (const name of ['Models at Home Studio', 'models-at-home-studio']) {
     const folder = path.join(config, name)
@@ -26,7 +32,7 @@ async function main() {
     '--no-sandbox', '--disable-gpu', `--remote-debugging-port=${port}`,
   ], {
     detached: true,
-    env: { ...process.env, XDG_CONFIG_HOME: config, XDG_CACHE_HOME: path.join(root, 'cache'),
+    env: { ...process.env, XDG_CONFIG_HOME: config, APPDATA:config, LOCALAPPDATA:path.join(root, 'local'), XDG_CACHE_HOME: path.join(root, 'cache'),
       MODELS_AT_HOME_ROOT: path.join(root, 'workspace') },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -80,6 +86,35 @@ async function main() {
       await delay(350)
       const shot = await command('Page.captureScreenshot', { format: 'png' })
       writeFileSync(path.join(process.env.MAH_DESKTOP_SCREENSHOT_DIR, `${name}.png`), Buffer.from(shot.data, 'base64'))
+    }
+    if (process.argv.includes('--release')) {
+      const ready = async selector => {
+        for (let attempt=0;attempt<240;attempt++) {
+          if (await evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)) return
+          await delay(250)
+        }
+        throw new Error('Missing packaged control '+selector)
+      }
+      await ready('body')
+      assert.equal(await evaluate('window.electronAPI.app.version()'),require('../package.json').version)
+      await ready('.studio-content')
+      for (const [route,selector] of [
+        ['/', '[data-training-field]'], ['/vlm','[aria-label="VLM backend"]'],
+        ['/vla','[aria-label="VLA architecture"]'], ['/world-models','#world-dataset'],
+        ['/self-supervised','option[value="ijepa"]'], ['/diffusion','[aria-label="Diffusion modality"]'],
+        ['/notebooks','.nb-toolbar'], ['/builder','#lab-task'], ['/settings','[data-testid="system-check"]'],
+      ]) {
+        await evaluate(`location.hash = ${JSON.stringify(route)}`)
+        await ready(selector)
+        await screenshot(route==='/'?'llm':route.slice(1))
+        console.log('PASS',route)
+      }
+      await evaluate(`document.querySelector('[data-testid="system-check"] button').click()`)
+      await ready('[data-testid="system-check"] details')
+      assert(await evaluate(`document.querySelector('[data-testid="system-check"] [role="status"]').textContent.includes('CPU')`))
+      assert.equal(await evaluate('window.electronAPI.backend.status().then(s => s.running)'),true)
+      console.log('PASS packaged CPU optimizer step and backend')
+      return
     }
     await waitFor('Readiness')
     assert.equal(await evaluate('window.electronAPI.backend.status().then(s => s.running)'), true)
@@ -435,7 +470,7 @@ async function main() {
     socket?.close()
     if (child.exitCode === null && child.signalCode === null) {
       // This PID is the process group created above, never an unrelated application.
-      try { process.kill(-child.pid, 'SIGKILL') } catch { /* exited */ }
+      try { if (process.platform==='win32') child.kill(); else process.kill(-child.pid, 'SIGKILL') } catch { /* exited */ }
     }
     rmSync(root, { recursive: true, force: true })
   }

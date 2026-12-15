@@ -85,7 +85,8 @@ describe('managed Native environment',()=>{
   })
   it.runIf(process.env.MAH_SETUP_SMOKE==='1')('downloads Python, installs the CPU environment and verifies actual backward',async()=>{
     const root=path.resolve(process.env.MAH_SETUP_SMOKE_ROOT ?? path.join(tmpdir(),'mah setup проверка','runtime'))
-    const setup=new NativeSetup(root,process.cwd(),path.join(process.cwd(),'models-at-home'),state=>{
+    const studio=path.resolve(process.env.MAH_SETUP_RESOURCES || process.cwd())
+    const setup=new NativeSetup(root,studio,path.join(studio,'models-at-home'),state=>{
       const last=state.logs.at(-1)
       if(last)process.stdout.write(`[${state.phase}] ${last}\n`)
     })
@@ -101,8 +102,8 @@ describe('managed Native environment',()=>{
     const workspace=path.join(root,'api-workspace')
     let logs=''
     const child=spawn(python,['-m','uvicorn','backend.api:app','--host','127.0.0.1','--port',String(port)],{
-      cwd:process.cwd(),detached:process.platform!=='win32',windowsHide:true,
-      env:{...cleanPythonEnvironment(process.env),MODELS_AT_HOME_ROOT:workspace,MAH_API_TOKEN:'native-smoke',PYTHONPATH:[process.cwd(),path.join(process.cwd(),'models-at-home')].join(path.delimiter)},
+      cwd:studio,detached:process.platform!=='win32',windowsHide:true,
+      env:{...cleanPythonEnvironment(process.env),MODELS_AT_HOME_ROOT:workspace,MAH_API_TOKEN:'native-smoke',PYTHONPATH:[studio,path.join(studio,'models-at-home')].join(path.delimiter)},
       stdio:['ignore','pipe','pipe'],
     })
     child.stdout!.on('data',chunk=>{logs+=chunk});child.stderr!.on('data',chunk=>{logs+=chunk})

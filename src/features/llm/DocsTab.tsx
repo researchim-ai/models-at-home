@@ -1,3 +1,5 @@
+import { AlgorithmGuide } from '@/features/training/AlgorithmGuide'
+import { useTrainingStore } from '@/stores/trainingStore'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
@@ -5,13 +7,14 @@ import { Card, CardContent } from '@/components/ui/card'
 
 export function DocsTab() {
   const { t } = useTranslation()
-  const [section, setSection] = useState('quickstart')
+  const current = useTrainingStore(s=>s.config.stage==='grpo' ? s.config.grpo_algorithm : undefined)
+  const [section, setSection] = useState(current ? 'methods' : 'quickstart')
   return (
     <Tabs value={section} onValueChange={setSection}>
-      <TabsList>
+      <TabsList className="flex-wrap">
         <TabsTrigger value="quickstart">{t('docs.quickstart')}</TabsTrigger>
         <TabsTrigger value="stages">{t('docs.stages')}</TabsTrigger>
-        <TabsTrigger value="grpo">GRPO</TabsTrigger>
+        <TabsTrigger value="methods">{t('training.posttraining')}</TabsTrigger>
         <TabsTrigger value="lora">LoRA</TabsTrigger>
         <TabsTrigger value="distributed">{t('docs.distributed')}</TabsTrigger>
         <TabsTrigger value="optim">{t('docs.optimizations')}</TabsTrigger>
@@ -19,7 +22,7 @@ export function DocsTab() {
       </TabsList>
 
       <TabsContent value="quickstart">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>{t('docs.quickstart')}</h3>
           <ol>
             <li>{t('docs.qs_1')}</li>
@@ -33,13 +36,13 @@ export function DocsTab() {
       </TabsContent>
 
       <TabsContent value="stages">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>{t('docs.stages')}</h3>
           <ul>
             <li><strong>Pretrain</strong> — {t('docs.stage_pretrain')}</li>
             <li><strong>Continual Pretrain</strong> — {t('docs.stage_continual')}</li>
             <li><strong>SFT</strong> — {t('docs.stage_sft')}</li>
-            <li><strong>GRPO</strong> — {t('docs.stage_grpo')}</li>
+            <li><strong>{t('training.posttraining')}</strong> — {t('docs.stage_grpo')}</li>
           </ul>
           <h3>{t('docs.architectures')}</h3>
           <ul>
@@ -51,22 +54,10 @@ export function DocsTab() {
         </CardContent></Card>
       </TabsContent>
 
-      <TabsContent value="grpo">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
-          <h3>GRPO — Group Relative Policy Optimization</h3>
-          <p>{t('docs.grpo_intro')}</p>
-          <ul>
-            <li><strong>GRPO</strong> — {t('docs.grpo_grpo')}</li>
-            <li><strong>Dr.GRPO</strong> — {t('docs.grpo_dr')}</li>
-            <li><strong>DAPO</strong> — {t('docs.grpo_dapo')}</li>
-            <li><strong>SDPO</strong> — {t('docs.grpo_sdpo')}</li>
-          </ul>
-          <p>{t('docs.grpo_tips')}</p>
-        </CardContent></Card>
-      </TabsContent>
+      <TabsContent value="methods"><AlgorithmGuide kind="llm" key={current} current={current}/></TabsContent>
 
       <TabsContent value="lora">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>LoRA / QLoRA</h3>
           <p>{t('docs.lora_intro')}</p>
           <ul>
@@ -80,7 +71,7 @@ export function DocsTab() {
       </TabsContent>
 
       <TabsContent value="distributed">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>{t('docs.distributed')}</h3>
           <ul>
             <li><strong>Single GPU</strong> — {t('docs.dist_single')}</li>
@@ -92,7 +83,7 @@ export function DocsTab() {
       </TabsContent>
 
       <TabsContent value="optim">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>{t('docs.optimizations')}</h3>
           <ul>
             <li><strong>Flash Attention</strong> — {t('docs.opt_flash')}</li>
@@ -105,7 +96,7 @@ export function DocsTab() {
       </TabsContent>
 
       <TabsContent value="trouble">
-        <Card><CardContent className="prose prose-invert max-w-none text-sm p-6">
+        <Card><CardContent className="prose dark:prose-invert max-w-none text-sm p-6">
           <h3>{t('docs.troubleshooting')}</h3>
           <ul>
             <li><strong>OOM</strong> — {t('docs.tr_oom')}</li>

@@ -83,6 +83,7 @@ export interface ElectronAPI {
     onBuildProgress: (cb: (line: string) => void) => Unsubscribe
   }
   app: {
+    updates: () => Promise<string | null>
     version: () => Promise<string>
     platform: () => Promise<NodeJS.Platform>
     paths: () => Promise<{ userData: string; logs: string; temp: string }>

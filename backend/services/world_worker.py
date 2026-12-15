@@ -52,8 +52,16 @@ def rollout(p):
     model = WorldModel(c).to(dev)
     model.load_state_dict(load_file(str(path / 'model.safetensors'))); model.eval()
     with torch.no_grad():
-        frames, states, rewards, dones = model.rollout(torch.tensor(frame).permute(2, 0, 1)[None].to(dev),
-            torch.tensor(state, dtype=torch.float32)[None].to(dev), torch.tensor(a, dtype=torch.float32)[None].to(dev))
+        image = torch.tensor(frame).permute(2, 0, 1)[None].to(dev)
+        initial = torch.tensor(state, dtype=torch.float32, device=dev)[None]
+        actions = torch.tensor(a, dtype=torch.float32, device=dev)
+        planning = None
+        if p.get('planning'):
+            from backend.services.world_planning import plan
+            planning = plan(model, image, initial, actions, meta['supervised'], **p['planning'])
+            actions = actions[planning['indices']]
+            planning['actions'] = [p['actions'][i] for i in planning['indices']]
+        frames, states, rewards, dones = model.rollout(image, initial, actions[None])
     if not all(torch.isfinite(x).all() for x in (frames, states, rewards, dones)):
         raise ValueError('Non-finite world model prediction')
     images = []
@@ -64,7 +72,7 @@ def rollout(p):
     predicted_states = states[0].cpu().numpy()
     if c['state_dim']:
         predicted_states = predicted_states * np.array(stats['states']['std']) + np.array(stats['states']['mean'])
-    return dict(frames=images, states=predicted_states.tolist() if c['state_dim'] else None,
+    return dict(planning=planning, frames=images, states=predicted_states.tolist() if c['state_dim'] else None,
         rewards=rewards[0].cpu().tolist() if meta['supervised']['rewards'] else None,
         done_probabilities=dones[0].sigmoid().cpu().tolist() if meta['supervised']['dones'] else None,
         warning='Imagined trajectory; quality and uncertainty require independent environment evaluation.')

@@ -1,4 +1,4 @@
-"""Small, local multimodal adapters for Research Lab blueprints, trained from scratch."""
+"""Small, local multimodal adapters for Research Lab blueprints, with optional local JEPA features."""
 from __future__ import annotations
 
 import hashlib
@@ -57,6 +57,8 @@ def normalize(config, root, *, task):
     if isinstance(patch_size, bool) or not isinstance(patch_size, int) or not 2 <= patch_size <= 32 or image_size % patch_size:
         raise ValueError('vision_patch_size must divide image size (2..32)')
     patches = (image_size // patch_size) ** 2
+    if config.get('vision_component') and patches > 64:
+        raise ValueError('JEPA supports up to 8×8 output patches. Increase patch size.')
     if patches > 256 or effective['max_position_embeddings'] <= patches + 2:
         raise ValueError('Image patches + text must fit the blueprint context; reduce image size or increase context')
     if config.get('training_backend', 'transformers') != 'transformers' or config.get('tuning_method', 'full') != 'full':
@@ -103,7 +105,11 @@ class BlueprintMultimodalCore(nn.Module):
         self.context = spec['max_position_embeddings']
         self.image_size = config['vision_image_size']
         patch = config['vision_patch_size']
-        self.patch_projection = nn.Conv2d(3, self.input_width, kernel_size=patch, stride=patch)
+        if config.get('vision_component'):
+            from backend.services.vision_adapter import VisionAdapter
+            self.patch_projection = VisionAdapter(config, self.input_width, self.image_size // patch)
+        else:
+            self.patch_projection = nn.Conv2d(3, self.input_width, kernel_size=patch, stride=patch)
         self.patch_positions = nn.Parameter(torch.zeros(1, (self.image_size // patch) ** 2, self.input_width))
         nn.init.normal_(self.patch_positions, std=.02)
 

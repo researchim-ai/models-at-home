@@ -56,10 +56,12 @@ it('pins architecture and notes as a separate immutable baseline',()=>{
 for(const target of ['vlm','vla'] as const){
   it(`hands a frozen architecture to the real ${target.toUpperCase()} page without starting training`,async()=>{
     const requests:string[]=[]
-    const profile:LabProfile={...defaultLabProfile,task:target}
+    const vision = {id:'a'.repeat(32), sha256:'b'.repeat(64), method:'ijepa', frozen:true}
+    const profile:LabProfile={...defaultLabProfile,task:target,vision_component:vision}
     localStorage.setItem('mah-builder-draft',JSON.stringify({...emptyDraft,blocks:blueprint.blocks,hiddenSize:32,vocabSize:100,maxPositions:128,labProfile:profile}))
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>{
       const url=String(input);requests.push(url)
+      if(url.endsWith('/jepa/components'))return response([vision])
       if(url.endsWith('/blueprints/blocks'))return response({blocks:[{type:'token_embedding',description:''},{type:'causal_self_attention',description:''}]})
       if(url.endsWith('/blueprints/research/analyze'))return response({...analysis,profile})
       if(url.endsWith('/blueprints/save'))return response({success:true,path:'/workspace/blueprints/lab.json'})
@@ -68,8 +70,10 @@ for(const target of ['vlm','vla'] as const){
     const query=new QueryClient({defaultOptions:{queries:{retry:false}}})
     render(<QueryClientProvider client={query}><MemoryRouter initialEntries={['/builder']}><App/></MemoryRouter></QueryClientProvider>)
     fireEvent.click(await screen.findByRole('button',{name:`Train in ${target.toUpperCase()} Studio`}))
-    if(target==='vlm')await screen.findByText('VLM Stage · Research blueprint')
+    if(target==='vlm')await screen.findByText('VLM Stage · Research blueprint', {}, {timeout:5000})
     else await waitFor(()=>expect(screen.getByRole('combobox',{name:'VLA architecture'})).toHaveValue('blueprint_vla'))
+    expect(useLabStore.getState().handoffs[target]?.profile.vision_component).toEqual(vision)
+    await waitFor(()=>expect(screen.getByDisplayValue('IJEPA · aaaaaaaa')).toBeInTheDocument())
     expect(useLabStore.getState().handoffs[target]?.blueprint).toEqual(expect.objectContaining({hidden_size:32}))
     expect(requests.some(url=>url.includes('/training/start')||url.endsWith(`/${target}/start`))).toBe(false)
     query.clear()

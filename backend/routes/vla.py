@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.services.pipelines.stages import stage_for
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
+from backend.services.vision_components import VisionComponent, validate_component
 from backend.services.vlm_environment import python_command
 
 router = APIRouter()
@@ -21,8 +22,15 @@ WORKER = stage_for('vla', 'vla_sft').path
 
 
 class VLATrainingRequest(BaseModel):
+    vision_component: VisionComponent | None = None
     model_config = ConfigDict(allow_inf_nan=False)
     research_diagnostics: bool = False
+    offline_method: Literal['bc', 'iql', 'awac', 'cql'] = 'bc'
+    discount: float = Field(default=.99, ge=0, le=1)
+    target_tau: float = Field(default=.005, gt=0, le=1)
+    adv_temperature: float = Field(default=1., ge=.001, le=100)
+    iql_expectile: float = Field(default=.7, gt=0, lt=1)
+    cql_alpha: float = Field(default=1., gt=0, le=100)
     stage: Literal['vla_sft'] = 'vla_sft'
     architecture: Literal['native_vla', 'vlm_action', 'blueprint_vla', 'openvla', 'smolvla', 'act', 'pi0'] = 'native_vla'
     training_backend: Literal['transformers', 'unsloth'] = 'transformers'
@@ -56,6 +64,7 @@ class VLATrainingRequest(BaseModel):
     max_instruction_bytes: int = Field(default=512, ge=1, le=8192)
     batch_size: int = Field(default=8, ge=1, le=128)
     gradient_accumulation: int = Field(default=1, ge=1, le=128)
+    seed: int = Field(default=42, ge=0, le=2**32-1)
     learning_rate: float = Field(default=0.0003, gt=0, le=1)
     max_steps: int = Field(default=500, ge=1)
     warmup_steps: int = Field(default=0, ge=0)
@@ -83,6 +92,11 @@ class VLATrainingRequest(BaseModel):
     def coherent(self):
         from backend.services.vla_policies import validate_contract
         validate_contract(self.model_dump())
+        if self.offline_method != 'bc':
+            if self.architecture != 'native_vla' or self.action_horizon != 1:
+                raise ValueError('Offline RL requires Native VLA and one action per transition')
+            if self.action_type != 'discrete' and not (self.offline_method == 'iql' and self.action_type == 'continuous'):
+                raise ValueError('Select discrete actions for AWAC/CQL or continuous/discrete actions for IQL')
         if len(self.gpu_ids) > 1 or any(value < 0 for value in self.gpu_ids):
             raise ValueError('VLA supports one selected GPU')
         if self.architecture == 'native_vla' and self.vision_grid > self.image_size // 4:
@@ -90,7 +104,7 @@ class VLATrainingRequest(BaseModel):
         if self.architecture in ('native_vla', 'blueprint_vla') and self.training_backend != 'transformers':
             raise ValueError('Unsloth accelerates VLM backbones; native VLA uses our PyTorch model')
         if self.architecture in ('native_vla', 'blueprint_vla') and self.tuning_method != 'full':
-            raise ValueError('Native VLA trains from scratch; LoRA/QLoRA require VLM action architecture')
+            raise ValueError('Native VLA uses full tuning. LoRA/QLoRA require VLM action architecture')
         if self.architecture == 'vlm_action' and not self.model_path.strip():
             raise ValueError('Choose a VLM backbone model_path')
         if self.action_type == 'discrete' and self.action_dim < 2:
@@ -138,6 +152,7 @@ def complete_checkpoint(directory):
 
 def normalized(req):
     config = req.model_dump()
+    validate_component(config, PROJECT_ROOT)
     if req.architecture == 'blueprint_vla':
         from backend.services.blueprint_multimodal import normalize
         normalize(config, PROJECT_ROOT, task='vla')
@@ -271,3 +286,20 @@ def prediction(req: PredictRequest):
         return probe('predict', payload, req.gpu_ids)
     except (OSError, ValueError) as exc:
         raise HTTPException(400, str(exc))
+
+
+class EpisodeSource(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source: str = Field(max_length=128)
+    horizon: int = Field(ge=1, le=256)
+    instruction: str = Field(min_length=1, max_length=512)
+    successful_only: bool = False
+
+
+@router.post('/demonstrations')
+def prepare_demonstrations(req: EpisodeSource):
+    from backend.services.vla_sources import build
+    try:
+        return build(PROJECT_ROOT, **req.model_dump())
+    except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
+        raise HTTPException(400, str(exc)) from exc

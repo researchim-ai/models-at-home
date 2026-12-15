@@ -89,11 +89,16 @@ def hardware(root):
         disk_free_gib=_disk(root),cache_disk_free_gib=_disk(cache),sampled_at=time.time())
 
 
+# 8×8 RGB patches, 64 positions, two transformer blocks, final normalization.
+JEPA_PARAMS = 64 * (3 * 8 * 8 + 1) + 64 * 64 + 2 * (16640 + 24832 + 256) + 128
+
+
 def native_parameters(c):
     h,z,s=c['hidden_dim'],c['latent_dim'],c['state_dim']
     a=c['action_dim']+(sum(c['discrete_classes']) if c['action_type']=='hybrid' else 0)
     m=2 if c['architecture']=='rssm' else 1
-    return (784+8224+513*h + h*(h+s+1) + 3*h*(z+a)+3*h*h+6*h
+    encoder = JEPA_PARAMS + 65*h if c.get("vision_component") else 784+8224+513*h
+    return (encoder + h*(h+s+1) + 3*h*(z+a)+3*h*h+6*h
             +(h+1)*z*m+(2*h+1)*z*m+2048*(h+z+1)+8208+771
             +(h+z+1)*s+2*(h+z+1))
 
@@ -109,7 +114,7 @@ def _identity(c,hw):
 
 def profile_key(model_id,operation,c,hw):
     device,gpu=_identity(c,hw)
-    fields=('architecture','action_type','action_dim','discrete_classes','state_dim','image_size','sequence_length','latent_dim','hidden_dim','batch_size','mixed_precision','denoising_steps','num_frames','height','width','cpu_offload','task','game')
+    fields=('vision_component','architecture','action_type','action_dim','discrete_classes','state_dim','image_size','sequence_length','latent_dim','hidden_dim','batch_size','mixed_precision','denoising_steps','num_frames','height','width','cpu_offload','task','game')
     return hashlib.sha256(json.dumps(dict(version=1,model=model_id,operation=operation,device=device,
         hardware=gpu['uuid'] if device=='cuda' and gpu else hw['cpu_name']+str(hw['cpu_threads']),
         gpu_ids=c.get('gpu_ids') or [0],cpu_threads=hw['cpu_threads'],recipe={k:c[k] for k in fields if k in c}),sort_keys=True).encode()).hexdigest()
@@ -189,10 +194,17 @@ def estimate(model_id,operation,c,hw,use_measurement=True):
         parameters=native_parameters(c)
         b,t,size=c['batch_size'],c['sequence_length'],c['image_size']
         # FP32 parameters/gradients + 2 FP32 AdamW moments. Activations are bounded heuristically.
-        states=parameters*16/GIB
+        ref = c.get('vision_component')
+        frozen = JEPA_PARAMS if ref and ref['frozen'] else 0
+        states=(parameters*16 - frozen*12)/GIB
         pixels=b*(t+1)*(12*size*size+16*(size//2)**2+32*(size//4)**2+10000)
         factor=9 if c['architecture']=='rssm' else 5
         activation=pixels*(2 if device=='cuda' and c['mixed_precision']!='no' else 4)*factor/GIB
+        if ref:
+            # One initial observation; RSSM additionally observes the whole posterior sequence.
+            images = b * (t + 2 if c['architecture'] == 'rssm' and not frozen else 1)
+            activation += images * 2 * (64 * (64 * 6 + 192 * 2) + 4 * 64**2) * 4 / GIB
+            hints.append('JEPA · 64×64 RGB. Для оценки времени запустите пробу с выбранным энкодером.')
         memory=[states+activation*.6+.25,states+activation*1.7+.7]
         host_batch=b*(t+1)*3*size*size*4/GIB
         ram=[.7+parameters*4/GIB+host_batch*2,1.5+states+host_batch*4] if device=='cuda' else [.7+memory[0],1.2+memory[1]]

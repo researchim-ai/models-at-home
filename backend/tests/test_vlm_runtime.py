@@ -193,3 +193,20 @@ def test_sft_default_optimizer_is_accepted_by_transformers(optimizer):
     config = {} if optimizer is None else {'optimizer': optimizer}
     configure(config)
     assert OptimizerNames(config['optimizer']) == OptimizerNames.ADAMW_TORCH
+
+
+def test_legacy_qwen3_vl_bnb_exclusions_preserve_float_mergers():
+    from types import SimpleNamespace
+    from backend.services.vlm_runtime import _normalize_visual_exclusions
+
+    original = {'quant_method': 'bitsandbytes', 'llm_int8_skip_modules': ['visual', 'lm_head']}
+    cfg = SimpleNamespace(model_type='qwen3_vl', quantization_config=original)
+    _normalize_visual_exclusions(cfg)
+    _normalize_visual_exclusions(cfg)
+    assert cfg.quantization_config['llm_int8_skip_modules'] == ['visual', 'lm_head', 'model.visual']
+    assert original['llm_int8_skip_modules'] == ['visual', 'lm_head']
+    for other in (None, {}, {'quant_method': 'awq', 'llm_int8_skip_modules': ['visual']},
+                  {'quant_method': 'bitsandbytes', 'llm_int8_skip_modules': ['lm_head']}):
+        cfg.quantization_config = other
+        _normalize_visual_exclusions(cfg)
+        assert cfg.quantization_config is other

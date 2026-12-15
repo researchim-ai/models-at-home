@@ -1,3 +1,8 @@
+import { SeriesBuilder } from '@/features/training/SeriesBuilder'
+import { usePolicyCatalog } from '@/features/training/preferences'
+import { PolicyReport } from '@/features/training/PolicyEvaluation'
+import { NGUMetrics } from '@/features/training/NGUPanel'
+import { TrainingProfiler } from '@/features/training/TrainingProfiler'
 import { ParameterSets } from '@/features/training/ParameterSets'
 import { PipelineDownload, TrainingActions, TrainingWorkflow } from '@/features/training'
 import { openTrainingSettings } from '@/components/layout/ConfigPanel'
@@ -29,6 +34,7 @@ export function VLMLaunchTab({ config, apply }: {
     queryFn: () => api.runMetrics(observedId!), enabled: !!observedId, refetchInterval: 2000 })
   const { data: logs } = useRunLogs(observedId)
   const metrics = metricsData?.metrics
+  const findPolicy = usePolicyCatalog()
   const [preflight, setPreflight] = useState<VLMPreflightReport | null>(null)
   const [verifiedKey, setVerifiedKey] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -104,9 +110,9 @@ export function VLMLaunchTab({ config, apply }: {
         running={running}
         onConfigure={openTrainingSettings}
         onData={()=>openTrainingSettings('data')}
-        parameters={`Batch ${config.batch_size} · ${t('training.max_steps')} ${config.max_steps}`}
+        parameters={`${config.peft_variant??config.tuning_method} · Batch ${config.batch_size} · ${t('training.max_steps')} ${config.max_steps}`}
         onParameters={()=>openTrainingSettings('parameters')}
-        parameterSets={<ParameterSets kind="vlm" config={config} disabled={running || checking} apply={apply} />}
+        parameterSets={<ParameterSets policy={findPolicy(String(config.grpo_algorithm))} kind="vlm" config={config} disabled={running || checking} apply={apply} />}
         actions={<>
           <TrainingActions
           onCheck={handleCheck} onStart={handleStart} onStop={handleStop}
@@ -117,6 +123,7 @@ export function VLMLaunchTab({ config, apply }: {
           {runId && <Badge variant="secondary" className="font-mono break-all">{runId}</Badge>}
         </>}
       />
+      {(config.stage === 'vlm_grpo' || config.architecture === 'blueprint_vlm') && <SeriesBuilder kind="vlm" config={config} />}
       {(checking || preflight || checkError) && <Card>
         <CardHeader><CardTitle className="text-sm">Проверка VLM-эксперимента</CardTitle>
           <CardDescription>Без загрузки весов модели. Проверяется processor и ограниченная выборка данных.</CardDescription>
@@ -166,8 +173,15 @@ export function VLMLaunchTab({ config, apply }: {
           </div>
           {metrics?.error && <pre role="alert" className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-destructive">{metrics.error}</pre>}
           <RunResearchSignals signals={metrics?.research_signals} />
+          {metrics?.adalora_active_rank!=null&&<p className="text-sm">AdaLoRA · r̄ {metrics.adalora_active_rank.toFixed(2)}</p>}
+          <PolicyReport metrics={metrics} />
+          <NGUMetrics data={metrics?.ngu} />
+          <TrainingProfiler profile={metrics?.training_profile} showLimit={config.stage === 'vlm_grpo' && (findPolicy(metrics?.native_algorithm)?.mode ?? 'rollout') === 'rollout'} />
           {metrics?.training_warning && <p role="status" className="text-xs text-warning">{metrics.training_warning}</p>}
-          {config.stage === 'vlm_grpo' && <p className="text-xs text-muted-foreground">
+          {metrics?.preference_accuracy != null && <p className="text-xs tabular-nums">
+            {metrics.native_algorithm?.toUpperCase()} · Pair accuracy {(100 * metrics.preference_accuracy).toFixed(1)}% · Δ {metrics.preference_gap?.toFixed(4)}
+          </p>}
+          {config.stage === 'vlm_grpo' && metrics?.reward != null && <p className="text-xs text-muted-foreground">
             Reward: {metrics?.reward ?? '—'} · KL: {metrics?.kl_divergence ?? '—'}
           </p>}
           {metrics?.final_model_dir && <p className="break-all text-xs">Model: {metrics.final_model_dir}</p>}

@@ -1,0 +1,212 @@
+{
+  "gpu": 1,
+  "python": "3.12.3",
+  "versions": {
+    "torch": "2.9.1+cu128",
+    "transformers": "5.17.0",
+    "peft": "0.22.0",
+    "unsloth": "2026.11.12",
+    "liger-kernel": "0.8.5"
+  },
+  "cases": [
+    {
+      "name": "llm-transformers-lora-sft",
+      "passed": true,
+      "seconds": 9.48,
+      "steps": 2,
+      "loss": [
+        2.2802300453186035,
+        2.2679519653320312
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-transformers-lora-grpo",
+      "passed": true,
+      "seconds": 9.09,
+      "steps": 2,
+      "loss": [
+        -0.6409085988998413,
+        0.5416444540023804
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-transformers-qlora-sft",
+      "passed": true,
+      "seconds": 9.34,
+      "steps": 2,
+      "loss": [
+        2.2940444946289062,
+        2.2781152725219727
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-transformers-qlora-grpo",
+      "passed": true,
+      "seconds": 9.17,
+      "steps": 2,
+      "loss": [
+        -0.6409085988998413,
+        0.5422036647796631
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-unsloth-lora-sft",
+      "passed": true,
+      "seconds": 24.98,
+      "steps": 2,
+      "loss": [
+        2.2800724506378174,
+        2.2693192958831787
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-unsloth-lora-grpo",
+      "passed": true,
+      "seconds": 21.47,
+      "steps": 2,
+      "loss": [
+        -0.6409085988998413,
+        0.5415601134300232
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-unsloth-qlora-sft",
+      "passed": true,
+      "seconds": 24.57,
+      "steps": 2,
+      "loss": [
+        2.2952544689178467,
+        2.2828128337860107
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "llm-unsloth-qlora-grpo",
+      "passed": true,
+      "seconds": 21.07,
+      "steps": 2,
+      "loss": [
+        -0.6409085988998413,
+        0.5424596071243286
+      ],
+      "weights_changed": true
+    },
+    {
+      "name": "vlm-transformers-lora-sft",
+      "passed": true,
+      "seconds": 21.86,
+      "steps": 2,
+      "loss": [
+        2.7209181785583496,
+        2.7208316326141357
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-transformers-lora-grpo",
+      "passed": true,
+      "seconds": 19.95,
+      "steps": 2,
+      "loss": [
+        0.0,
+        0.0
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-transformers-qlora-sft",
+      "passed": true,
+      "seconds": 21.85,
+      "steps": 2,
+      "loss": [
+        2.7188284397125244,
+        2.718733072280884
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-transformers-qlora-grpo",
+      "passed": true,
+      "seconds": 22.07,
+      "steps": 2,
+      "loss": [
+        0.0,
+        -7.450580596923828e-09
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-unsloth-lora-sft",
+      "passed": true,
+      "seconds": 64.4,
+      "steps": 2,
+      "loss": [
+        2.7218990325927734,
+        2.7218198776245117
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-unsloth-lora-grpo",
+      "passed": true,
+      "seconds": 74.4,
+      "steps": 2,
+      "loss": [
+        -4.991888999938965e-07,
+        6.8694353103637695e-06
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-unsloth-qlora-sft",
+      "passed": true,
+      "seconds": 75.8,
+      "steps": 2,
+      "loss": [
+        2.728074789047241,
+        2.7276968955993652
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    },
+    {
+      "name": "vlm-unsloth-qlora-grpo",
+      "passed": true,
+      "seconds": 86.82,
+      "steps": 2,
+      "loss": [
+        -4.813075065612793e-06,
+        -2.0384788513183594e-05
+      ],
+      "weights_changed": true,
+      "resume_step": 4,
+      "image_inference": true
+    }
+  ],
+  "scope": "Tiny random Qwen3 and Qwen3-VL. Checks mechanics, not model quality.",
+  "version": "0.2.0-beta.1",
+  "device": "NVIDIA GeForce RTX 3090",
+  "native_grpo_lora_bitwise_resume": [
+    "llm",
+    "vlm"
+  ]
+}

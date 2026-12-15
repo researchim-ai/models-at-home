@@ -38,7 +38,7 @@ def test_text_masks_exclude_prompt_and_padding_and_backbone_is_bidirectional(tmp
     with pytest.raises(ValueError,match='no target'):text_rows(path,4)
 
 
-@pytest.mark.parametrize('model_id',['native_ddpm','native_unet','native_mdlm'])
+@pytest.mark.parametrize('model_id',['native_ddpm','native_unet','native_mdlm','native_flow','native_rectified','native_consistency'])
 def test_real_training_resume_and_export_generation(client,workspace,tmp_path,model_id):
     torch.set_num_threads(2)
     examples=client.post('/api/diffusion/examples').json()
@@ -135,7 +135,7 @@ def test_text_generation_stops_display_at_eos_and_keeps_raw_tokens(tmp_path,monk
     assert result['text']=='red' and result['tokens']==[114,101,100,257,88]
 
 
-@pytest.mark.parametrize('model_id',['native_ddpm','native_unet','native_mdlm'])
+@pytest.mark.parametrize('model_id',['native_ddpm','native_unet','native_mdlm','native_flow','native_rectified','native_consistency'])
 def test_held_out_evaluation_is_repeatable_and_does_not_change_training(tmp_path,model_id):
     from PIL import Image
     from backend.services.diffusion.runtime import evaluate_native,validation_data
@@ -154,7 +154,8 @@ def test_held_out_evaluation_is_repeatable_and_does_not_change_training(tmp_path
     result=train(c,tmp_path/'metrics.json')
     assert [point['step'] for point in result['validation_history']]==[1,2,3,4]
     metrics=json.loads((tmp_path/'metrics.json').read_text())
-    assert metrics['validation_examples']==2 and metrics['validation_metric'] in ('fixed_noise_mse','fully_masked_token_ce')
+    expected = {'native_flow':'velocity_mse','native_rectified':'velocity_mse','native_consistency':'consistency_pseudo_huber','native_mdlm':'fully_masked_token_ce'}
+    assert metrics['validation_examples']==2 and metrics['validation_metric']==expected.get(model_id,'fixed_noise_mse')
     baseline={**c,'validation_path':'','output_dir':str(tmp_path/'baseline')}
     train(baseline,tmp_path/'baseline.json')
     resumed={**c,'resume_from_checkpoint':str(tmp_path/'evaluated/checkpoint-2'),'output_dir':str(tmp_path/'resumed')}
@@ -201,3 +202,59 @@ def test_local_lora_filename_selection_is_offline_and_unambiguous(tmp_path):
     with pytest.raises(ValueError,match='Multiple'):local_lora_weight_name(tmp_path)
     (tmp_path/'pytorch_lora_weights.safetensors').write_bytes(b'fixture')
     assert local_lora_weight_name(tmp_path)=='pytorch_lora_weights.safetensors'
+
+
+@pytest.mark.parametrize('method',['native_flow','native_rectified'])
+def test_velocity_is_path_derivative(method):
+    from backend.services.diffusion.transport import path_and_velocity
+    x = torch.randn(3,3,4,4,dtype=torch.double)
+    noise = torch.randn_like(x)
+    t = torch.tensor([0., .4, 1.],dtype=torch.double)
+    position,velocity = path_and_velocity(method,x,noise,t)
+    torch.testing.assert_close(position[0],noise[0])
+    torch.testing.assert_close(position[-1],x[-1])
+    right,_ = path_and_velocity(method,x,noise,t+1e-5)
+    left,_ = path_and_velocity(method,x,noise,t-1e-5)
+    torch.testing.assert_close(velocity,(right-left)/2e-5)
+
+
+def test_consistency_boundary_and_stop_gradient():
+    from backend.services.diffusion.transport import loss,denoise,SIGMA_MIN,sample
+    calls=[]
+    class Probe(torch.nn.Module):
+        def forward(self,x,t):
+            calls.append(torch.is_grad_enabled())
+            return torch.ones_like(x)*self.w
+    model=Probe()
+    model.w=torch.nn.Parameter(torch.tensor(.5))
+    x=torch.randn(2,3,16,16)
+    torch.testing.assert_close(denoise(model,x,torch.full((2,),SIGMA_MIN)),x,atol=0,rtol=0)
+    calls.clear()
+    loss('native_consistency',model,x).backward()
+    assert calls==[False,True] and torch.isfinite(model.w.grad) and model.w.grad!=0
+    for steps in (1,4):
+        calls.clear()
+        images=sample('native_consistency',model,16,steps,'cpu',torch.Generator().manual_seed(7))
+        assert len(calls)==steps and images.abs().max()<=1
+
+
+@pytest.mark.parametrize('method', ['native_flow', 'native_rectified', 'native_consistency',
+                                    'native_ddpm', 'native_unet', 'native_mdlm'])
+def test_native_diffusion_notebook(client, method):
+    data = client.post('/api/diffusion/examples').json()
+    dataset = data['text_dataset' if method == 'native_mdlm' else 'image_dataset']
+    config = dict(model_id=method, operation='train', device='cpu', dataset_path=dataset)
+    response = client.post('/api/training/notebook/diffusion', json=config)
+    assert response.status_code == 200, response.text[:300]
+    nb = response.json()
+    assert nb['nbformat'] == 4
+    meta = nb['metadata']['studio']
+    assert meta['objective'] == method
+    assert 'backend/services/diffusion/transport.py' in meta['sha256']
+
+
+def test_diffusion_notebook_rejects_unsupported_runs(client):
+    dataset = client.post('/api/diffusion/examples').json()['image_dataset']
+    config = dict(model_id='native_flow', operation='train', device='cpu', dataset_path=dataset)
+    for patch in [dict(model_id='sd15'), dict(operation='generate'), dict(image_size=256), dict(dataset_path='')]:
+        assert client.post('/api/training/notebook/diffusion', json=config | patch).status_code == 400

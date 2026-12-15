@@ -514,3 +514,37 @@ def agent_benchmark_models(req:AgentEndpointRequest):
         if len(data)>1_000_000:raise ValueError('Endpoint model list exceeds 1 MB')
         return {'models':[str(row['id']) for row in json.loads(data).get('data',[]) if isinstance(row,dict) and isinstance(row.get('id'),str)][:500]}
     return checked(action)
+
+
+class SeriesRequest(QueueRequest):
+    compare_vision: bool = False
+    kind: Literal['llm', 'vlm', 'vla', 'world']
+    algorithms: list[str] = Field(min_length=1, max_length=32)
+    learning_rates: list[float] = Field(min_length=1, max_length=32)
+    seeds: list[int] = Field(min_length=1, max_length=32)
+    sample_size: int | None = Field(default=None, ge=1, le=32)
+    search_seed: int = Field(default=42, ge=0, le=2**32-1)
+    tasks: list[str] = Field(default_factory=list, max_length=128)
+    snapshot: Literal['best', 'final'] = 'final'
+    limit: int | None = Field(default=25, ge=1, le=10000)
+    context_tokens: int = Field(default=2048, ge=32, le=262144)
+    max_new_tokens: int = Field(default=512, ge=16, le=65536)
+    preview: bool = True
+
+    @model_validator(mode='after')
+    def check_axes(self):
+        if any(rate <= 0 for rate in self.learning_rates) or any(not 0 <= seed < 2**32 for seed in self.seeds):
+            raise ValueError('Learning rates must be positive and seeds must be unsigned 32-bit integers')
+        return self
+
+
+@router.post('/series')
+def create_series(req: SeriesRequest):
+    from backend.services.lab.series import plan
+    return checked(lambda: plan(PROJECT_ROOT, req))
+
+
+@router.get('/series/{identifier}')
+def series_report(identifier: str):
+    from backend.services.lab.series import report
+    return checked(lambda: report(PROJECT_ROOT, identifier))

@@ -18,6 +18,9 @@ def stop(*_):
 signal.signal(signal.SIGTERM,stop)
 signal.signal(signal.SIGINT,stop)
 try:
+    if c['policy'] == 'ngu':
+        import torch
+        torch.set_num_threads(1)
     with contextlib.redirect_stdout(sys.stderr):result=probe(c) if args.probe else collect(c,c['output_dir'],c['metrics_path'],lambda:stopped)
     if args.probe:print(json.dumps(result,allow_nan=False))
     else:

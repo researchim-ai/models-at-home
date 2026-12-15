@@ -62,3 +62,56 @@ it('uses the reward catalog for each modality and disables native-only rewards o
   expect(load).toHaveBeenCalledWith('vlm')
   client.clear()
 })
+
+it('configures NGU retries and distinguishes recovered tasks from total solved', async () => {
+  const {NGUPanel,NGUMetrics} = await import('@/features/training/NGUPanel')
+  await i18n.changeLanguage('en')
+  const change = vi.fn()
+  render(<><NGUPanel groupSize={4} maxTokens={128} settings={{ngu_max_rounds:6}} change={change}/>
+    <NGUMetrics data={{solved:7,recovered:3,retries:4,waiting:1,expired:2,tokens:128,
+      exhausted:0,attempts:4,uniform:0,abandoned:0}}/></>)
+  expect(screen.getByText(/3072 tokens per task/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Rounds per task')).toHaveValue(6)
+  fireEvent.change(screen.getByLabelText('Success threshold'),{target:{value:'0.75'}})
+  expect(change).toHaveBeenCalledWith({ngu_threshold:.75})
+  expect(screen.getByText('Solved after retries').nextSibling).toHaveTextContent('3')
+})
+
+it('separates greedy evaluation scores from training rollout costs', async () => {
+  await i18n.changeLanguage('en')
+  const {PolicyReport} = await import('@/features/training/PolicyEvaluation')
+  const point = {step:0,count:4,passed:2,threshold:.5,tokens:17,seconds:1,reward:.375}
+  render(<PolicyReport metrics={{policy_stats:{history:[point],best:point,
+    groups:2,uniform:1,responses:8,tokens:128,at_limit:2}} as import('@/api/types').MetricsSnapshot}/>)
+  expect(screen.getByText('2 / 4')).toBeInTheDocument()
+  expect(screen.getByText(/128 tokens/)).toHaveTextContent('25.0%')
+  expect(screen.getByText(/50.0% of generated groups/)).toBeInTheDocument()
+})
+
+import { PolicyReport } from '@/features/training/PolicyEvaluation'
+import { ComparisonResults } from '@/features/training/PolicyComparison'
+import type { MetricsSnapshot } from '@/api/types'
+
+it('reports lookup hits, best weights and a dominant reward term', async () => {
+  await i18n.changeLanguage('en')
+  const metrics: MetricsSnapshot = {step:2, timestamp:0, learning_rate:null, loss:null, stop_reason:'early_stopping', policy_stats:{
+    lookups:3, hits:2, stalled:4, best_path:'run/best-step-1',
+    train_terms:{
+      format:{n:2, mean:1, absolute:1, nonzero:2},
+      answer:{n:2, mean:0, absolute:0, nonzero:0},
+    },
+  }}
+  render(<PolicyReport metrics={metrics}/>)
+  expect(screen.getByText(/keys found 2 \/ 3/)).toBeInTheDocument()
+  expect(screen.getByDisplayValue('run/best-step-1')).toBeInTheDocument()
+  fireEvent.click(screen.getByText(/Reward breakdown · training/))
+  expect(screen.getByText(/over 90%/)).toBeVisible()
+})
+
+it('warns when comparison protocol or spent tokens differ', async () => {
+  await i18n.changeLanguage('en')
+  const history = [{step:0,count:1,passed:0,threshold:1,tokens:2,seconds:1,reward:0}]
+  render(<ComparisonResults a={{protocol:'a',tokens:100,history}} b={{protocol:'b',tokens:90,history}}/>)
+  expect(screen.getByText(/Scores may not be comparable/)).toBeVisible()
+  expect(screen.getByText(/Token counts differ/)).toBeVisible()
+})

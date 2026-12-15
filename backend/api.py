@@ -22,7 +22,7 @@ PROJECT_ROOT = get_project_root(Path(__file__).parent.parent / "models-at-home")
 
 from backend.routes import (
     training, pipelines, models, datasets, chat, agent, system, vlm, vla, world_models, world_foundation, world_play, world_resources, study,
-    blueprints, notebooks, diffusion, environments, lab,
+    blueprints, notebooks, diffusion, environments, lab, jepa,
 )
 from backend.ws import router as ws_router
 
@@ -101,6 +101,7 @@ app.include_router(study.router, prefix="/api/study", tags=["study"])
 app.include_router(blueprints.router, prefix="/api/blueprints", tags=["blueprints"])
 app.include_router(notebooks.router, prefix="/api/notebooks", tags=["notebooks"])
 app.include_router(diffusion.router, prefix="/api/diffusion", tags=["diffusion"])
+app.include_router(jepa.router, prefix="/api/jepa", tags=["jepa"])
 app.include_router(environments.router, prefix="/api/environments", tags=["environments"])
 app.include_router(lab.router, prefix="/api/lab", tags=["lab"])
 app.include_router(ws_router)

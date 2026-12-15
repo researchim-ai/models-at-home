@@ -25,6 +25,10 @@ def device(c):
 def signature(c, train, val):
     fields = ('architecture', 'action_type', 'action_dim', 'discrete_classes', 'state_dim', 'image_size', 'sequence_length',
               'latent_dim', 'hidden_dim', 'batch_size', 'learning_rate', 'kl_weight', 'free_nats', 'mixed_precision', 'device')
+    if c.get('vision_component'):
+        fields += ('vision_component',)
+    if c.get('seed', 42) != 42:
+        fields += ('seed',)
     return hashlib.sha256(json.dumps({**{k: c[k] for k in fields}, 'train': train.fingerprint, 'val': val.fingerprint if val else None}, sort_keys=True).encode()).hexdigest()
 
 
@@ -36,15 +40,18 @@ def export(model, c, stats, path, supervised):
 
 def train(c, metrics_path):
     torch.set_num_threads(min(4, torch.get_num_threads()))
-    random.seed(42); np.random.seed(42); torch.manual_seed(42)
+    seed = c.get('seed', 42)
+    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
     dev = device(c)
     data, val = datasets(c)
     stats = data.statistics()
     fingerprint = signature(c, data, val)
     model = WorldModel(c).to(dev)
+    from backend.services.vision_components import initialize
+    initialize(model, c)
     optimizer = torch.optim.AdamW(model.parameters(), lr=c['learning_rate'])
     scaler = torch.amp.GradScaler('cuda', enabled=dev.type == 'cuda' and c['mixed_precision'] == 'fp16')
-    rng = torch.Generator().manual_seed(42)
+    rng = torch.Generator().manual_seed(seed)
     start = 0
     supervised = {'states': c['state_dim'] > 0, 'rewards': any(e['rewards'] is not None for e in data.episodes), 'dones': any(e['dones'] is not None for e in data.episodes)}
     if c.get('resume_from_checkpoint'):
@@ -66,18 +73,24 @@ def train(c, metrics_path):
         return torch.autocast('cuda', dtype=torch.bfloat16 if c['mixed_precision'] == 'bf16' else torch.float16) if dev.type == 'cuda' and c['mixed_precision'] != 'no' else contextlib.nullcontext()
     started=time.perf_counter()
     metrics.update(train_step_seconds_history=[],validation_seconds_history=[],checkpoint_seconds_history=[])
+    from backend.services.trainers.profile import TrainingProfile
+    profile = TrainingProfile(dev)
     for step in range(start + 1, c['max_steps'] + 1):
+        profile.phase('prepare')
         step_started=time.perf_counter()
         model.train()
         indices = torch.randint(len(data.windows), (c['batch_size'],), generator=rng).tolist()
         b = data.batch(indices, stats, dev)
         for attempt in range(16):
+            profile.phase("gradients")
             optimizer.zero_grad(set_to_none=True)
             with amp():
                 loss, parts = model.objective(b)
             if not torch.isfinite(loss):
                 raise ValueError('Non-finite world model loss')
-            scaler.scale(loss).backward(); scaler.unscale_(optimizer)
+            scaler.scale(loss).backward()
+            profile.phase('optimizer')
+            scaler.unscale_(optimizer)
             finite = all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None)
             if not finite:
                 if not scaler.is_enabled():
@@ -91,6 +104,7 @@ def train(c, metrics_path):
             break
         else:
             raise ValueError('FP16 gradients still overflow after 16 scale reductions')
+        metrics['training_profile'] = profile.finish(0)
         metrics.update(current_step=step, current_loss=float(loss.detach()), current_lr=c['learning_rate'], grad_norm=float(norm), **{k: float(v.detach()) for k, v in parts.items()})
         metrics['steps_history'].append(step); metrics['loss_history'].append(float(loss.detach())); metrics['lr_history'].append(c['learning_rate'])
         metrics['train_step_seconds_history'].append(time.perf_counter()-step_started)

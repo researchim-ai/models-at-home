@@ -1,3 +1,13 @@
+import { OptimizerControls } from '@/features/training/OptimizerControls'
+import type { OptimizerSettings } from '@/api/types'
+import type { OptimizerContext } from '@/features/training/optimizers'
+import { AdapterControls } from '@/features/training/AdapterControls'
+import type { AdapterSettings } from '@/api/types'
+import { EvaluationFields, type EvaluationSettings } from '@/features/training/PolicyEvaluation'
+import { NGUPanel } from '@/features/training/NGUPanel'
+import { PreferencePanel } from '@/features/training/PreferencePanel'
+import { type PreferenceSettings, usePolicyCatalog } from '@/features/training/preferences'
+import { ScoringBatch } from '@/features/training/ScoringBatch'
 import { PolicySelect, RewardSelect } from '@/features/training'
 import { ConfigPanel } from '@/components/layout/ConfigPanel'
 import { ModelDownload } from '@/components/models/ModelDownload'
@@ -10,35 +20,46 @@ import { Slider } from '@/components/ui/slider'
 import { useModels, useDatasets, useGpuInfo } from '@/api/hooks'
 
 export function VLMConfigSidebar({
-  stage, setStage,
+  optimizer, changeOptimizer, adapter, changeAdapter, stage, setStage, evaluation, changeEvaluation, preferences, changePreferences,
   model, setModel,
   datasetPath, setDatasetPath,
   batchSize, setBatchSize,
   lr, setLr,
   maxSteps, setMaxSteps,
   tuningMethod, setTuningMethod, gpuId, setGpuId,
-  backend, setBackend, algorithm, setAlgorithm, groupSize, setGroupSize, completionTokens, setCompletionTokens, reward, secondary, setReward,
+  backend, setBackend, algorithm, setAlgorithm, groupSize, setGroupSize, scoringBatch, setScoringBatch, completionTokens, setCompletionTokens, reward, secondary, recipe, setReward,
   seqLen, setSeqLen, maxPixels, setMaxPixels, precision, setPrecision,
 }: {
+  optimizer: OptimizerSettings & OptimizerContext
+  changeOptimizer: (patch: OptimizerSettings) => void
+  adapter: AdapterSettings; changeAdapter: (patch:AdapterSettings)=>void
+  preferences: PreferenceSettings; changePreferences: (patch: PreferenceSettings) => void
   stage: string; setStage: (v: string) => void
   model: string; setModel: (v: string) => void
+  evaluation: EvaluationSettings; changeEvaluation: (patch: EvaluationSettings) => void
   datasetPath: string; setDatasetPath: (v: string) => void
   batchSize: number; setBatchSize: (v: number) => void
   lr: number; setLr: (v: number) => void
   maxSteps: number; setMaxSteps: (v: number) => void
   backend: string; setBackend: (v: string) => void
   algorithm: string; setAlgorithm: (v: string) => void
+  scoringBatch: number; setScoringBatch: (v: number) => void
   groupSize: number; setGroupSize: (v: number) => void
   completionTokens: number; setCompletionTokens: (v: number) => void
   reward: string
   secondary?: import('@/api/endpoints/pipelines').SecondaryReward
-  setReward: (v: string, mix?: import('@/api/endpoints/pipelines').SecondaryReward) => void
+  recipe?: import('@/api/endpoints/pipelines').RewardRecipe
+  setReward: (v: string, mix?: import('@/api/endpoints/pipelines').SecondaryReward,
+    formula?: import('@/api/endpoints/pipelines').RewardRecipe) => void
   tuningMethod: string; setTuningMethod: (v: string) => void
   gpuId: number; setGpuId: (v: number) => void
   seqLen: number; setSeqLen: (v: number) => void
   maxPixels: number | undefined; setMaxPixels: (v: number | undefined) => void
   precision: string; setPrecision: (v: string) => void
 }) {
+  const findPolicy = usePolicyCatalog()
+  const policy = findPolicy(algorithm)
+  const mode = policy?.mode ?? 'rollout'
   const [autoDownload,setAutoDownload]=useState(false)
   const { t } = useTranslation()
   const { data: gpuData } = useGpuInfo()
@@ -56,12 +77,12 @@ export function VLMConfigSidebar({
             options={[
               { value: 'vlm_pretrain', label: t('vlm.stage.pretrain') },
               { value: 'vlm_sft', label: t('vlm.stage.sft') },
-              { value: 'vlm_grpo', label: t('training.posttraining')+' · VLM GRPO' },
+              { value: 'vlm_grpo', label: t('training.posttraining') },
             ]}
             value={stage}
             onChange={(e) => setStage(e.target.value)}
           />
-          <p className="text-[11px] text-muted-foreground">GRPO использует наш homellm RL: несколько ответов на изображение, относительная награда и обновление политики.</p>
+          <p className="text-[11px] text-muted-foreground">Для посттренинга выберите алгоритм и подготовьте JSONL с изображениями.</p>
         </div>
 
         <div className="space-y-2">
@@ -105,6 +126,8 @@ export function VLMConfigSidebar({
             value={datasetPath}
             onChange={(e) => setDatasetPath(e.target.value)}
           />
+          {stage === 'vlm_grpo' && (mode === 'rollout' || mode === 'online') &&
+            <EvaluationFields settings={evaluation} change={changeEvaluation} trainingPath={datasetPath} ngu={!!policy?.retry}/>}
           {!datasetPath && (
             <p className="text-[11px] text-warning">
               Для VLM-тренировки нужен dataset_path
@@ -138,21 +161,31 @@ export function VLMConfigSidebar({
             options={[{ value: 'transformers', label: 'Transformers' }, { value: 'unsloth', label: 'Unsloth' }]} />
           {stage === 'vlm_grpo' && <div className="space-y-2">
             <Label className="text-xs">{t('training.posttraining')}</Label>
-            <PolicySelect label="VLM GRPO algorithm" value={algorithm} onChange={setAlgorithm}/>
+            <PolicySelect kind="vlm" label="VLM GRPO algorithm" value={algorithm} onChange={setAlgorithm}/>
+            {policy?.retry
+              ? <NGUPanel settings={preferences} change={changePreferences} groupSize={groupSize} maxTokens={completionTokens} />
+              : <PreferencePanel policy={policy} vision settings={preferences} change={changePreferences} />}
+            {(mode === 'rollout' || mode === 'online') && <>
             <Label className="text-xs">Ответов на один prompt</Label>
             <Input aria-label="VLM GRPO group size" type="number" min={2} max={64} value={groupSize}
               onChange={event => setGroupSize(Number(event.target.value))} />
+            {mode === 'rollout' && <ScoringBatch value={scoringBatch} onChange={setScoringBatch} />}
             <Label className="text-xs">Максимум токенов ответа</Label>
             <Input aria-label="VLM GRPO completion tokens" type="number" min={1} value={completionTokens}
               onChange={event => setCompletionTokens(Number(event.target.value))} />
             <Label className="text-xs">Reward</Label>
-            <RewardSelect kind="vlm" value={reward} secondary={secondary} onChange={setReward} />
-            <p className="text-[11px] text-muted-foreground">Нужен эталонный answer. Batch size задаёт число prompt-групп; градиенты считаются по одному ответу для экономии VRAM. Одинаковые награды дают нулевой reward-сигнал.</p>
+            <RewardSelect kind="vlm" value={reward} secondary={secondary} recipe={recipe} onChange={setReward} />
+            {mode === 'rollout' && <p className="text-[11px] text-muted-foreground">Нужен эталонный answer. Batch size задаёт число prompt-групп; градиенты считаются по одному ответу для экономии VRAM. Одинаковые награды дают нулевой reward-сигнал.</p>}
+            </>}
           </div>}
           <Label className="text-xs">Tuning</Label>
           <Select aria-label="VLM tuning" options={[{ value: 'full', label: 'Full fine-tuning' },
             { value: 'lora', label: 'LoRA' }, { value: 'qlora', label: 'QLoRA (4-bit)' }]}
             value={tuningMethod} onChange={event => setTuningMethod(event.target.value)} />
+          {stage !== 'vlm_grpo' && backend !== 'unsloth' &&
+            <OptimizerControls vision settings={optimizer} change={changeOptimizer}/>}
+          {stage!=='vlm_pretrain' && tuningMethod==='lora' &&
+            <AdapterControls vision settings={adapter} backend={backend} stage={stage} steps={maxSteps} lr={lr} change={changeAdapter}/>}
           <Label className="text-xs">GPU</Label>
           <Select aria-label="VLM GPU" options={gpuData?.gpus?.length ? gpuData.gpus.map(gpu => ({ value: String(gpu.id), label: `GPU ${gpu.id}` }))
             : [{ value: '0', label: 'GPU 0' }]} value={String(gpuId)} onChange={event => setGpuId(Number(event.target.value))} />

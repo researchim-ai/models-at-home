@@ -112,3 +112,19 @@ def test_native_sdpo_rejects_unimplemented_transport_settings(client, workspace,
     report = client.post('/api/vlm/preflight', json={**payload(workspace), 'stage': 'vlm_grpo',
         'grpo_algorithm': 'sdpo', **options}).json()
     assert not report['ready'] and 'selected-token' in report['checks'][0]['detail']
+
+
+def test_worker_imports_external_datasets_package(tmp_path):
+    """Probe the real script search path before loading any GPU libraries."""
+    import os
+    from pathlib import Path
+    import sys
+
+    (tmp_path / 'datasets.py').write_text('class Dataset: pass\n')
+    (tmp_path / 'unsloth.py').write_text(
+        "from datasets import Dataset\nprint('import-ok', file=__import__('sys').stderr)\nraise SystemExit(0)\n")
+    worker = Path(vlm.__file__).resolve().parents[1] / 'services' / 'vlm_preflight_worker.py'
+    result = subprocess.run([sys.executable, str(worker)], cwd=tmp_path.parent,
+                            env={**os.environ, 'PYTHONPATH': str(tmp_path)},
+                            input='{"training_backend":"unsloth"}', capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0 and 'import-ok' in result.stderr, result.stderr

@@ -13,8 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--verify-notebook',action='store_true')
+    parser.add_argument('--offline-method', choices=['bc','iql','awac','cql'],default='bc')
     parser.add_argument('--domain', choices=['robotics', 'simulation', 'desktop'], default='robotics')
-    parser.add_argument('--action-type', choices=['continuous', 'discrete', 'hybrid'], default='continuous')
+    parser.add_argument('--action-type', choices=['continuous', 'discrete', 'hybrid'])
     parser.add_argument('--model-path')
     parser.add_argument('--tiny-backbone', action='store_true', help='Use a tiny random Qwen3-VL with processor from model-path')
     parser.add_argument('--backend', choices=['transformers', 'unsloth'], default='transformers')
@@ -24,6 +26,8 @@ def main():
     parser.add_argument('--result')
     parser.add_argument('--verify-resume', action='store_true')
     args = parser.parse_args()
+    if args.action_type is None:
+        args.action_type = 'discrete' if args.offline_method in ('awac', 'cql') else 'continuous'
     with tempfile.TemporaryDirectory(prefix='mah-vla-smoke-') as temporary:
         os.environ.update(MODELS_AT_HOME_ROOT=temporary, CUDA_DEVICE_ORDER='PCI_BUS_ID')
         from PIL import Image
@@ -53,18 +57,24 @@ def main():
         rows = []
         state_dim = 1 if args.domain == 'robotics' else 0
         classes = [4, 16] if args.domain == 'desktop' else [6] if args.domain == 'simulation' else [2, 3]
-        for index in range(16):
+        for index in range(20):
             red = index % 2 == 0
-            Image.new('RGB', (32, 32), 'red' if red else 'blue').save(root / f'{index}.png')
+            color = ('red' if red else 'blue') if index<16 else ((240,index,0) if red else (0,index,240))
+            Image.new('RGB', (32, 32), color).save(root / f'{index}.png')
             value = .8 if red else -.8
             action = [value, -value] if args.action_type == 'continuous' else int(red) if args.action_type == 'discrete' else {'continuous': [value, -value], 'discrete': [int(red) if index == 0 else int(not red) for index in range(len(classes))]}
             rows.append({'image': f'{index}.png', 'instruction': 'go red' if red else 'go blue', 'state': [value] if state_dim else [],
                          'actions': [action] * (1 if index == 0 else 2)})
-        data = root / 'data.jsonl'; data.write_text('\n'.join(json.dumps(row) for row in rows))
-        validation = root / 'val.jsonl'; validation.write_text('\n'.join(json.dumps(row) for row in rows[:4]))
+        if args.offline_method != 'bc':
+            for index,row in enumerate(rows):
+                following = rows[index+1] if index%2==0 else row
+                row.update(actions=row['actions'][:1], reward=1. if index%2 else .2,
+                           done=bool(index%2),next_image=following['image'],next_state=following['state'])
+        data = root / 'data.jsonl'; data.write_text('\n'.join(json.dumps(row) for row in rows[:16]))
+        validation = root / 'val.jsonl'; validation.write_text('\n'.join(json.dumps(row) for row in rows[16:]))
         settings = {'architecture': 'vlm_action' if args.model_path else 'native_vla',
             'training_backend': args.backend, 'model_path': args.model_path or '', 'dataset_path': str(data), 'val_data_path': str(validation),
-            'domain': args.domain, 'action_type': args.action_type, 'action_dim': 2, 'action_horizon': 2, 'state_dim': state_dim,
+            'domain': args.domain, 'action_type': args.action_type, 'action_dim': 2, 'offline_method':args.offline_method, 'action_horizon': 2 if args.offline_method=='bc' else 1, 'state_dim': state_dim,
             'discrete_classes': classes if args.action_type == 'hybrid' else [],
             'batch_size': 2, 'max_steps': 3 if args.model_path else 12, 'save_every': 1,
             'eval_every': 2, 'learning_rate': .0003 if args.model_path else .003,
@@ -94,7 +104,10 @@ def main():
             assert all(math.isfinite(v) for v in stats['loss_history'])
             assert any(v > 0 for v in stats['grad_norm_history'])
             assert 'current_val_loss' in stats
-            if not args.model_path:
+            if args.offline_method!='bc':
+                assert stats['offline_method']==args.offline_method
+                assert math.isfinite(stats['critic_loss']) and math.isfinite(stats['actor_loss'])
+            elif not args.model_path:
                 assert min(stats['loss_history'][-4:]) < stats['loss_history'][0] * .8, stats['loss_history']
             print('PASS real action loss, nonzero gradients, validation and learning', flush=True)
             response = client.post(f"/api/training/runs/{first['run_id']}/continue", json={'max_steps': settings['max_steps'] + 2})
@@ -131,10 +144,13 @@ def main():
                 'image_base64': base64.b64encode((root / '0.png').read_bytes()).decode(), 'device': args.device, 'gpu_ids': [args.gpu_id]})
             assert response.status_code == 200, response.text
             result = response.json()
-            assert len(result['actions']) == 2 and result['action_type'] == args.action_type
+            assert len(result['actions']) == settings['action_horizon'] and result['action_type'] == args.action_type
             if args.action_type == 'hybrid':
                 assert len(result['actions'][0]['continuous']) == 2 and len(result['actions'][0]['discrete']) == len(classes)
             print('PASS exported policy reload and image/state/instruction -> action chunk', flush=True)
+            if args.verify_notebook:
+                from smoke_pipeline_notebook import verify_notebook
+                verify_notebook(client,root,'vla',settings)
             if args.result:
                 Path(args.result).write_text(json.dumps({'settings': settings, 'metrics': stats, 'prediction': result,
                     'resumed_step': resumed['current_step']}, indent=2))

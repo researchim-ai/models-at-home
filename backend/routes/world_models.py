@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
+from backend.services.vision_components import VisionComponent, validate_component
 from backend.services.vlm_environment import python_command
 
 router = APIRouter()
@@ -20,6 +21,7 @@ WORKER = Path(__file__).resolve().parents[1] / 'services' / 'world_worker.py'
 
 
 class WorldRequest(BaseModel):
+    vision_component: VisionComponent | None = None
     model_config = ConfigDict(allow_inf_nan=False)
     stage: Literal['world_model'] = 'world_model'
     architecture: Literal['latent_gru', 'rssm'] = 'latent_gru'
@@ -35,6 +37,7 @@ class WorldRequest(BaseModel):
     latent_dim: int = Field(default=32, ge=4, le=256)
     hidden_dim: int = Field(default=128, ge=16, le=512)
     batch_size: int = Field(default=8, ge=1, le=64)
+    seed: int = Field(default=42, ge=0, le=2**32-1)
     learning_rate: float = Field(default=.001, gt=0, le=.1)
     max_steps: int = Field(default=500, ge=1, le=10000000)
     save_every: int = Field(default=100, ge=1)
@@ -81,6 +84,7 @@ def complete_checkpoint(p):
 
 def normalized(req):
     c = req.model_dump()
+    validate_component(c, PROJECT_ROOT)
     c['dataset_path'] = existing(req.dataset_path)
     if req.val_data_path:
         c['val_data_path'] = existing(req.val_data_path)
@@ -176,7 +180,15 @@ def stop(run_id: str):
     return {'success': True}
 
 
+class PlanningRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra='forbid')
+    candidates: int = Field(default=128, ge=2, le=1024)
+    discount: float = Field(default=.99, ge=0, le=1)
+    seed: int = Field(default=42, ge=0, le=2**31-1)
+
+
 class RolloutRequest(BaseModel):
+    planning: PlanningRequest | None = None
     model_config = ConfigDict(allow_inf_nan=False)
     model_path: str
     image_base64: str = Field(max_length=20_000_000)

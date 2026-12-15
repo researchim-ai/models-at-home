@@ -150,6 +150,7 @@ def run_unsloth_sft(
         # Определяем target modules на основе архитектуры
         model = FastLanguageModel.get_peft_model(
             model,
+            use_rslora=config.get('peft_variant')=='rslora',
             r=lora_r,
             lora_alpha=lora_alpha,
             lora_dropout=lora_dropout,
@@ -167,7 +168,7 @@ def run_unsloth_sft(
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     
-    metrics_logger.update(status="loading_dataset")
+    metrics_logger.update(status="loading_dataset", trainable_params=sum(p.numel() for p in model.parameters() if p.requires_grad))
     
     # === Загрузка датасета ===
     data_path = config.get("data_path")

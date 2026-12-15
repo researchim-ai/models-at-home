@@ -82,6 +82,13 @@ def test_native_gradients_action_conditioning_and_resume(tmp_path, architecture)
     output = rollout(request)
     assert len(output['frames']) == 2 and len(output['states']) == 2
     assert len(output['rewards']) == 2 and all(0 <= p <= 1 for p in output['done_probabilities'])
+    planned = rollout({**request, 'planning':dict(candidates=32, discount=.95, seed=12)})
+    plan = planned['planning']
+    assert plan['score'] >= plan['baseline']
+    assert plan['actions'] == [request['actions'][i] for i in plan['indices']]
+    expected = planned['rewards'][0] + .95 * (1-planned['done_probabilities'][0]) * planned['rewards'][1]
+    assert plan['score'] == pytest.approx(expected, abs=1e-5)
+    assert planned['frames'] == rollout({**request, 'actions':plan['actions']})['frames']
     changed = {**c, 'resume_from_checkpoint': resumed['resume_from_checkpoint'], 'learning_rate': .002}
     with pytest.raises(ValueError, match='configuration changed'):
         train(changed, tmp_path / 'bad.json')
@@ -97,5 +104,8 @@ def test_optional_targets_are_omitted_from_export_prediction(tmp_path):
     result = train(c, tmp_path / 'metrics.json')
     prediction = rollout(dict(model_path=result['final_model_dir'], image_base64=base64.b64encode(Path(row['frames'][0]).read_bytes()).decode(),
         actions=row['actions'][:2], state=[], device='cpu'))
+    with pytest.raises(ValueError, match='rewards'):
+        rollout(dict(model_path=result['final_model_dir'], image_base64=base64.b64encode(Path(row['frames'][0]).read_bytes()).decode(),
+                     actions=row['actions'][:2], state=[], device='cpu', planning=dict(candidates=4, discount=1, seed=0)))
     assert len(prediction['frames']) == 2
     assert all(prediction[key] is None for key in ('states', 'rewards', 'done_probabilities'))

@@ -40,6 +40,9 @@ if sys.argv[1] == "train":
         processes.stop(run)
         raise
     metrics = json.loads((run / "metrics.json").read_text())
+    if metrics.get('policy_stats', {{}}).get('history'):
+        print('Best weights:', metrics['policy_stats'].get('best_path'))
+        print('Validation:', metrics['policy_stats']['history'][-1])
     print({{k:v for k,v in metrics.items() if not isinstance(v, (list, dict))}})
     if metrics.get("status") != "completed":
         raise RuntimeError((run / "stderr.log").read_text(errors="replace")[-2000:] or str(metrics))
@@ -73,7 +76,11 @@ RUN = '''def pipeline(mode, reward_example=None):
         if not path.is_relative_to(root):
             raise ValueError(name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(source, encoding="utf-8")
+        if name.endswith('.safetensors.b64'):
+            import base64
+            path.with_suffix('').write_bytes(base64.b64decode(source, validate=True))
+        else:
+            path.write_text(source, encoding="utf-8")
     (root / "settings.json").write_text(json.dumps(config, allow_nan=False), encoding="utf-8")
     if reward_example is not None:
         (root / "rewards.json").write_text(json.dumps(reward_example, allow_nan=False))
@@ -115,5 +122,48 @@ if sys.argv[1] == "check":
     config = request.model_dump()
     policy = objective(config["grpo_algorithm"])
     scores = torch.tensor(json.loads(Path("rewards.json").read_text()), dtype=torch.float32)
-    print("Advantages:", policy.advantages(scores, native_config(config)).tolist())
+    rl = native_config(config)
+    advantages = policy.advantages(scores, rl)
+    print("Advantages:", advantages.tolist())
+    if policy.id == "ngu":
+        from backend.services.posttraining.algorithms.ngu import anchored_advantages
+        expired = 4
+        success = scores >= rl.ngu_threshold
+        if not success.any() or success.all():
+            print("No mixed group. Check the threshold.")
+        else:
+            advantages = anchored_advantages(success, len(scores) + expired)
+            print("With expired failures:", advantages.tolist(), "Sum:", advantages.sum().item())
+    if policy.id in ("gspo", "sapo", "ngu"):
+        from types import SimpleNamespace
+        # Identical ratios for each answer isolate the effect of the advantage.
+        ratios = torch.tensor([2.0, 0.5]).expand(scores.numel(), -1)
+        old = torch.full_like(ratios, -3.0)
+        logps = (old + ratios.log()).requires_grad_()
+        batch = SimpleNamespace(action_log_probs=old, log_probs_ref=logps.detach(),
+                                advantages=advantages[:, None], action_mask=torch.ones_like(old))
+        loss, _ = policy.loss(None, rl)(logps, batch)
+        loss.backward()
+        print("Example loss:", loss.item(), "Gradients by response:", logps.grad.tolist())
+'''
+
+PREFERENCE_CHECK = '''
+if sys.argv[1] == "check":
+    from types import SimpleNamespace
+    import torch
+    from backend.services.posttraining import objective
+    from backend.services.trainers.policy import native_config
+    config = request.model_dump()
+    policy = objective(config["grpo_algorithm"])
+    example = json.loads(Path("rewards.json").read_text())
+    current = torch.tensor(example["student"], dtype=torch.float32, requires_grad=True)
+    mask = torch.tensor(example["mask"], dtype=torch.bool)
+    reference = torch.tensor(example["reference"]) if policy.needs_reference else None
+    batch = SimpleNamespace(action_mask=mask, log_probs_ref=reference)
+    loss, stats = policy.loss(None, native_config(config))(current, batch)
+    loss.backward()
+    print("Loss:", loss.item(), "Metrics:", {k: v.item() for k, v in stats.items()})
+    print("Gradients by response:", current.grad.tolist())
+    assert torch.isfinite(loss) and torch.isfinite(current.grad).all()
+    assert not current.grad[~mask].any()
 '''

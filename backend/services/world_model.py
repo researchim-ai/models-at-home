@@ -10,8 +10,12 @@ class WorldModel(nn.Module):
         super().__init__()
         self.config = c
         h, z = c['hidden_dim'], c['latent_dim']
-        self.encoder = nn.Sequential(nn.Conv2d(3, 16, 4, 2, 1), nn.SiLU(), nn.Conv2d(16, 32, 4, 2, 1), nn.SiLU(),
-            nn.AdaptiveAvgPool2d((4, 4)), nn.Flatten(), nn.Linear(512, h), nn.SiLU())
+        if c.get('vision_component'):
+            from backend.services.vision_adapter import VisionAdapter
+            self.encoder = nn.Sequential(VisionAdapter(c, h, 1), nn.Flatten())
+        else:
+            self.encoder = nn.Sequential(nn.Conv2d(3, 16, 4, 2, 1), nn.SiLU(), nn.Conv2d(16, 32, 4, 2, 1), nn.SiLU(),
+                nn.AdaptiveAvgPool2d((4, 4)), nn.Flatten(), nn.Linear(512, h), nn.SiLU())
         self.initial = nn.Linear(h + c['state_dim'], h)
         self.gru = nn.GRUCell(z + action_width(c), h)
         self.prior = nn.Linear(h, z * (2 if c['architecture'] == 'rssm' else 1))
@@ -43,13 +47,17 @@ class WorldModel(nn.Module):
         frame = torch.sigmoid(F.interpolate(self.decoder(feat), size=self.config['image_size'], mode='bilinear', align_corners=False))
         return frame, self.state_head(feat) if self.state_head else feat[:, :0], self.reward_head(feat).squeeze(-1), self.done_head(feat).squeeze(-1)
 
+    def transition(self, h, z, action):
+        h = self.gru(torch.cat([z, action], -1), h)
+        z, _ = self.latent(self.prior(h))
+        return h, z
+
     def rollout(self, frame, state, actions):
         """Only initial observation is visible; future observations cannot enter this path."""
         h, z = self.observe(frame, state)
         outputs = []
         for a in actions.unbind(1):
-            h = self.gru(torch.cat([z, a], -1), h)
-            z, _ = self.latent(self.prior(h))
+            h, z = self.transition(h, z, a)
             outputs.append(self.decode(h, z))
         return tuple(torch.stack([row[i] for row in outputs], 1) for i in range(4))
 

@@ -59,8 +59,11 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
     eval_steps = int(config.get("eval_steps", 0))
     lr_schedule = str(config.get("lr_schedule", "cosine"))
     optimizer = str(config.get("optimizer", "adamw"))
-    if optimizer not in {"adamw_torch", "adamw_hf", "adamw_torch_fused", "adamw_apex_fused", "adamw_anyprecision", "adamw_bnb_8bit", "adamw_8bit", "adamw"}:
-        optimizer = "adamw"
+    custom = optimizer in ("galore", "adafactor", "muon")
+    if custom or optimizer == "adamw":
+        optimizer = "adamw_torch"
+    elif optimizer not in {"adamw_torch", "adamw_hf", "adamw_torch_fused", "adamw_apex_fused", "adamw_anyprecision", "adamw_bnb_8bit", "adamw_8bit", "adamw"}:
+        raise ValueError(f"Unknown VLM optimizer {optimizer}")
     elif optimizer == "adamw_8bit":
         optimizer = "adamw_bnb_8bit"
     mixed_precision = str(config.get("mixed_precision", "") or "").lower()
@@ -73,7 +76,7 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
     apply_vlm_freeze_policy(model, config)
     model = apply_vlm_lora(model, config)
 
-    metrics_logger.update(status="loading_dataset")
+    metrics_logger.update(status="loading_dataset", trainable_params=sum(p.numel() for p in model.parameters() if p.requires_grad))
     train_dataset = VLMJsonlDataset(
         data_path,
         prompt_for_caption=str(config.get("caption_prompt", "Describe this image.")),
@@ -132,6 +135,31 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
         max_steps=max_steps,
     )
 
+    if custom or config.get("peft_variant") in ("loraplus", "adalora"):
+        from backend.services.peft_methods import groups, attach_allocator
+
+        class AdapterTrainer(Trainer):
+            def create_optimizer(self, *args, **kwargs):
+                if self.optimizer is None:
+                    options = dict(lr=learning_rate, weight_decay=self.args.weight_decay,
+                                   betas=(self.args.adam_beta1, self.args.adam_beta2), eps=self.args.adam_epsilon)
+                    if config.get("optimizer") == "muon":
+                        from .optimizers import MuonWithAuxAdam
+                        named = [(n, p) for n, p in self.model.named_parameters() if p.requires_grad]
+                        self.optimizer = MuonWithAuxAdam(
+                            [p for _, p in named], named_params=named, lr=learning_rate,
+                            weight_decay=self.args.weight_decay, adamw_betas=options["betas"],
+                            adamw_eps=self.args.adam_epsilon, muon_lr=config.get("muon_lr", .02),
+                            muon_adjust_lr_fn=config.get("muon_adjust_lr_fn", "original"))
+                    elif custom:
+                        from .factored import create_optimizer
+                        self.optimizer = create_optimizer(self.model, config, **options)
+                    else:
+                        self.optimizer = torch.optim.AdamW(groups(self.model, config), **options)
+                    attach_allocator(self.optimizer, self.model, config, metrics_logger)
+                return self.optimizer
+        Trainer = AdapterTrainer
+
     trainer = Trainer(
         model=model,
         args=training_args,
@@ -175,6 +203,10 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
 
     try:
         trainer.train(resume_from_checkpoint=resolve_resume_checkpoint(config))
+        if config.get('peft_variant') == 'adalora' and metrics_logger.metrics.get('adalora_step') != max_steps:
+            raise RuntimeError('AdaLoRA schedule was interrupted. Check skipped optimizer steps.')
+        from backend.services.optimizer_methods import measure
+        metrics_logger.update(optimizer=config.get('optimizer'), **measure(trainer.optimizer, trainer.args.device))
         final_dir = output_dir / "final_model"
         trainer.save_model(str(final_dir))
         processor.save_pretrained(str(final_dir))

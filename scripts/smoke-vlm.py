@@ -16,20 +16,38 @@ from backend.services.posttraining import REGISTRY
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--gpu-id', type=int, default=1)
+    parser.add_argument('--optimizer', choices=['adamw','galore','adafactor','muon'], default='adamw')
     parser.add_argument('--method', choices=['full', 'lora', 'qlora'], default='full')
     parser.add_argument('--stage', choices=['vlm_sft', 'vlm_pretrain', 'vlm_grpo'], default='vlm_sft')
     parser.add_argument('--family', choices=['qwen3_vl', 'qwen3_5'], default='qwen3_vl')
     parser.add_argument('--backend', choices=['transformers', 'unsloth'], default='transformers')
+    parser.add_argument('--scoring-batch', type=int, choices=range(1, 5), default=1)
+    parser.add_argument('--policy-params', type=json.loads, default={}, help='Method parameters as a JSON object')
     parser.add_argument('--algorithm', choices=tuple(REGISTRY), default='grpo')
     parser.add_argument('--model-path', help='Optional real pretrained local checkpoint instead of random tiny weights')
     parser.add_argument('--result', help='Write a compact machine-readable proof of the completed smoke')
     parser.add_argument('--reward-target', default='red', help='Reference answer for GRPO smoke')
     parser.add_argument('--reward-fn', choices=['exact_match', 'contains'], default='contains')
+    parser.add_argument('--reward-lab', action='store_true', help='Exercise a weighted Reward Lab formula in native VLM GRPO')
     parser.add_argument('--verify-resume', action='store_true', help='Compare uninterrupted native run with resume from its step-2 checkpoint')
     parser.add_argument('--precision', choices=['no', 'bf16', 'fp16'])
     parser.add_argument('--preflight-only', action='store_true')
+    parser.add_argument('--verify-controls', action='store_true', help='Exercise best export and deterministic patience stop')
+    parser.add_argument('--holdout', action='store_true', help='Check one held-out greedy generation before and after each update')
+    parser.add_argument('--verify-notebook', action='store_true', help='Also execute the exported policy notebook')
+    parser.add_argument('--variant',choices=['lora','rslora','dora','loraplus','adalora'],default='lora')
+    parser.add_argument('--all-linear',action='store_true',help='Use the default Studio target selection')
     args = parser.parse_args()
+    if args.verify_controls:
+        args.holdout = True
+        if not args.stage.endswith('grpo') or getattr(args, 'verify_resume', False):
+            parser.error('--verify-controls requires a standalone post-training run')
+    if args.verify_notebook and args.preflight_only:
+        parser.error('--verify-notebook trains the model and cannot be used with --preflight-only')
+    if args.reward_lab and args.stage != 'vlm_grpo':
+        parser.error('--reward-lab requires --stage vlm_grpo')
     with tempfile.TemporaryDirectory(prefix='mah-vlm-smoke-') as temporary:
         root = Path(temporary)
         os.environ.update(MODELS_AT_HOME_ROOT=temporary, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
@@ -63,13 +81,16 @@ def main():
         template = template.replace('<image> ', '<|vision_start|><|image_pad|><|vision_end|> ')
         tokenizer.chat_template = template
         tokenizer = Qwen2TokenizerFast(tokenizer_object=tokenizer.backend_tokenizer, unk_token='[UNK]', pad_token='[PAD]', eos_token='[EOS]', bos_token='[BOS]', chat_template=template)
+        if REGISTRY[args.algorithm].mode in ('pairs', 'teacher'):
+            # Keep toy words intact when reloading the processor as Qwen byte-level BPE.
+            tokenizer.add_tokens(['red', 'square', 'blue'])
         processor = Qwen3VLProcessor(tokenizer=tokenizer, image_processor=Qwen2VLImageProcessor(
             size={'shortest_edge': 256, 'longest_edge': 256}, patch_size=2, temporal_patch_size=2, merge_size=2),
             video_processor=Qwen3VLVideoProcessor(), chat_template=template)
         vision = {'depth': 1, 'hidden_size': 32, 'intermediate_size': 64, 'out_hidden_size': 32,
                   'num_heads': 4, 'patch_size': 2, 'spatial_merge_size': 2, 'temporal_patch_size': 2,
                   'num_position_embeddings': 64, 'deepstack_visual_indexes': []}
-        text = {'vocab_size': len(vocabulary), 'hidden_size': 32, 'intermediate_size': 64,
+        text = {'vocab_size': len(tokenizer), 'hidden_size': 32, 'intermediate_size': 64,
                 'num_hidden_layers': 2, 'num_attention_heads': 4, 'num_key_value_heads': 2,
                 'head_dim': 8, 'max_position_embeddings': 1024, 'pad_token_id': 1,
                 'eos_token_id': 2, 'bos_token_id': 3,
@@ -96,7 +117,13 @@ def main():
         dataset.mkdir(parents=True)
         Image.new('RGB', (16, 16), 'red').save(dataset / 'red.png')
         data = dataset / 'data.jsonl'
-        data.write_text((json.dumps({'image': 'red.png', 'question': 'what color ?', 'answer': args.reward_target if args.stage == 'vlm_grpo' else 'red square'}) + '\n') * 8)
+        mode = REGISTRY[args.algorithm].mode if args.stage == 'vlm_grpo' else 'rollout'
+        targets = {'answer': args.reward_target if args.stage == 'vlm_grpo' else 'red square'}
+        if mode == 'pairs':
+            targets = {'chosen': 'red', 'rejected': 'blue square'}
+        elif mode == 'teacher':
+            targets = {'teacher_response': 'red'}
+        data.write_text((json.dumps({'image': 'red.png', 'question': 'what color ?', **targets}) + '\n') * 8)
         client = TestClient(app)
         def completed(run_id):
             run = root / '.runs' / run_id
@@ -112,42 +139,109 @@ def main():
                 time.sleep(.25)
             raise AssertionError((run / 'stderr.log').read_text()[-7000:])
         try:
-            settings = {'stage': args.stage, 'model_path': str(base),
+            settings = {'stage': args.stage, 'seed': args.seed, 'model_path': str(base),
                 'dataset_path': str(data), 'batch_size': 1, 'gradient_accumulation': 1, 'max_steps': 2,
                 'warmup_steps': 0, 'seq_len': 512, 'save_every': 1, 'log_every': 1,
                 'mixed_precision': 'bf16' if args.backend == 'unsloth' or args.method == 'qlora' else 'no', 'gpu_ids': [args.gpu_id],
-                'training_backend': args.backend, 'grpo_algorithm': args.algorithm,
+                'training_backend': args.backend, 'grpo_algorithm': args.algorithm, 'policy_params': args.policy_params,
+                'grpo_scoring_batch_size': args.scoring_batch,
                 'grpo_group_size': 8, 'grpo_max_new_tokens': 8, 'grpo_reward_fn': args.reward_fn, 'grpo_kl_weight': 0.04,
-                'tuning_method': args.method, 'use_lora': args.method != 'full', 'lora_r': 2, 'lora_alpha': 4,
+                'optimizer': args.optimizer, 'galore_rank': 4, 'tuning_method': args.method, 'use_lora': args.method != 'full', 'lora_r': 2, 'lora_alpha': 4,
                 'lora_target_modules': ['q_proj', 'v_proj'], 'gradient_checkpointing': True, 'use_flash_attention': False}
+            if args.all_linear:
+                settings['lora_target_modules']=[]
+            settings.update(peft_variant=args.variant,adalora_target_r=1)
+            if args.variant=='adalora':
+                settings.update(max_steps=4)
+            if args.algorithm == 'ngu':
+                settings.update(grpo_group_size=2, ngu_continue_prob=1.)
+            if args.reward_lab:
+                # The toy Qwen tokenizer can join tokens without spaces. Use substring
+                # credit and a character bound so even unsegmented outputs vary.
+                settings.update(grpo_reward_fn='exact_match', grpo_reward_recipe={'terms': [
+                    {'id': 'contains', 'weight': 1.0},
+                    {'id': 'regex', 'weight': -.3, 'param': '.{16}'},
+                    {'id': 'repetition', 'weight': -.2},
+                ]})
             if args.model_path:
                 settings.update(seq_len=1024, min_pixels=4096, max_pixels=4096, mixed_precision='bf16')
             if args.precision:
                 settings['mixed_precision'] = args.precision
+            if args.holdout:
+                validation = dataset / 'validation.jsonl'
+                validation.write_text(json.dumps({'task_name': 'color', 'image': 'red.png', 'question': 'color ?', **targets}) + '\n')
+                settings.update(val_data_path=str(validation), eval_steps=1)
+                if args.verify_controls:
+                    settings.update(max_steps=4, policy_patience=2, policy_min_delta=100.,
+                                    policy_save_best=True, policy_token_budget=2048)
             preflight = client.post('/api/vlm/preflight', json=settings)
             assert preflight.status_code == 200 and preflight.json()['ready'], preflight.text
             assert preflight.json()['sample']['supervised_tokens'] > 0
             assert preflight.json()['datasets'][0]['valid_rows'] == 8
             assert not list((root / '.runs').glob('*/config.json')), 'Preflight launched a training worker'
             print('PASS processor-only preflight: images, CUDA, masks and targets before training', flush=True)
+            if args.verify_notebook:
+                from smoke_pipeline_notebook import verify_notebook
+                settings.setdefault('grpo_algorithm', args.algorithm)
+                verify_notebook(client, root, 'vlm', settings)
             if args.preflight_only:
                 return
             response = client.post('/api/vlm/start', json=settings)
             assert response.status_code == 200, response.text
             run_id = response.json()['run_id']
             first = completed(run_id)
-            assert first['current_step'] == 2, first
+            assert first['current_step'] == (4 if args.variant=='adalora' else 2), first
+            if args.variant=='adalora':
+                final = Path(first['config']['output_dir'])/'final_model'
+                from peft import PeftModel
+                restored = PeftModel.from_pretrained(model_class.from_pretrained(base),final)
+                assert restored.peft_config['default'].rank_pattern
+                print('PASS AdaLoRA VLM reload',flush=True)
+                return
             if args.stage == 'vlm_grpo':
+                if args.reward_lab:
+                    assert [t['id'] for t in first['config']['grpo_reward_recipe']['terms']] == ['contains', 'regex', 'repetition']
                 stats = json.loads((root / '.runs' / run_id / 'metrics.json').read_text())
-                assert any(value > 0 for value in stats['grad_norm_history']), 'GRPO produced no policy gradient'
-                assert any(value > 0 for value in stats['reward_std_history']), f"All group rewards are equal; no reward-driven learning signal: {stats.get('sample_outputs')}"
+                if args.holdout:
+                    report = stats['policy_stats']
+                    assert [entry['step'] for entry in report['history']] == [0, 1, 2]
+                    assert all(entry['count'] == 1 for entry in report['history'])
+                    assert first['config']['seed'] == args.seed
+                    assert all(entry['tasks'][0]['name'] == 'color' for entry in report['history'])
+                    assert report['groups'] == stats['generated_groups']
+                    if args.verify_controls:
+                        assert stats['stop_reason'] == 'early_stopping'
+                        assert report['tokens'] <= report['budget'] == 2048
+                        assert list(Path(report['best_path']).glob('*.safetensors'))
+                        if settings.get('grpo_reward_recipe'):
+                            assert all(t['n'] == report['responses'] for t in report['train_terms'].values())
+                            assert all(t['n'] == 1 for t in report['eval_terms'].values())
+                    print('PASS holdout', report, flush=True)
+                if args.algorithm == 'ngu':
+                    print('NGU', stats['ngu'], flush=True)
+                    assert stats['ngu']['trainable'] >= 2
+                assert any(value > 0 for value in stats['grad_norm_history']), f"GRPO produced no policy gradient: {stats.get('sample_outputs')}"
+                if mode == 'rollout':
+                    assert any(value > 0 for value in stats['reward_std_history']), f"All group rewards are equal; no reward-driven learning signal: {stats.get('sample_outputs')}"
+                profile = stats['training_profile']
+                assert profile['steps'] > 0
+                if mode in ('rollout', 'online'):
+                    assert profile['mean']['tokens_per_second'] > 0
+                else:
+                    assert profile['mean']['tokens_per_second'] is None
+                assert all(profile['mean']['phases_ms'][key] > 0 for key in ('score', 'gradients', 'optimizer')), profile
                 assert stats['native_algorithm'] == args.algorithm, stats
                 assert stats['rl_engine'] == 'homellm_native', stats
-                assert stats['native_loss_class'].startswith('homellm.training.rl.loss.'), stats
-                assert stats['reward_history'] and stats['kl_history'], stats
+                factory = REGISTRY[args.algorithm].loss_factory
+                module = factory.__module__ if factory else 'homellm.training.rl.loss'
+                assert stats['native_loss_class'].startswith(module + '.'), stats
+                if mode == 'rollout':
+                    assert stats['reward_history'] and stats['kl_history'], stats
+                elif mode != 'teacher':
+                    assert stats['preference_gap_history']
                 if args.algorithm == 'sdpo':
                     assert stats['sdpo_teacher_forwards'] > 0 and any(value > 0 for value in stats['sdpo_distill_history']), stats
-                print(f"PASS policy gradient, group rewards={stats['reward_history']}, KL={stats['kl_history']}", flush=True)
+                print(f"PASS policy gradient, {args.algorithm}, gradient norm={stats['grad_norm_history']}", flush=True)
             print(f'PASS {args.stage}/{args.method}: real VLM finite loss, relative image paths, step 2', flush=True)
             response = client.post(f'/api/training/runs/{run_id}/continue', json={'max_steps': 4})
             assert response.status_code == 200, response.text
@@ -191,7 +285,7 @@ def main():
             if args.result:
                 Path(args.result).write_text(json.dumps({'family': args.family, 'method': args.method,
                     'backend': args.backend, 'stage': args.stage, 'algorithm': args.algorithm,
-                    'pretrained': args.model_path, 'weights_changed': True, 'resume_step': 4,
+                    'pretrained': args.model_path, 'weights_changed': True, 'resume_step': 4, 'exact_replay_verified': args.verify_resume,
                     'image_inference': response.json()['text'],
                     'metrics': json.loads((root / '.runs' / run_id / 'metrics.json').read_text())}, indent=2))
         finally:

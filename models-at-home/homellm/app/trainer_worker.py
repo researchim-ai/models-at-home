@@ -743,6 +743,9 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         # Это критично для QLoRA, где базовые веса заморожены и огромные
         trainable_named_params = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
         trainable_params = [p for _, p in trainable_named_params]
+        if config.get('peft_variant') and not getattr(model, 'peft_config', None):
+            raise ValueError('The selected model did not attach the requested PEFT adapter')
+        metrics.update(trainable_params=sum(p.numel() for p in trainable_params))
         if len(trainable_params) == 0:
             raise ValueError("No trainable parameters found in model. Check LoRA/QLoRA configuration.")
         
@@ -757,7 +760,13 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         betas = tuple(config.get("betas", (0.9, 0.95)))
         eps = float(config.get("eps", 1e-8))
 
-        if optimizer_name in ("adamw_8bit", "adamw8bit"):
+        if config.get('peft_variant') == 'loraplus':
+            from backend.services.peft_methods import groups
+            trainable_params = groups(model, config)
+        if optimizer_name in ("adafactor", "galore"):
+            from homellm.training.factored import create_optimizer
+            optimizer = create_optimizer(model, config, lr=lr, weight_decay=wd, betas=betas, eps=eps)
+        elif optimizer_name in ("adamw_8bit", "adamw8bit"):
             if uses_deepspeed:
                 raise RuntimeError(
                     "Optimizer 'adamw_8bit' is not supported with DeepSpeed in this training path."
@@ -830,9 +839,9 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                 )
 
             muon_lr = float(config.get("muon_lr", 0.02))
-            muon_weight_decay = float(config.get("muon_weight_decay", 0.01))
+            muon_weight_decay = float(config.get("muon_weight_decay", wd))
             muon_aux_adamw_lr = float(
-                config.get("muon_aux_adamw_lr", config.get("muon_adamw_lr", 3e-4))
+                config.get("muon_aux_adamw_lr", config.get("muon_adamw_lr", lr))
             )
             muon_aux_adamw_eps = float(
                 config.get("muon_aux_adamw_eps", config.get("muon_adamw_eps", 1e-10))
@@ -840,7 +849,7 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
             muon_aux_adamw_weight_decay = float(
                 config.get(
                     "muon_aux_adamw_weight_decay",
-                    config.get("muon_adamw_weight_decay", 0.01),
+                    config.get("muon_adamw_weight_decay", wd),
                 )
             )
             muon_ds_zero_stage = int(getattr(ds_plugin, "zero_stage", 0) or 0)
@@ -903,6 +912,9 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                 weight_decay=wd,
             )
 
+        if config.get('peft_variant') == 'adalora':
+            from backend.services.peft_methods import attach_allocator
+            attach_allocator(optimizer, model, config, metrics)
         logger.info(f"Using optimizer: {optimizer_name}")
         metrics.update(
             optimizer=optimizer_name,
@@ -1315,7 +1327,10 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         training_complete = False
         stop_reason = None
         
-        for epoch in range(config["epochs"]):
+        # The AdaLoRA budget is measured in optimizer steps, even on a short dataset.
+        adaptive = config.get('peft_variant') == 'adalora'
+        epoch_limit = max_train_steps * max(1, int(config.get('gradient_accumulation', 1))) if adaptive else config["epochs"]
+        for epoch in range(epoch_limit):
             if training_complete:
                 break
                 
@@ -1348,7 +1363,9 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                     metrics.update(status="training", skipped_batches_done=int(skipped))
                 resume_batches_to_skip = 0  # только один раз
 
+            seen_batch = False
             for step, batch in enumerate(epoch_loader):
+                seen_batch = True
                 # Heartbeat: обновляем metrics.json по времени, даже если log_every большой
                 if accelerator.is_main_process and heartbeat_every > 0:
                     now = time.time()
@@ -1693,6 +1710,16 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                         stop_reason = "max_train_steps_reached"
                         break
         
+            if adaptive and not seen_batch:
+                raise ValueError('AdaLoRA needs a nonempty, repeatable dataset')
+
+        if accelerator.is_main_process and accelerator.num_processes == 1 and not uses_deepspeed:
+            from backend.services.optimizer_methods import measure
+            metrics.update(**measure(optimizer, accelerator.device))
+
+        if adaptive and metrics.metrics.get('adalora_step') != max_train_steps:
+            raise RuntimeError('AdaLoRA schedule was interrupted. Check the dataset and skipped optimizer steps.')
+
         # Если закончили не по max_train_steps, то либо эпохи кончились, либо даталоадер исчерпался.
         if stop_reason is None:
             if global_step >= max_train_steps:

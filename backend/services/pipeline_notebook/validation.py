@@ -26,6 +26,10 @@ def validate(kind, raw):
     for key in ('model_blueprint_spec', 'source_blueprint_spec'):
         if cfg.get(key):
             params[key] = cfg[key]
+    if cfg.get('peft_variant'):
+        for field in ('merge_lora','liger_fused_ce','export_on_checkpoint'):
+            if field in params:
+                params[field] = cfg[field]
     if kind == 'llm' and cfg['stage'] == 'sft':
         params['sft_max_seq_length'] = cfg['seq_len']
     for key in ('dataset_path', 'val_data_path', 'data_base_dir', 'resume_from_checkpoint', 'model_path'):

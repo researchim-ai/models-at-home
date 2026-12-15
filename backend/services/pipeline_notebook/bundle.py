@@ -5,15 +5,16 @@ from backend.services.rewards.registry import EXTENSIONS
 from backend.services.pipelines.stages import stage_for
 from backend.services.models.registry import ARCHITECTURES
 from backend.paths import bundled_runtime_root
-from backend.services.posttraining import objective_module, source_modules
+from backend.services.posttraining import objective, objective_module, source_modules
 
 ROOT = Path(__file__).resolve().parents[3]
 # Never enumerate the user's workspace, downloaded models, notebooks or Python paths.
 COMMON = """
-backend.__init__ backend.paths backend.routes.__init__ backend.services.__init__
+backend.__init__ backend.paths backend.routes.__init__ backend.services.__init__ backend.services.lesson backend.services.peft_methods backend.services.optimizer_methods
 backend.services.processes backend.services.metrics backend.services.runtime_environment
 backend.services.launch_provenance backend.services.native_checkpoints backend.services.research_signals
 backend.services.vlm_runtime backend.services.custom_models backend.services.blueprints
+backend.services.vision_components backend.services.jepa.__init__ backend.services.jepa.catalog
 backend.services.blueprint_multimodal backend.services.pipelines.__init__ backend.services.pipelines.stages
 backend.services.accelerators.__init__ backend.services.accelerators.attention backend.services.accelerators.runtime
 backend.services.models.__init__ backend.services.models.registry
@@ -38,11 +39,17 @@ def selected_modules(kind, cfg):
     stage = cfg['stage']
     spec = stage_for(kind, stage)
     worker = 'backend.services.' + spec.worker
-    modules = []
+    modules = ['backend.services.peft_methods'] if cfg.get('peft_variant') else []
+    if cfg.get('optimizer') in ('galore', 'adafactor'):
+        modules.append('homellm.training.factored')
+    elif cfg.get('optimizer') == 'muon':
+        modules.append('homellm.training.optimizers')
     if cfg.get('model_type') == 'blueprint' or cfg.get('architecture', '').startswith('blueprint'):
         modules += ['backend.services.blueprint_model', 'homellm.models.blocks.recurrent']
     if kind == 'vla':
         modules += ['backend.services.vla_data', 'backend.services.vla_model']
+        if cfg.get('offline_method', 'bc') != 'bc':
+            modules.append('backend.services.vla_offline')
         if cfg['architecture'] in ('act', 'smolvla', 'pi0'):
             modules += ['backend.services.vla_lerobot']
         elif cfg['architecture'] == 'openvla':
@@ -54,13 +61,29 @@ def selected_modules(kind, cfg):
             modules += ['homellm.training.rl.trainer', 'homellm.training.rl.train_rl']
         else:
             modules.append('backend.services.rewards.blend')
+            if cfg.get('grpo_reward_recipe'):
+                modules.append('backend.services.rewards.recipe')
+                if cfg['grpo_reward_recipe'].get('neural'):
+                    modules.append('backend.services.rewards.neural')
+                ids = [t['id'] for t in cfg['grpo_reward_recipe']['terms']]
+                modules.extend(EXTENSIONS[key].__name__ for key in ids if key in EXTENSIONS)
+                if set(ids) & {'semantic', 'judge', 'python_io'}:
+                    modules.append('backend.services.rewards.external')
+                if 'python_io' in ids:
+                    modules += ['backend.services.benchmarking.__init__', 'backend.services.benchmarking.code_sandbox']
             for key in (cfg.get('grpo_reward_fn'), (cfg.get('grpo_secondary_reward') or {}).get('id')):
                 if key in EXTENSIONS:
                     modules.append(EXTENSIONS[key].__name__)
+            if objective(cfg['grpo_algorithm']).mode != 'rollout':
+                modules.append('backend.services.posttraining.preferences')
+                if cfg['grpo_algorithm'] == 'online_dpo':
+                    modules.append('backend.services.posttraining.algorithms.dpo')
             modules += [objective_module(cfg['grpo_algorithm']), 'backend.services.trainers.policy',
-                        'backend.services.trainers.update']
+                        'backend.services.trainers.evaluation', 'backend.services.trainers.preference', 'backend.services.trainers.profile', 'backend.services.trainers.update']
             if kind == 'llm':
-                modules += ['backend.services.datasets.text', 'backend.services.rewards.text', spec.implementation]
+                if cfg.get('policy_rollout_gpu') is not None:
+                    modules += ['homellm.training.rl.vllm_worker']
+                modules += ['backend.services.trainers.prefetch', 'backend.services.trainers.interaction', 'backend.services.datasets.text', 'backend.services.rewards.text', spec.implementation]
             else:
                 modules += ['backend.services.datasets.vision', 'backend.services.rewards.vision',
                             spec.implementation, 'backend.services.vlm_native_trainer']
@@ -83,7 +106,8 @@ def sources(kind, cfg):
     modules = COMMON + [model.module for model in ARCHITECTURES]
     if kind in ('llm', 'vlm'):
         modules += ['backend.routes.policy', *source_modules(), 'backend.services.rewards.__init__',
-                    'backend.services.rewards.registry', *(module.__name__ for module in EXTENSIONS.values())]
+                    'backend.services.rewards.registry', 'backend.services.rewards.blend',
+                    'backend.services.rewards.neural', 'backend.services.rewards.recipe', *(module.__name__ for module in EXTENSIONS.values())]
         if cfg['stage'] in ('grpo', 'vlm_grpo') and cfg.get('llm_grpo_worker_version') != 0:
             modules += ['backend.services.trainers.__init__', 'backend.services.datasets.__init__']
     if kind == 'llm':
@@ -102,6 +126,10 @@ def sources(kind, cfg):
                             'backend.vendor.openvla.configuration_prismatic',
                             'backend.vendor.openvla.modeling_prismatic',
                             'backend.vendor.openvla.processing_prismatic']
+    if kind == 'vla' or cfg.get('architecture') == 'blueprint_vlm':
+        modules += ['backend.services.trainers.__init__', 'backend.services.trainers.profile']
+    if cfg.get('vision_component'):
+        modules += ['backend.services.jepa.model', 'backend.services.vision_adapter']
     selected = selected_modules(kind, cfg)
     files = {}
 
@@ -131,4 +159,13 @@ def sources(kind, cfg):
             raise ValueError('Missing Accelerate configuration')
         rel = 'configs/' + Path(path).name
         add(runtime, rel, 'models-at-home/' + rel)
+    if cfg.get('vision_component'):
+        import base64
+        import json
+        from backend.services.vision_components import verified
+        meta, weights = verified(cfg)
+        folder = 'models-at-home/.jepa/' + cfg['vision_component']['id'] + '/'
+        files[folder + 'metrics.json'] = json.dumps(dict(status='completed'))
+        files[folder + 'encoder.json'] = json.dumps(meta)
+        files[folder + 'encoder.safetensors.b64'] = base64.b64encode(weights).decode('ascii')
     return files, [filename(m) for m in selected]

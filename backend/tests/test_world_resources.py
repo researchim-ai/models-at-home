@@ -26,6 +26,18 @@ def test_free_selected_gpu_not_total_or_sum():
     assert r.estimate('latent_gru','train',c,h)['status']=='blocked'
 
 
+def test_inherited_gpu_and_component_profile_key(monkeypatch):
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '1')
+    c = recipe(device='cuda')
+    machine = hw(.01)
+    assert r.estimate('latent_gru', 'train', c, machine)['status'] == 'likely_fit'
+    original = r.profile_key('latent_gru', 'train', c, machine)
+    c['vision_component'] = dict(method='ijepa', id='a'*32, sha256='b'*64, frozen=True)
+    frozen = r.profile_key('latent_gru', 'train', c, machine)
+    c['vision_component']['frozen'] = False
+    assert len({original, frozen, r.profile_key('latent_gru', 'train', c, machine)}) == 3
+
+
 def test_unknown_hardware_and_scaling():
     c=recipe();h=hw();h.update(gpus=[],gpu_probe='unavailable')
     assert r.estimate('rssm','train',c,h)['status']=='unknown'
@@ -67,6 +79,7 @@ def test_container_limit(tmp_path):
 
 def test_api_benchmark_and_start_gate(client,monkeypatch,workspace):
     from backend.routes import world_resources as route,world_models
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '0')
     monkeypatch.setattr(r,'hardware',lambda root:hw())
     monkeypatch.setattr(route,'probe',lambda c:dict(status='oom',error='out of memory'))
     response=client.post('/api/world-models/resources/benchmark',json=dict(model_id='latent_gru',config=dict(device='cuda')))

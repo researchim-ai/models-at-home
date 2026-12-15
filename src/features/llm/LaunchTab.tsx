@@ -1,3 +1,5 @@
+import { SeriesBuilder } from '@/features/training/SeriesBuilder'
+import { usePolicyCatalog } from '@/features/training/preferences'
 import { llmPatch } from '@/features/training/parameterSchema'
 import { ParameterSets } from '@/features/training/ParameterSets'
 import { PipelineDownload, TrainingWorkflow } from '@/features/training'
@@ -34,7 +36,7 @@ function MemoryEstimatorCard() {
     try {
       const r = await api.estimateMemoryDetailed(
         config as Record<string, unknown>,
-        Number(config.batch_size ?? 1),
+        Number((config.stage === 'grpo' ? config.grpo_train_batch_size : config.batch_size) ?? 1),
         (config.parallel_mode as string) ?? 'default',
         Math.max(1, (config.gpu_ids as number[] | undefined)?.length ?? 1),
       )
@@ -236,6 +238,7 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
   const { data: selectedRun } = useTrainingRun(activeRunId)
 
   const stage = config.stage ?? 'pretrain'
+  const findPolicy = usePolicyCatalog()
   const fromScratch = stage === 'pretrain' && (config.model_type ?? 'home') !== 'hf'
 
   const modelReady = config.model_type === 'blueprint' && stage === 'pretrain'
@@ -279,8 +282,8 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
     <div className="space-y-6">
       <TrainingWorkflow model={modelReady?modelValue:''} data={dataPath??''} verification="on-start" running={isRunning} onConfigure={openTrainingSettings} onData={()=>openTrainingSettings('data')}
         parameters={`Batch ${stage === 'grpo' ? config.grpo_train_batch_size : config.batch_size} · ${(config.training_mode ?? (stage==='sft'?'epochs':'steps'))==='epochs' ? (config.num_epochs ?? config.epochs)+' '+t('training.epochs') : t('training.max_steps')+' '+config.max_steps}`} onParameters={()=>openTrainingSettings('parameters')}
-        parameterSets={<ParameterSets kind="llm" config={config} disabled={isRunning || startMutation.isPending}
-          apply={values => useTrainingStore.getState().updateConfig(llmPatch(values))} />}
+        parameterSets={<ParameterSets policy={findPolicy(String(config.grpo_algorithm))} kind="llm" config={config} disabled={isRunning || startMutation.isPending}
+          apply={values => useTrainingStore.getState().updateConfig(llmPatch(values, stage === 'grpo'))} />}
         actions={<>
             {isRunning ? (
               <Button variant="destructive" onClick={handleStop} disabled={stopMutation.isPending}>
@@ -299,6 +302,7 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
             )}
         </>}
       />
+      {stage === 'grpo' && <SeriesBuilder kind="llm" config={config} />}
 
       <Card>
         <CardHeader>
@@ -311,7 +315,7 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
             <div className="rounded-lg bg-muted/50 p-3">
               <div className="text-muted-foreground text-xs">{t('training.batch_size')}</div>
-              <div className="font-mono font-semibold">{config.batch_size}</div>
+              <div className="font-mono font-semibold">{stage === 'grpo' ? config.grpo_train_batch_size : config.batch_size}</div>
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
               <div className="text-muted-foreground text-xs">{t('training.learning_rate')}</div>
@@ -335,7 +339,7 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
               <div className="text-muted-foreground text-xs">{t('sidebar.tuning_method')}</div>
-              <div className="font-mono font-semibold">{config.tuning_method ?? 'full'}</div>
+              <div className="font-mono font-semibold">{config.peft_variant ?? config.tuning_method ?? 'full'}</div>
             </div>
           </div>
 

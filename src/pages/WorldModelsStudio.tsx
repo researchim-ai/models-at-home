@@ -1,3 +1,7 @@
+import { TrainingProfiler } from '@/features/training/TrainingProfiler'
+import { VisionComponentSelect } from '@/features/jepa/VisionComponentSelect'
+import { SeriesBuilder } from '@/features/training/SeriesBuilder'
+import { ContextLesson } from '@/features/training/ContextLesson'
 import { useTranslation } from 'react-i18next'
 import { TrainingActions, TrainingWorkflow } from '@/features/training'
 import { ConfigPanel, openTrainingSettings } from '@/components/layout/ConfigPanel'
@@ -22,7 +26,7 @@ import { defaults, type Report, type Trajectory } from '@/features/world/configu
 
 export function WorldModelsStudio() {
   const {t}=useTranslation()
-  const [config, setConfig] = useState(defaults)
+  const [config, setConfig] = useState({...defaults, vision_component:null as import('@/api/endpoints/jepa').VisionComponent | null})
   const [gpuId, setGpuId] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState('train')
@@ -36,6 +40,8 @@ export function WorldModelsStudio() {
   const [image, setImage] = useState('')
   const [actions, setActions] = useState('[[2,0],[2,0],[0,2],[0,2]]')
   const [state, setState] = useState('[]')
+  const [planning, setPlanning] = useState(false)
+  const [candidates, setCandidates] = useState(128)
   const [trajectory, setTrajectory] = useState<Trajectory | null>(null)
   const { data: gpu } = useGpuInfo()
   const runs = useQuery({ queryKey: ['world', 'runs'], queryFn: api.worldRuns, refetchInterval: 2500 })
@@ -78,7 +84,7 @@ export function WorldModelsStudio() {
   async function imagine() {
     setBusy(true); setError(''); setTrajectory(null)
     try {
-      const result = await api.rolloutWorld({ model_path: modelPath, image_base64: image, actions: JSON.parse(actions), state: JSON.parse(state), device: config.device, gpu_ids: [gpuId] })
+      const result = await api.rolloutWorld({ planning:planning?{candidates,discount:0.99,seed:42}:null, model_path: modelPath, image_base64: image, actions: JSON.parse(actions), state: JSON.parse(state), device: config.device, gpu_ids: [gpuId] })
       setTrajectory(result)
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
@@ -93,6 +99,7 @@ export function WorldModelsStudio() {
     {!['foundation','datasets'].includes(tab) && <ConfigPanel className="studio-config w-80 shrink-0 border-r border-border overflow-auto p-4 space-y-4">
       <h2 className="font-semibold flex items-center gap-2"><Activity className="h-4 w-4" />{t('launch.model_step')}</h2>
       <p className="text-xs text-muted-foreground">Наблюдение + действия → будущие кадры, состояния, награды и вероятность завершения.</p>
+      <VisionComponentSelect value={config.vision_component} onChange={vision_component=>patch({vision_component})}/>
       <Label className="block space-y-1 text-xs">Архитектура<Select data-training-field="model" value={config.architecture} onChange={e => patch({ architecture: e.target.value })} options={[{ value: 'latent_gru', label: 'Native Latent GRU' }, { value: 'rssm', label: 'Native Gaussian RSSM' }]} /></Label>
       <p className="text-xs text-muted-foreground">Собственный PyTorch trainer. RSSM добавляет стохастическое скрытое состояние и KL-регуляризацию.</p>
       <h2 className="training-group">{t('launch.data_step')}</h2>
@@ -114,6 +121,7 @@ export function WorldModelsStudio() {
     </ConfigPanel>}
     <main className="studio-workspace-main flex-1 min-w-0 overflow-auto p-6 space-y-5">
       <WorkspaceIntro space="world" />
+        {tab !== 'foundation' && <ContextLesson area="world" id={config.architecture}/>}
       {error && <div role="alert" className="text-sm text-destructive whitespace-pre-wrap">{error}</div>}
       <Tabs value={tab} onValueChange={setTab}><TabsList className="flex-wrap"><TabsTrigger value="train">{t('tabs.launch')}</TabsTrigger><TabsTrigger value="datasets">Датасеты</TabsTrigger><TabsTrigger value="foundation">Готовые модели</TabsTrigger><TabsTrigger value="rollout">Rollout</TabsTrigger><TabsTrigger value="history">История</TabsTrigger><TabsTrigger value="format">Формат эпизодов</TabsTrigger></TabsList>
         <TabsContent value="datasets"><WorldDatasets onUse={value=>{patch(value as Partial<typeof config>);setReport(null);setTab('train')}} onDemo={()=>{if(demos.data){patch({...defaults,...demos.data,state_dim:2});setState('[10,10]');setReport(null);setTab('train')}}} demoReady={!!demos.data}/></TabsContent>
@@ -133,11 +141,13 @@ export function WorldModelsStudio() {
               busy={busy} running={!!active} ready={ready && !resourceBlocked} checkDisabled={!config.dataset_path}
             />}
           />
+          <SeriesBuilder kind="world" config={payload}/>
           <WorldResources modelId={config.architecture} operation="train" config={payload} onBlockedChange={setResourceBlocked} />
           {busy && <p className="text-sm">Выполняется операция…</p>}
           {report?.key === key && <Card><CardHeader><CardTitle>Preflight: {report.value.ready ? 'готово' : 'ошибка'}</CardTitle></CardHeader><CardContent className="space-y-2">{report.value.checks.map((c, i) => <p key={i} className={c.status === 'error' ? 'text-sm text-destructive' : 'text-sm'}>{c.name}: {c.detail}</p>)}</CardContent></Card>}
           {selected && <Card><CardHeader><CardTitle>{selected}</CardTitle></CardHeader><CardContent className="space-y-3">
             <p className="text-sm">{current?.status ?? selectedRun?.status} · Осталось: {current?.estimated_remaining_seconds != null ? durationLabel(current.estimated_remaining_seconds) : '—'} · Шаг {current?.step ?? 0} / {selectedRun?.total_steps ?? 0} · Loss {current?.loss?.toFixed(5) ?? '—'} · Validation MSE {current?.val_loss?.toFixed(5) ?? '—'}</p>
+            <TrainingProfiler profile={current?.training_profile} showLimit={false}/>
             {current?.error && <p className="text-destructive whitespace-pre-wrap">{current.error}</p>}
             {!!metrics.data?.history.length && <div className="h-56"><ResponsiveContainer width="100%" height="100%"><LineChart data={metrics.data.history}><XAxis dataKey="step" /><YAxis /><Tooltip contentStyle={{ background: 'var(--color-popover)', border: '1px solid var(--color-border)', borderRadius: 8 }} /><Line dataKey="loss" stroke="var(--color-chart-training)" dot={false} isAnimationActive={false} /><Line dataKey="val_loss" stroke="var(--color-chart-validation)" strokeDasharray="6 4" dot={false} connectNulls isAnimationActive={false} /></LineChart></ResponsiveContainer></div>}
             {exportPath && <div className="space-y-2"><p className="text-xs break-all">Экспорт: {exportPath}</p><Button variant="outline" onClick={() => { setModelPath(exportPath); setState(JSON.stringify(Array(selectedRun?.config.state_dim ?? 0).fill(0))); setTrajectory(null); setTab('rollout') }}>Открыть Rollout</Button></div>}
@@ -156,7 +166,24 @@ export function WorldModelsStudio() {
           {image && <img src={image} alt="Начальный кадр" className="w-32 h-32 object-contain bg-muted rounded" />}
           {field('Начальное состояние, JSON', state, v => { setState(v); setTrajectory(null) })}
           <Label className="block space-y-1 text-xs">Действия, JSON<textarea disabled={busy} className="w-full min-h-24 bg-background border border-input p-3 rounded font-mono" value={actions} onChange={e => { setActions(e.target.value); setTrajectory(null) }} /></Label>
-          <Button disabled={busy || !modelPath || !image || !!active} onClick={imagine}>Предсказать будущее</Button>
+          <section className="space-y-2 rounded-lg border p-3 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={planning} disabled={busy}
+              onChange={e=>{setPlanning(e.target.checked);setTrajectory(null)}}/>Подобрать действия по прогнозу награды</label>
+            {planning && <>
+              <p className="text-xs text-muted-foreground">Введите хотя бы два разных действия. Модель сравнит исходный порядок со случайными комбинациями той же длины. Действия могут повторяться. Нужна модель, обученная на эпизодах с наградами.</p>
+              <Label className="block max-w-xs text-xs">Количество вариантов<Select disabled={busy} value={candidates}
+                options={[32,128,512,1024].map(n=>({value:String(n), label:String(n)}))}
+                onChange={e=>{setCandidates(Number(e.target.value));setTrajectory(null)}}/></Label>
+            </>}
+          </section>
+          <Button disabled={busy || !modelPath || !image || !!active} onClick={imagine}>{planning?'Сравнить варианты':'Предсказать будущее'}</Button>
+          {trajectory?.planning && <section className="space-y-2 rounded-lg border p-3 text-sm">
+            <strong>Прогноз суммарной награды</strong>
+            <p>Исходный план {trajectory.planning.baseline.toFixed(4)} · Лучший из {trajectory.planning.candidates} вариантов {trajectory.planning.score.toFixed(4)}</p>
+            <p className="text-xs text-muted-foreground">Дисконт {trajectory.planning.discount} · seed {trajectory.planning.seed} · {trajectory.planning.uses_done?'с учётом вероятности завершения':'без прогноза завершения'}. Это оценка модели. Проверьте результат в среде.</p>
+            <pre className="overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(trajectory.planning.actions)}</pre>
+            <Button variant="outline" onClick={()=>{setActions(JSON.stringify(trajectory.planning!.actions));setPlanning(false);setTrajectory(null)}}>Подставить действия для проверки</Button>
+          </section>}
           {trajectory && <div className="space-y-3"><p className="text-xs text-muted-foreground">{trajectory.warning}</p><div className="flex flex-wrap gap-3">{trajectory.frames.map((frame, i) => <figure key={i}><img src={frame} alt={`Предсказание t+${i+1}`} className="w-32 h-32 rounded border border-border" /><figcaption className="text-xs">t+{i+1}</figcaption></figure>)}</div><pre className="bg-muted p-3 rounded overflow-auto text-xs">{JSON.stringify({ states: trajectory.states, rewards: trajectory.rewards, done_probabilities: trajectory.done_probabilities }, null, 2)}</pre></div>}
         </TabsContent>
         <TabsContent value="history" className="space-y-3">{runs.data?.runs.map(r => <Card key={r.run_id}><CardContent className="p-4 flex flex-wrap gap-3 items-center"><span className="text-sm">{r.run_id} · {r.status} · {r.current_step}/{r.total_steps}</span><Button variant="outline" onClick={() => { setSelected(r.run_id); setTab('train') }}>Открыть</Button><Button variant="outline" disabled={busy || !!active || !r.checkpoints.length} onClick={() => resume(r.run_id, r.total_steps)}>Продолжить +{config.max_steps} шагов</Button></CardContent></Card>)}{!runs.data?.runs.length && <p className="text-sm text-muted-foreground">Экспериментов пока нет.</p>}</TabsContent>

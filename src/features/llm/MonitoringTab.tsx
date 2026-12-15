@@ -1,3 +1,7 @@
+import { usePolicyCatalog } from '@/features/training/preferences'
+import { PolicyReport } from '@/features/training/PolicyEvaluation'
+import { NGUMetrics } from '@/features/training/NGUPanel'
+import { TrainingProfiler } from '@/features/training/TrainingProfiler'
 import { RunResearchSignals } from '@/components/builder/RunResearchSignals'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +12,7 @@ import { Progress } from '@/components/ui/progress'
 import { RefreshCw, Cpu, Clock, TrendingDown, Zap, Sparkles, Terminal, ChevronDown, ChevronRight } from 'lucide-react'
 import { api } from '@/api/client'
 import { useTrainingStore } from '@/stores/trainingStore'
-import { useTrainingRun, useRunLogs } from '@/api/hooks'
+import { useTrainingRun, useRunLogs, useStopTraining } from '@/api/hooks'
 import { createMetricsWebSocket } from '@/api/client'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer, Legend } from 'recharts'
 
@@ -125,9 +129,10 @@ function RunLogsCard({ runId }: { runId: string }) {
 }
 
 export function MonitoringTab() {
-  const { t } = useTranslation()
+  const { t,i18n } = useTranslation()
   const { activeRunId, metricsHistory, currentMetrics, pushMetrics, hydrateMetrics } = useTrainingStore()
-  const { data: runData } = useTrainingRun(activeRunId)
+  const { data: runData, refetch } = useTrainingRun(activeRunId)
+  const stop = useStopTraining()
 
   useEffect(() => {
     if (!activeRunId) return
@@ -163,7 +168,9 @@ export function MonitoringTab() {
     kl: m.kl_divergence,
   }))
 
-  const isGrpo = (runData?.stage ?? '').endsWith('grpo')
+  const mode = usePolicyCatalog()(currentMetrics?.native_algorithm ?? runData?.config?.grpo_algorithm)?.mode ?? 'rollout'
+  const isKD = runData?.stage==='distillation'
+  const isGrpo = (runData?.stage ?? '').endsWith('grpo') && mode === 'rollout'
   const totalSteps = runData?.total_steps ?? 0
   const step = currentMetrics?.step ?? 0
   const progress = totalSteps > 0 ? Math.min(100, (step / totalSteps) * 100) : 0
@@ -207,6 +214,9 @@ export function MonitoringTab() {
                 {t(`status.${runData?.status ?? 'initializing'}`)}
               </Badge>
               <span className="font-mono text-sm">{runData?.run_id ?? activeRunId}</span>
+              {isKD && runData?.process_running && <Button variant="destructive" size="sm" disabled={stop.isPending}
+                onClick={()=>stop.mutate(activeRunId,{onSuccess:()=>void refetch()})}>{t('button.stop_training')}</Button>}
+              {isKD && stop.error && <p role="alert">{String(stop.error)}</p>}
             </div>
             <div className="text-sm text-muted-foreground">
               {t('status.step')} {step}{totalSteps > 0 ? `/${totalSteps}` : ''}
@@ -270,6 +280,19 @@ export function MonitoringTab() {
         </div>
       )}
 
+      {currentMetrics?.preference_accuracy != null && <p className="text-sm tabular-nums">
+        {currentMetrics.native_algorithm?.toUpperCase()} · Pair accuracy {(100 * currentMetrics.preference_accuracy).toFixed(1)}% · Δ {currentMetrics.preference_gap?.toFixed(4)}
+      </p>}
+      {currentMetrics?.token_agreement != null && <p className="text-sm tabular-nums">
+        KL {currentMetrics.kl_divergence?.toFixed(4)} · {i18n.language.startsWith('ru')?'Совпадение top-1':'Top-1 agreement'} {(currentMetrics.token_agreement*100).toFixed(1)}%
+      </p>}
+      {currentMetrics?.probe_before != null && <p className="text-sm tabular-nums">
+        {i18n.language.startsWith('ru')?'KL на первых промптах обучения (до → после)':'KL on initial training prompts (before → after)'} · {currentMetrics.probe_before.toFixed(4)} → {currentMetrics.probe_after?.toFixed(4)??'…'}
+      </p>}
+      {currentMetrics?.adalora_active_rank!=null&&<p className="text-sm">AdaLoRA · {i18n.language.startsWith('ru')?'Средний активный ранг':'Mean active rank'} {currentMetrics.adalora_active_rank.toFixed(2)}</p>}
+      <PolicyReport metrics={currentMetrics} />
+      <NGUMetrics data={currentMetrics?.ngu} />
+      <TrainingProfiler profile={currentMetrics?.training_profile} showLimit={mode === 'rollout'} />
       {/* Loss / reward chart */}
       <Card>
         <CardHeader className="pb-2">
@@ -314,7 +337,7 @@ export function MonitoringTab() {
         <div className="grid grid-cols-2 gap-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm">{isGrpo && hasReward ? t('metrics.kl') : t('training.learning_rate')}</CardTitle>
+              <CardTitle className="text-sm">{(isGrpo && hasReward) || isKD ? t('metrics.kl') : t('training.learning_rate')}</CardTitle>
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={200}>
@@ -322,7 +345,7 @@ export function MonitoringTab() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                   <XAxis dataKey="step" tick={{ fontSize: 10 }} stroke="var(--color-muted-foreground)" />
                   <YAxis tick={{ fontSize: 10 }} stroke="var(--color-muted-foreground)" />
-                  <Line type="monotone" dataKey={isGrpo && hasReward ? 'kl' : 'lr'} stroke="var(--color-muted-foreground)" strokeWidth={1.5} dot={false} />
+                  <Line type="monotone" dataKey={(isGrpo && hasReward) || isKD ? 'kl' : 'lr'} stroke="var(--color-muted-foreground)" strokeWidth={1.5} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </CardContent>
@@ -374,7 +397,7 @@ export function MonitoringTab() {
         </Card>
       )}
 
-      {isGrpo && <GRPOSamplesCard runId={activeRunId} />}
+      {(isGrpo || mode === 'online') && <GRPOSamplesCard runId={activeRunId} />}
       <RunLogsCard runId={activeRunId} />
     </div>
   )

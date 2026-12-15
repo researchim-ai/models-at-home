@@ -17,11 +17,15 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from backend.services.pipelines.stages import stage_for
+from backend.services.optimizer_methods import normalize as normalize_optimizer, comparison
+from backend.services.peft_methods import run_summary
 from backend.services.posttraining import objective
-from backend.routes.policy import SecondaryReward, VisionReward, ObjectiveId, validate_native_policy
+from backend.services.rewards.recipe import Recipe
+from backend.routes.policy import PolicySettings, validate_holdout, SecondaryReward, VisionReward, ObjectiveId, apply_policy_defaults, validate_native_policy
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
+from backend.services.vision_components import VisionComponent, validate_component
 from backend.services.vlm_environment import python_command as vlm_python
 
 router = APIRouter()
@@ -34,8 +38,10 @@ OUTPUT_DIR = PROJECT_ROOT / "out"
 _vlm_state: dict = {"model": None, "processor": None, "path": None}
 
 
-class VLMTrainingRequest(BaseModel):
+class VLMTrainingRequest(PolicySettings):
+    vision_component: VisionComponent | None = None
     model_config = ConfigDict(allow_inf_nan=False)
+    optimizer: Literal['adamw', 'galore', 'adafactor', 'muon'] = 'adamw'
     research_diagnostics: bool = False
     stage: Literal["vlm_pretrain", "vlm_sft", "vlm_grpo"] = "vlm_sft"
     model_path: str = ""
@@ -51,6 +57,7 @@ class VLMTrainingRequest(BaseModel):
     resume_from_checkpoint: str = ""
     resumed_from_run: str = ""
     batch_size: int = Field(default=2, gt=0)
+    seed: int = Field(default=42, ge=0, le=2**32-1)
     learning_rate: float = Field(default=2e-5, gt=0)
     max_steps: int = Field(default=500, ge=0)
     num_epochs: int = Field(default=1, gt=0)
@@ -78,19 +85,21 @@ class VLMTrainingRequest(BaseModel):
     lora_target_modules: list[str] = []
     lora_modules_to_save: list[str] = []
     data_base_dir: str = ''
-    val_data_path: str = ''
-    eval_steps: int = Field(default=0, ge=0)
     vlm_columns: dict = {}
     min_pixels: int | None = Field(default=None, gt=0)
     max_pixels: int | None = Field(default=None, gt=0)
     training_backend: Literal['transformers', 'unsloth'] = 'transformers'
+    preference_beta: float | None = Field(default=None, gt=0, le=100)
+    preference_margin: float | None = Field(default=None, ge=0, le=100)
     grpo_algorithm: ObjectiveId = 'grpo'
+    grpo_scoring_batch_size: int = Field(default=1, ge=1, le=4)
     grpo_group_size: int = Field(default=4, ge=2, le=64)
     grpo_max_new_tokens: int = Field(default=256, gt=0)
     grpo_temperature: float = Field(default=1.0, gt=0, le=2)
     grpo_kl_weight: float = Field(default=0.04, ge=0)
     grpo_clip_eps_low: float = Field(default=0.2, gt=0, lt=1)
     grpo_clip_eps_high: float = Field(default=0.2, gt=0)
+    grpo_reward_recipe: Recipe | None = None
     grpo_secondary_reward: SecondaryReward | None = None
     grpo_reward_fn: VisionReward = 'exact_match'
     grpo_max_refill_rounds: int = Field(default=3, ge=0, le=100)
@@ -108,9 +117,7 @@ class VLMTrainingRequest(BaseModel):
     @classmethod
     def normalize_aliases(cls, values):
         values = dict(values)
-        if isinstance(values.get('grpo_algorithm'), str) and objective(values['grpo_algorithm']).base == 'dapo':
-            values.setdefault('grpo_kl_weight', 0.0)
-            values.setdefault('grpo_clip_eps_high', 0.28)
+        apply_policy_defaults(values, vision=True)
         if "lora_r" in values:
             values["lora_rank"] = values["lora_r"]
         elif "lora_rank" in values:
@@ -243,6 +250,8 @@ def list_vlm_runs():
                 pass
 
         runs.append({
+            "optimizer_stats": comparison(config, metrics),
+            "adapter": run_summary(config, metrics),
             "run_id": d.name,
             "process_running": processes.is_running(d),
             "stage": config.get("stage", "vlm_sft"),
@@ -439,6 +448,7 @@ def _resolve_existing_path(value: str, *, label: str) -> str:
 
 
 def _normalize_and_validate_vlm_config(config: dict) -> None:
+    validate_component(config, PROJECT_ROOT)
     if len(config.get('gpu_ids', [])) > 1:
         raise ValueError('VLM currently supports a single selected GPU; distributed VLM training is not implemented')
     if config.get('min_pixels') and config.get('max_pixels') and config['min_pixels'] > config['max_pixels']:
@@ -451,10 +461,8 @@ def _normalize_and_validate_vlm_config(config: dict) -> None:
         validate_native_policy(config)
         if config.get('grpo_overlong_buffer', 0) > config['grpo_max_new_tokens']:
             raise ValueError('grpo_overlong_buffer must not exceed completion budget')
-        if config.get('seq_len', 2048) <= config.get('grpo_max_new_tokens', 256):
+        if objective(config['grpo_algorithm']).mode in ('online', 'rollout') and config.get('seq_len', 2048) <= config.get('grpo_max_new_tokens', 256):
             raise ValueError('seq_len must exceed grpo_max_new_tokens to leave room for image and prompt')
-        if config.get('val_data_path'):
-            raise ValueError('VLM GRPO validation is not implemented; use a separate evaluation run')
     if config.get("resume_from_checkpoint"):
         config["resume_from_checkpoint"] = _resolve_existing_path(config["resume_from_checkpoint"], label="checkpoint")
         if config.get('stage') == 'vlm_grpo':
@@ -474,16 +482,23 @@ def _normalize_and_validate_vlm_config(config: dict) -> None:
     config['data_base_dir'] = _resolve_existing_path(config['data_base_dir'], label='image base directory') if config.get('data_base_dir') else str(Path(resolved_data).parent)
     if config.get('val_data_path'):
         config['val_data_path'] = _resolve_existing_path(config['val_data_path'], label='validation dataset')
+    if config.get('stage') == 'vlm_grpo':
+        validate_holdout(config)
     if config.get('assistant_only_loss') is None:
         config['assistant_only_loss'] = config.get('stage') != 'vlm_pretrain'
     if config.get('freeze_vision_tower') is None:
         config['freeze_vision_tower'] = config.get('stage') == 'vlm_pretrain'
 
     if config.get('architecture') == 'blueprint_vlm':
+        if config.get('val_data_path') == config['data_path']:
+            raise ValueError('Holdout must differ from training dataset')
+        normalize_optimizer(config)
+        if config.get('peft_variant','lora')!='lora':
+            raise ValueError('Advanced adapters require a Hugging Face model')
         from backend.services.blueprint_multimodal import normalize
         config['tuning_method'] = config.get('tuning_method') or ('lora' if config.get('use_lora', True) else 'full')
         normalize(config, PROJECT_ROOT, task='vlm')
-        config['freeze_vision_tower'] = False
+        config['freeze_vision_tower'] = (config.get('vision_component') or {}).get('frozen', False)
         config['freeze_projector'] = False
         config['freeze_language_model'] = False
         config['use_lora'] = False
@@ -516,6 +531,10 @@ def _normalize_and_validate_vlm_config(config: dict) -> None:
     config["lr_schedule"] = config.get("lr_schedule") or config.get("lr_scheduler") or "cosine"
     config["seq_len"] = int(config.get("seq_len") or 2048)
     config["num_epochs"] = int(config.get("num_epochs") or config.get("epochs") or 1)
+
+    from backend.services.peft_methods import normalize
+    normalize(config)
+    normalize_optimizer(config)
 
 
 def _raise_if_exited_early(proc: subprocess.Popen, run_dir: Path) -> None:

@@ -1,3 +1,7 @@
+import { OptimizerComparison } from '@/features/training/OptimizerComparison'
+import { AdapterComparison } from '@/features/training/AdapterComparison'
+import { PolicyComparison } from '@/features/training/PolicyComparison'
+import { usePolicyCatalog } from '@/features/training/preferences'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,9 +36,11 @@ function HistoryRunCard({ run, onNavigate }: { run: TrainingRun; onNavigate: (ta
   const checkpoints = run.checkpoints ?? []
   const finalModelPath = run.final_model_path
   const nativeGrpo = run.stage === 'grpo' && run.config?.llm_grpo_worker_version === 1
+  const findPolicy = usePolicyCatalog()
+  const generated = nativeGrpo && ['rollout', 'online'].includes(findPolicy(run.config?.grpo_algorithm)?.mode ?? 'rollout')
   const [resumeSteps,setResumeSteps] = useState(Math.max(run.total_steps ?? 0,run.current_step ?? 0)+100)
   const [resumePrompts,setResumePrompts] = useState(run.config?.grpo_max_prompts ?? 1000)
-  const canResume = !run.process_running && checkpoints.length > 0 && !['running', 'training', 'starting', 'initializing', 'building_model', 'resumed'].includes(run.status) && (nativeGrpo || (run.status !== 'completed' && run.stage !== 'grpo'))
+  const canResume = run.config?.peft_variant!=='adalora' && !run.process_running && checkpoints.length > 0 && !['running', 'training', 'starting', 'initializing', 'building_model', 'resumed'].includes(run.status) && (nativeGrpo || (run.status !== 'completed' && run.stage !== 'grpo'))
 
   const handleMonitor = () => {
     setActiveRunId(run.run_id)
@@ -48,7 +54,7 @@ function HistoryRunCard({ run, onNavigate }: { run: TrainingRun; onNavigate: (ta
   }
   const handleResume = async () => {
     try {
-      const r = await continueMutation.mutateAsync(nativeGrpo ? {runId:run.run_id,max_steps:resumeSteps,max_prompts:resumePrompts !== run.config?.grpo_max_prompts ? resumePrompts : undefined} : run.run_id)
+      const r = await continueMutation.mutateAsync(nativeGrpo ? {runId:run.run_id,max_steps:resumeSteps,max_prompts:generated && resumePrompts !== run.config?.grpo_max_prompts ? resumePrompts : undefined} : run.run_id)
       setActiveRunId(r.run_id)
       onNavigate('monitoring')
       toast.success(t('status.running'))
@@ -65,7 +71,7 @@ function HistoryRunCard({ run, onNavigate }: { run: TrainingRun; onNavigate: (ta
             {expanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
             <Badge variant={statusColor(run.status) as any}>{t(`status.${run.status}`)}</Badge>
             <span className="font-mono text-sm truncate">{run.experiment_name || run.run_id.slice(0, 8)}</span>
-            <span className="text-xs text-muted-foreground">{t(`stage.${run.stage}`)}</span>
+            <span className="text-xs text-muted-foreground">{run.adapter&&run.adapter.name+' · '}{run.stage === 'distillation' ? (russian?'Дистилляция':'Distillation') : run.stage === 'grpo' && run.config?.grpo_algorithm ? run.config.grpo_algorithm.replaceAll('_', ' ').toUpperCase() : t(`stage.${run.stage}`)}</span>
           </button>
           <span className="text-xs text-muted-foreground shrink-0">
             {t('status.step')} {run.current_step}/{run.total_steps}
@@ -112,9 +118,9 @@ function HistoryRunCard({ run, onNavigate }: { run: TrainingRun; onNavigate: (ta
               </Button>
               {nativeGrpo && <Label className="space-y-1 text-xs">{russian ? 'Шагов всего' : 'Target total steps'}<Input aria-label="GRPO resume target steps" type="number" min={(run.current_step ?? 0)+1}
                 className="w-32" value={resumeSteps} onChange={event=>setResumeSteps(Number(event.target.value))} /></Label>}
-              {nativeGrpo && <Label className="space-y-1 text-xs">{russian ? 'Бюджет промптов' : 'Total prompt budget'}<Input aria-label="GRPO resume prompt budget" title="Total generation budget, including prompts already processed" type="number" min={1}
+              {generated && <Label className="space-y-1 text-xs">{russian ? 'Бюджет промптов' : 'Total prompt budget'}<Input aria-label="GRPO resume prompt budget" title="Total generation budget, including prompts already processed" type="number" min={1}
                 className="w-32" value={resumePrompts} onChange={event=>setResumePrompts(Number(event.target.value))} /></Label>}
-              <Button variant="outline" size="sm" onClick={handleResume} disabled={!canResume || continueMutation.isPending || (nativeGrpo && (resumeSteps <= (run.current_step ?? 0) || resumePrompts < 1))}>
+              <Button variant="outline" size="sm" onClick={handleResume} disabled={!canResume || continueMutation.isPending || (nativeGrpo && (resumeSteps <= (run.current_step ?? 0) || (generated && resumePrompts < 1)))}>
                 <Play className="h-3.5 w-3.5" />
                 {t('history.continue')}
               </Button>
@@ -149,6 +155,9 @@ export function HistoryTab({ onNavigate }: { onNavigate: (tab: string) => void }
 
   return (
     <div className="space-y-3">
+      <PolicyComparison runs={runs}/>
+      <OptimizerComparison runs={runs}/>
+      <AdapterComparison runs={runs} stage="sft"/>
       {isLoading && <div className="text-muted-foreground text-sm">{t('common.loading')}</div>}
       {runs.length === 0 && !isLoading && (
         <div className="text-muted-foreground text-sm py-8 text-center">

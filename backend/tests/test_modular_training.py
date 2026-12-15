@@ -44,3 +44,34 @@ from backend.services.posttraining import catalog
 assert catalog()
 assert not {'torch', 'transformers', 'unsloth'}.intersection(sys.modules)
 """], cwd=Path(__file__).resolve().parents[2], check=True)
+
+
+@pytest.mark.parametrize('name', REGISTRY)
+def test_policy_execution(name):
+    """Run the actual native loss and a CPU backward pass on a masked group."""
+    from types import SimpleNamespace
+    import torch
+
+    from backend.services.trainers.policy import native_config
+
+    policy = REGISTRY[name]
+    rl = native_config(dict(grpo_algorithm=name, grpo_group_size=4, grpo_max_new_tokens=8,
+                            grpo_temperature=1., grpo_clip_eps_low=.2, grpo_clip_eps_high=policy.clip_high,
+                            grpo_kl_weight=policy.text_kl))
+    scores = torch.tensor([0., 1., 1., 3.], requires_grad=True)
+    advantage = policy.advantages(scores, rl)
+    assert not advantage.requires_grad
+    torch.testing.assert_close(scores.detach(), torch.tensor([0., 1., 1., 3.]))
+    logps = torch.full((4, 3), -1., requires_grad=True)
+    mask = torch.ones_like(logps)
+    mask[0, -1] = 0
+    batch = SimpleNamespace(action_log_probs=logps.detach(), advantages=advantage[:, None],
+                            action_mask=mask, log_probs_ref=logps.detach())
+    kwargs = {}
+    if policy.base == 'sdpo':
+        kwargs.update(teacher_log_probs=logps.detach() + .1, distillation_mask=torch.ones(4))
+    loss, metrics = policy.loss(None, rl)(logps, batch, **kwargs)
+    assert loss.ndim == 0 and torch.isfinite(loss) and hasattr(metrics, 'get')
+    loss.backward()
+    assert torch.isfinite(logps.grad).all() and logps.grad.abs().sum() > 0
+    assert logps.grad[0, -1] == 0

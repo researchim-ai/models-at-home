@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { FlaskConical } from 'lucide-react'
+import { library } from '../rewards/library'
+import { RewardLab } from '../rewards/RewardLab'
+import type { RewardRecipe } from '@/api/endpoints/pipelines'
 import type { RewardScores, SecondaryReward } from '@/api/endpoints/pipelines'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -12,10 +16,11 @@ interface RewardProps {
   value: string
   native?: boolean
   secondary?: SecondaryReward
-  onChange: (value: string, mix?: SecondaryReward) => void
+  recipe?: RewardRecipe
+  onChange: (value: string, mix?: SecondaryReward, recipe?: RewardRecipe) => void
 }
 
-export function RewardSelect({ kind, value, native = true, secondary, onChange }: RewardProps) {
+export function RewardSelect({ kind, value, native = true, secondary, recipe, onChange }: RewardProps) {
   const ru = useTranslation().i18n.language.startsWith('ru')
   const query = useQuery({
     queryKey: ['training', 'rewards', kind],
@@ -23,9 +28,11 @@ export function RewardSelect({ kind, value, native = true, secondary, onChange }
     staleTime: 60_000,
   })
   const choices = Array.isArray(query.data) ? query.data : []
+  const rules = library((a,b) => ru ? a : b, choices)
   const current = choices.find(item => item.id === value)
   const alternatives = choices.filter(item => item.mixable && item.id !== value)
   const mix = alternatives.find(item => item.id === secondary?.id)
+  const [open, setOpen] = useState(false)
   const [reference, setReference] = useState('')
   const [answer, setAnswer] = useState('')
   const example = { primary: value, secondary, reference, answer }
@@ -41,7 +48,25 @@ export function RewardSelect({ kind, value, native = true, secondary, onChange }
       setPreview({ key, error: String(error) })
     } finally { setBusy(false) }
   }
+  const editor = <>
+    {native && <Button type="button" className="w-full" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <FlaskConical className="size-4 text-primary"/> {recipe ? (ru ? 'Изменить формулу' : 'Edit formula') : 'Reward Lab'}
+    </Button>}
+    {native && open && <RewardLab kind={kind} choices={choices} primary={value} secondary={secondary}
+      recipe={recipe} close={() => setOpen(false)} apply={next => { onChange('exact_match', undefined, next); setOpen(false) }} />}
+  </>
+  if (recipe) return <div className="rounded-lg border p-2 text-xs space-y-2">
+    <strong>Reward Lab · {recipe.terms.length}{recipe.neural && ' + Neural RM'}</strong>
+    {recipe.terms.map(term => <div key={term.id} className="flex justify-between gap-1">
+      <span className="break-words min-w-0">{rules.find(r => r.id === term.id)?.name ?? term.id}{term.param && <small className="block truncate text-muted-foreground" title={term.param}>{term.param}</small>}</span>
+      <span className={term.weight < 0 ? 'text-destructive' : 'text-success'}>{term.weight > 0 ? '+' : ''}{term.weight}</span>
+    </div>)}
+    {!native && <p role="alert" className="text-warning">{ru ? 'Выберите одно устройство и отключите pure FP16.' : 'Select one device and disable pure FP16.'}</p>}
+    {editor}
+    <button className="underline" type="button" onClick={() => onChange('exact_match')}>{ru ? 'Вернуться к Exact Match' : 'Reset to Exact Match'}</button>
+  </div>
   return <>
+    {editor}
     <Select aria-label={kind.toUpperCase() + ' GRPO reward'} value={value}
       onChange={event => onChange(event.target.value)}
       options={[

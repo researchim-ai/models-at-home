@@ -164,6 +164,12 @@ def _repo_zeropower_via_newtonschulz(
 class MuonWithAuxAdam(Optimizer):
     """MuonWithAuxAdam adapted from @Muon, extended for DeepSpeed ZeRO modes."""
 
+    def _update_scale(self, update):
+        rows, cols = update.shape[-2:]
+        if self.adjust_lr_fn == "match_rms_adamw":
+            return 0.2 * math.sqrt(max(rows, cols))
+        return math.sqrt(max(1.0, rows / cols))
+
     def __init__(
         self,
         params: Iterable[torch.nn.Parameter],
@@ -179,7 +185,7 @@ class MuonWithAuxAdam(Optimizer):
         muon_ns_coefficients: tuple[float, float, float] = (3.4445, -4.775, 2.0315),
         muon_eps: float = 1e-7,
         muon_ns_steps: int = 5,
-        muon_adjust_lr_fn: str | None = None,  # kept for interface compatibility
+        muon_adjust_lr_fn: str | None = None,
         muon_ds_zero_stage: int = 0,
         muon_ds_offload_optimizer: str | None = None,
         muon_ds_offload_param: str | None = None,
@@ -202,6 +208,7 @@ class MuonWithAuxAdam(Optimizer):
             raise ValueError(
                 f"muon_adjust_lr_fn must be one of None|'original'|'match_rms_adamw', got: {muon_adjust_lr_fn}"
             )
+        self.adjust_lr_fn = muon_adjust_lr_fn
         self.muon_ds_zero_stage = int(muon_ds_zero_stage or 0)
         self.muon_ds_offload_optimizer = str(muon_ds_offload_optimizer or "none").lower()
         self.muon_ds_offload_param = str(muon_ds_offload_param or "none").lower()
@@ -399,6 +406,7 @@ class MuonWithAuxAdam(Optimizer):
 
         return {
             "version": 1,
+            "group_lrs": [float(group["lr"]) for group in self.param_groups],
             "muon_hyper": dict(self._muon_group_cfg),
             "adamw_hyper": dict(self._adamw_group_cfg),
             "muon_state_by_name": muon_state,
@@ -406,6 +414,9 @@ class MuonWithAuxAdam(Optimizer):
         }
 
     def load_state_dict(self, state_dict):
+        # Schedulers restore their counters independently of the optimizer LR.
+        for group, lr in zip(self.param_groups, state_dict.get("group_lrs", ())):
+            group["lr"] = float(lr)
         muon_state = state_dict.get("muon_state_by_name", {}) or {}
         adamw_state = state_dict.get("adamw_state_by_name", {}) or {}
 
@@ -514,8 +525,13 @@ class MuonWithAuxAdam(Optimizer):
 
     @torch.no_grad()
     def _step_distributed(self) -> None:
-        cfg_m = self._muon_group_cfg
-        cfg_a = self._adamw_group_cfg
+        # ZeRO replaces tensors, but the scheduler still updates the live groups.
+        cfg_m = self._muon_group_cfg.copy()
+        cfg_a = self._adamw_group_cfg.copy()
+        for group in self.param_groups:
+            if "use_muon" in group:
+                cfg = cfg_m if group["use_muon"] else cfg_a
+                cfg["lr"] = group["lr"]
 
         t_gather = 0.0
         t_ns = 0.0
@@ -568,7 +584,7 @@ class MuonWithAuxAdam(Optimizer):
                         eps=float(cfg_m["eps"]),
                     )
                     t_ns += time.perf_counter() - tns0
-                    update *= math.sqrt(max(1.0, update.size(-2) / update.size(-1)))
+                    update *= self._update_scale(update)
 
                     if mom_work.data_ptr() != momentum_buf.data_ptr():
                         momentum_buf.copy_(mom_work.to(momentum_buf.device))
@@ -745,7 +761,7 @@ class MuonWithAuxAdam(Optimizer):
                             eps=eps,
                         )
                         t_ns += time.perf_counter() - tns0
-                        update *= math.sqrt(max(1.0, update.size(-2) / update.size(-1)))
+                        update *= self._update_scale(update)
 
                         if mom_work.data_ptr() != momentum_buf.data_ptr():
                             momentum_buf.copy_(mom_work.to(momentum_buf.device))

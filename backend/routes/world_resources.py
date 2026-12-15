@@ -22,7 +22,10 @@ class ResourceRequest(BaseModel):
 
 def config(req):
     if req.model_id in ('latent_gru','rssm'):
-        try:c=WorldRequest(**{**req.config,'architecture':req.model_id}).model_dump()
+        try:
+            from backend.services.vision_components import validate_component
+            c=WorldRequest(**{**req.config,'architecture':req.model_id}).model_dump()
+            validate_component(c, PROJECT_ROOT)
         except ValueError as exc:raise HTTPException(422,str(exc))
         for field in ('dataset_path','val_data_path','resume_from_checkpoint','output_dir'):
             if c.get(field):

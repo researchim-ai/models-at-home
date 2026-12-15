@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const driver = vi.hoisted(() => ({ listContainers: vi.fn(), listImages: vi.fn(), getContainer: vi.fn(), stop: vi.fn(), remove: vi.fn() }))
+const driver = vi.hoisted(() => ({ listContainers: vi.fn(), listImages: vi.fn(), getContainer: vi.fn(), stop: vi.fn(), remove: vi.fn(), changes: vi.fn() }))
 vi.mock('dockerode', () => ({ default: class {
   listContainers = driver.listContainers
   listImages = driver.listImages
@@ -10,7 +10,7 @@ import { DockerManager } from '../../electron/docker'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  driver.getContainer.mockReturnValue({ stop: driver.stop, remove: driver.remove })
+  driver.getContainer.mockReturnValue({ stop: driver.stop, remove: driver.remove, changes: driver.changes })
 })
 
 it('does not delete a container with a similar name', async () => {
@@ -36,4 +36,11 @@ it('does not treat the legacy Streamlit image as a ready Electron API backend', 
   expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(false)
   driver.listImages.mockResolvedValue([{ Labels: { 'com.modelsathome.studio.backend-schema': '2' } }])
   expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(true)
+})
+
+it('preserves legacy container results that have no persistent mount', async () => {
+  driver.listContainers.mockResolvedValue([{Id:'old',Names:['/mah-studio-backend'],State:'exited',Labels:{'com.modelsathome.studio':'1'}}])
+  driver.changes.mockResolvedValueOnce([{Kind:1,Path:'/app/.jepa/run/encoder.safetensors'}])
+  await expect(new DockerManager('/tmp/runtime').ensureContainerRemoved()).rejects.toThrow('/app/.jepa')
+  expect(driver.remove).not.toHaveBeenCalled()
 })

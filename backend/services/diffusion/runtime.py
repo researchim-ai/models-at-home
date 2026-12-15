@@ -9,6 +9,7 @@ import shutil
 import torch
 import torch.nn.functional as F
 from backend.paths import atomic_json
+from . import transport
 from backend.services.diffusion.catalog import model_info
 from backend.services.diffusion.models import ImageDenoiser,MaskedTextModel,masked_loss,sample_text,sample_images,schedule,create_native
 from backend.services.diffusion.data import image_rows,load_image,text_rows,text_batch
@@ -58,15 +59,23 @@ def load_pipeline(c,dev):
     return pipe
 
 
-def load_export(c,model):
+def export_config(c):
+    folder = Path(c['model_path'])
+    meta = folder / 'diffusion.json'
+    if not meta.is_file() or not (folder / 'model.safetensors').is_file():
+        raise ValueError('A complete trained native export is required for generation')
+    saved = json.loads(meta.read_text())
+    if saved.get('model_id') != c['model_id'] or saved.get('config', {}).get('model_id') != c['model_id']:
+        raise ValueError('Export belongs to another diffusion architecture')
+    return saved['config']
+
+
+def load_export(c):
     from safetensors.torch import load_file
-    meta=Path(c['model_path'])/'diffusion.json'
-    if meta.is_file():
-        saved=json.loads(meta.read_text())
-        if saved['model_id']!=c['model_id']:raise ValueError('Export belongs to another diffusion architecture')
-        model.load_state_dict(load_file(str(meta.parent/'model.safetensors')))
-        return saved
-    raise ValueError('Select a trained native diffusion export')
+    config = export_config(c)
+    model = create_native(config)
+    model.load_state_dict(load_file(str(Path(c['model_path']) / 'model.safetensors')))
+    return model, config
 
 
 def validation_data(c, training):
@@ -95,11 +104,15 @@ def evaluate_native(model,rows,c,dev):
     generator=torch.Generator(device=dev).manual_seed(c['seed'])
     was_training=model.training;model.eval();total=0.;count=0
     try:
-        if images:_,alpha=schedule(dev,c.get('noise_schedule','linear'))
+        if images and c['model_id'] not in transport.METHODS:_,alpha=schedule(dev,c.get('noise_schedule','linear'))
         for start in range(0,len(rows),c['batch_size']):
             selected=rows[start:start+c['batch_size']]
             if images:
                 clean=torch.stack([load_image(row['image'],c['image_size']) for row in selected]).to(dev)
+                if c['model_id'] in transport.METHODS:
+                    total += transport.loss(c['model_id'], model, clean, generator).item() * len(selected)
+                    count += len(selected)
+                    continue
                 noise=torch.randn(clean.shape,device=dev,generator=generator)
                 t=torch.randint(0,1000,(len(selected),),device=dev,generator=generator)
                 a=alpha[t,None,None,None]
@@ -115,11 +128,17 @@ def evaluate_native(model,rows,c,dev):
     finally:model.train(was_training)
 
 
+def validation_metric(info):
+    if info['id'] in transport.METHODS:
+        return transport.METHODS[info['id']][2]
+    return 'fixed_noise_mse' if info['kind']=='image' else 'fully_masked_token_ce'
+
+
 def probe(c):
     dev=device(c);info=model_info(c['model_id']);checks=[]
     if c['operation']=='train':
         if info['kind']=='image':
-            rows=image_rows(c['dataset_path'],c['image_size'],info['family']!='native_ddpm')
+            rows=image_rows(c['dataset_path'],c['image_size'],bool(info['repo_id']))
         else:
             tokenizer=None
             if info['family']=='llada':
@@ -129,14 +148,11 @@ def probe(c):
             rows=text_rows(c['dataset_path'],c['seq_len'],tokenizer)
         validation,_=validation_data(c,rows)
         checks.append(f'{len(rows)} training examples validated')
-        checks.append(f'{len(validation)} held-out examples; fixed-noise MSE / fully masked token CE; first 64 at most' if validation else 'No held-out dataset selected; training loss alone does not measure generalization')
+        checks.append(f'{len(validation)} held-out examples; {validation_metric(info)}; first 64 at most' if validation else 'No held-out dataset selected; training loss alone does not measure generalization')
     else:
         if info['repo_id']:local_source(c)
         else:
-            folder=Path(c['model_path'])
-            if not (folder/'diffusion.json').is_file() or not (folder/'model.safetensors').is_file():raise ValueError('A complete trained native export is required for generation')
-            saved=json.loads((folder/'diffusion.json').read_text())
-            if saved.get('model_id')!=c['model_id']:raise ValueError('Export belongs to another diffusion architecture')
+            export_config(c)
     if info['repo_id']:
         source=Path(local_source(c))
         if c['adapter_path'] and not Path(c['adapter_path']).is_dir():raise ValueError('LoRA directory does not exist')
@@ -166,7 +182,7 @@ def train(c,metrics):
     if dev.type=='cuda':torch.cuda.reset_peak_memory_stats(dev)
     output=Path(c['output_dir']);output.mkdir(parents=True,exist_ok=True)
     pipe=None;tokenizer=None;mask_id=258;pad=259
-    if family=='native_ddpm':model=create_native(c);rows=image_rows(c['dataset_path'],c['image_size'])
+    if info['kind']=='image' and not info['repo_id']:model=create_native(c);rows=image_rows(c['dataset_path'],c['image_size'])
     elif info['kind']=='text':
         model,tokenizer,mask_id,pad=load_text(c,dev);rows=text_rows(c['dataset_path'],c['seq_len'],tokenizer)
         if info['repo_id'] and c['tuning_method']=='lora':
@@ -216,7 +232,9 @@ def train(c,metrics):
         torch.set_rng_state(state['rng'])
         if dev.type=='cuda' and state['cuda_rng'] is not None:torch.cuda.set_rng_state_all(state['cuda_rng'])
         if start>=c['max_steps']:raise ValueError('Resume max steps must exceed checkpoint step')
-    beta,alpha=schedule(dev,c.get('noise_schedule','linear'));begin=time.monotonic()
+    if family=='native_ddpm':
+        _,alpha=schedule(dev,c.get('noise_schedule','linear'))
+    begin=time.monotonic()
     parameters=sum(p.numel() for p in model.parameters())
     trainable=sum(p.numel() for p in model.parameters() if p.requires_grad)
     def save(destination,step):
@@ -241,7 +259,9 @@ def train(c,metrics):
             loss=masked_loss(model,ids,eligible,attention,mask_id)
         else:
             images=torch.stack([load_image(row['image'],c['image_size']) for row in selected]).to(dev)
-            if pipe:
+            if family in transport.METHODS:
+                loss=transport.loss(family,model,images)
+            elif pipe:
                 with torch.no_grad():
                     images=pipe.vae.encode(images).latent_dist.sample()*pipe.vae.config.scaling_factor
                     tokens=pipe.tokenizer([r['caption'] for r in selected],padding='max_length',max_length=pipe.tokenizer.model_max_length,truncation=True,return_tensors='pt').input_ids.to(dev)
@@ -256,7 +276,8 @@ def train(c,metrics):
                 noise=torch.randn_like(images);t=torch.randint(0,1000,(len(selected),),device=dev)
                 a=alpha[t,None,None,None];noisy=a.sqrt()*images+(1-a).sqrt()*noise
                 prediction=model(noisy,t);target=noise
-            loss=F.mse_loss(prediction.float(),target.float())
+            if family not in transport.METHODS:
+                loss=F.mse_loss(prediction.float(),target.float())
         if not torch.isfinite(loss):raise ValueError('Non-finite diffusion loss')
         loss.backward();norm=torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
         if not torch.isfinite(norm):raise ValueError('Non-finite diffusion gradients')
@@ -268,7 +289,7 @@ def train(c,metrics):
         elapsed=time.monotonic()-begin
         atomic_json(metrics,dict(status='running',stage='diffusion',current_step=current,total_steps=c['max_steps'],loss_history=losses,
             current_loss=losses[-1],validation_history=validation_history,validation_examples=len(validation),
-            validation_metric=('fixed_noise_mse' if info['kind']=='image' else 'fully_masked_token_ce') if validation else None,elapsed_seconds=elapsed,parameters=parameters,trainable_parameters=trainable,device=str(dev),
+            validation_metric=validation_metric(info) if validation else None,elapsed_seconds=elapsed,parameters=parameters,trainable_parameters=trainable,device=str(dev),
             gpu_name=torch.cuda.get_device_name(dev) if dev.type=='cuda' else None,
             peak_allocated_gib=torch.cuda.max_memory_allocated(dev)/2**30 if dev.type=='cuda' else 0.,
             peak_reserved_gib=torch.cuda.max_memory_reserved(dev)/2**30 if dev.type=='cuda' else 0.,
@@ -304,9 +325,8 @@ def generate(c,output):
     dev=device(c);info=model_info(c['model_id']);folder=Path(output);folder.mkdir(parents=True,exist_ok=True)
     if info['kind']=='text':
         if not info['repo_id']:
-            saved=json.loads((Path(c['model_path'])/'diffusion.json').read_text())
-            model=create_native(saved['config']);tokenizer=None;mask_id=258;pad=259
-            load_export(c,model)
+            model, _ = load_export(c)
+            tokenizer=None;mask_id=258;pad=259
         else:model,tokenizer,mask_id,pad=load_text(c,dev)
         if c['adapter_path']:
             from peft import PeftModel
@@ -324,10 +344,15 @@ def generate(c,output):
         if eos is not None and eos in decoded:decoded=decoded[:decoded.index(eos)]
         text=tokenizer.decode(decoded,skip_special_tokens=True) if tokenizer else bytes(t for t in decoded if t<256).decode('utf-8',errors='replace')
         return dict(text=text,tokens=result[0].tolist(),seed=c['seed'])
-    if info['family']=='native_ddpm':
-        saved=json.loads((Path(c['model_path'])/'diffusion.json').read_text())
-        model=create_native(saved['config']).to(dev);load_export(c,model);model.eval()
-        images=sample_images(model,saved['config']['image_size'],c['sampling_steps'],dev,torch.Generator(device=dev).manual_seed(c['seed']),saved['config'].get('noise_schedule','linear'))
+    if not info['repo_id']:
+        model, trained = load_export(c)
+        model.to(dev)
+        model.eval()
+        args = (model, trained['image_size'], c['sampling_steps'], dev, torch.Generator(device=dev).manual_seed(c['seed']))
+        if info['family'] in transport.METHODS:
+            images = transport.sample(info['family'], *args)
+        else:
+            images = sample_images(*args, trained.get('noise_schedule','linear'))
         from PIL import Image
         image=Image.fromarray(((images[0].permute(1,2,0).cpu().numpy()+1)*127.5).astype('uint8'))
     else:

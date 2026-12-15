@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--optimizer', choices=['adamw', 'galore', 'adafactor', 'muon'], default='adamw')
     parser.add_argument('--multi-gpu', action='store_true')
     parser.add_argument('--architecture', choices=['home', 'gpt2', 'home_moe', 'blueprint', 'looped'], default='home')
     parser.add_argument('--cpu', action='store_true', help='Run the offline smoke on CPU, including inference')
@@ -70,6 +71,7 @@ def main():
 
         try:
             settings = {
+                'optimizer': args.optimizer, 'galore_rank': 4,
                 'research_diagnostics': args.architecture in ('blueprint','looped'),
                 'stage': 'pretrain', 'model_type': 'blueprint' if args.architecture == 'looped' else args.architecture, 'model_id': str(tokenizer_dir),
                 'tokenizer_path': str(tokenizer_dir), 'dataset_path': str(data),

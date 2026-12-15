@@ -20,7 +20,7 @@ def inspect(config: dict) -> dict:
         from transformers import AutoConfig, AutoModelForImageTextToText
         from homellm.training.vlm_common import load_vlm_processor
         from homellm.training.vlm_data import _extract_image_refs, _build_messages_from_record, load_image
-        from backend.services.vlm_runtime import adapter_source, runtime_types, record_parts
+        from backend.services.vlm_runtime import adapter_source, runtime_types, record_parts, training_record
     except Exception as exc:
         check('Окружение', 'error', exc)
         return report
@@ -29,7 +29,9 @@ def inspect(config: dict) -> dict:
         try:
             from homellm.training.rl.loss import GRPOLoss, SDPOLoss, compute_advantages
             from homellm.training.rl.experience import ReplayBuffer
-            check('Native GRPO', 'pass', 'homellm.training.rl: собственные GRPOLoss/SDPOLoss, advantages и ReplayBuffer. Предпросмотр показывает эталон reward.')
+            from backend.services.posttraining import objective
+            policy = objective(config.get('grpo_algorithm', 'grpo'))
+            check('Native GRPO', 'pass', f'{policy.label} · {policy.description_ru}')
         except Exception as exc:
             check('Native GRPO', 'error', exc)
     if not torch.cuda.is_available():
@@ -123,6 +125,7 @@ def inspect(config: dict) -> dict:
                         record = json.loads(line)
                         if not isinstance(record, dict):
                             raise ValueError('Ожидается JSON object')
+                        record, targets = training_record(record, config)
                         refs, messages = record_parts(record, field_map=config.get('vlm_columns'))
                         if not refs or not messages:
                             raise ValueError('Не найдены изображения или сообщения; проверьте формат/названия колонок')
@@ -142,7 +145,11 @@ def inspect(config: dict) -> dict:
                             images_for_prompt = [load_image(ref) for ref in refs]
                             text = processor.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
                             prompt_inputs = processor(text=[text], images=[images_for_prompt], return_tensors='pt')
-                            if prompt_inputs['input_ids'].shape[1] + config['grpo_max_new_tokens'] > config['seq_len']:
+                            budget = config['grpo_max_new_tokens']
+                            if targets:
+                                from backend.services.posttraining.preferences import answer_tokens
+                                budget = max(map(len, answer_tokens(processor.tokenizer, targets)))
+                            if prompt_inputs['input_ids'].shape[1] + budget > config['seq_len']:
                                 raise ValueError('Expanded image prompt + completion budget exceeds seq_len')
                         stats['valid_rows'] += 1
                         stats['images_checked'] += len(refs)

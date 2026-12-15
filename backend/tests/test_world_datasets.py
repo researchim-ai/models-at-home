@@ -114,3 +114,30 @@ def test_preview_cannot_read_frames_outside_dataset(client,workspace):
     (root/'train.jsonl').write_text(json.dumps({'frames':['../../../../secret.png'],'actions':[]}))
     response=client.get('/api/world-models/datasets/worlddata_escape/preview')
     assert response.status_code==400 and 'outside' in response.json()['detail']
+
+
+def test_cached_lerobot_to_vla_chunks(client, workspace, source, monkeypatch):
+    import huggingface_hub
+    from backend.services.vla_data import Demonstrations
+    from backend.routes.vla import VLATrainingRequest
+    monkeypatch.setattr(huggingface_hub, 'try_to_load_from_cache', lambda *args, **kw: 'cached')
+    monkeypatch.setattr(huggingface_hub.HfApi, 'dataset_info', lambda *args, **kw: pytest.fail('unexpected network'))
+    output = workspace / 'datasets/world_models/worlddata_test'
+    prepare(config(output), lambda **values: None)
+    url = '/api/vla/demonstrations'
+    request = dict(source=output.name, horizon=3, instruction='Push the T')
+    response = client.post(url, json=request)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result['train'] == result['validation'] == 2
+    params = VLATrainingRequest(**result['config']).model_dump()
+    train = Demonstrations(params['dataset_path'], params)
+    val = Demonstrations(params['val_data_path'], params)
+    assert train.rows[0]['episode_id'] != val.rows[0]['episode_id']
+    assert [r['state'][0] for r in train.rows] == [0, 2]
+    assert train.rows[1]['actions'][:, 0].tolist() == [102, 103, 104]
+    for patch in [dict(horizon=6), dict(source='worlddata_../test'), dict(instruction=' ')]:
+        assert client.post(url, json={**request, **patch}).status_code == 400
+    (output/'validation.jsonl').write_bytes((output/'train.jsonl').read_bytes())
+    assert client.post(url, json=request).status_code == 400
+    assert len(list(output.glob('vla_*'))) == 1

@@ -83,6 +83,8 @@ def test_native_loss_does_not_import_trl(monkeypatch):
 
 
 def test_native_dynamic_sampling_refills_before_optimizer_update():
+    from backend.services.posttraining import objective
+
     class Buffer:
         items = []
         def clear(self): pass
@@ -90,6 +92,7 @@ def test_native_dynamic_sampling_refills_before_optimizer_update():
         def update(self, **kwargs): pass
     trainer = NativeVLMTrainer.__new__(NativeVLMTrainer)
     trainer.config = {'max_steps': 1, 'batch_size': 1, 'gradient_accumulation': 1}
+    trainer.objective = objective('dapo')
     trainer.rl = SimpleNamespace(max_refill_rounds=2)
     trainer.buffer, trainer.sidecars, trainer.metrics = Buffer(), {}, Metrics()
     trainer.step, trainer.attempts = 0, 0

@@ -277,7 +277,12 @@ def apply_vlm_lora(model: Any, config: Dict[str, Any]) -> Any:
 
     target_modules: Any = config.get("lora_target_modules") or "all-linear"
     modules_to_save = config.get("lora_modules_to_save") or None
-    peft_config = LoraConfig(
+    factory = LoraConfig
+    if config.get('peft_variant'):
+        from backend.services.peft_methods import adapter_config
+        from functools import partial
+        factory = partial(adapter_config, config, model)
+    peft_config = factory(
         r=int(config.get("lora_r", 16)),
         lora_alpha=int(config.get("lora_alpha", 16)),
         target_modules=target_modules,

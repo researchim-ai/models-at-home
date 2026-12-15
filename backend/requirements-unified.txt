@@ -27,6 +27,9 @@ nbformat>=5.10,<6
 hydra-core==1.3.2
 omegaconf==2.3.0
 gymnasium[classic-control]>=1.2,<2
+gymnasium-robotics==1.4.2
+# Fetch joint access is incompatible with newer MuJoCo bindings.
+mujoco==3.3.7
 # Studio tests ACT/SmolVLA/PI0 against the shared API, not all upstream extras.
 lerobot==0.7.0
 av==15.1.0

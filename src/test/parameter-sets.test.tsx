@@ -14,6 +14,7 @@ const vlm = { stage: 'vlm_sft', batch_size: 2, max_steps: 100, learning_rate: 2e
 
 afterEach(() => {
   localStorage.removeItem('mah.parameters.v1/vlm/vlm_sft/steps')
+  localStorage.removeItem('mah.parameters.v1/llm/grpo/steps')
   vi.restoreAllMocks()
 })
 
@@ -44,7 +45,7 @@ it('compares saved settings and applies only after confirmation', async () => {
   fireEvent.change(screen.getByLabelText('Saved sets'), { target: { value: 'sample' } })
   expect(apply).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('Apply · 1'))
-  expect(apply).toHaveBeenCalledWith({ batch_size: 2, max_steps: 100, learning_rate: 2e-5 })
+  expect(apply).toHaveBeenCalledWith({ batch_size: 2 })
 })
 
 it('previews the current reward mixture and hides stale scores on weight changes', async () => {
@@ -70,4 +71,71 @@ it('previews the current reward mixture and hides stale scores on weight changes
   fireEvent.change(screen.getByLabelText('Second reward weight'), { target: { value: '60' } })
   expect(screen.queryByText('Total 0.150')).toBeNull()
   client.clear()
+})
+
+it('applies only checked fields and preserves subsequent manual edits on undo', async () => {
+  await i18n.changeLanguage('en')
+  const apply = vi.fn()
+  const view = (batch_size: number, learning_rate: number, max_steps: number) =>
+    <ParameterSets kind="vlm" config={{ ...vlm, batch_size, learning_rate, max_steps }} apply={apply} />
+  const { rerender } = render(view(2, 0.00002, 100))
+  fireEvent.click(screen.getByText('Parameter sets'))
+  fireEvent.change(screen.getByLabelText('Set name'), { target: { value: 'baseline' } })
+  fireEvent.click(screen.getByText('Save current'))
+  rerender(view(4, 0.0001, 200))
+  fireEvent.click(screen.getByText('Clear selection'))
+  expect(screen.getByText('Apply · 0')).toBeDisabled()
+  fireEvent.click(screen.getByText('Select all'))
+  fireEvent.click(screen.getByLabelText('max steps'))
+  fireEvent.click(screen.getByText('Apply · 2'))
+  expect(apply).toHaveBeenLastCalledWith({ batch_size: 2, learning_rate: 0.00002 })
+  rerender(view(2, 0.00002, 200))
+  expect(screen.getByText('Undo apply · 2')).toBeEnabled()
+  rerender(view(7, 0.00002, 200))
+  fireEvent.click(screen.getByText('Undo apply · 1'))
+  expect(apply).toHaveBeenLastCalledWith({ learning_rate: 0.0001 })
+  expect(screen.queryByText(/Undo apply/)).toBeNull()
+})
+
+it('rejects a partial GRPO batch that exceeds the available completions', async () => {
+  await i18n.changeLanguage('en')
+  const apply = vi.fn()
+  const view = (grpo_train_batch_size: number, grpo_group_size: number) =>
+    <ParameterSets kind="llm" apply={apply} config={{
+      stage: 'grpo', learning_rate: 1e-5, max_steps: 100, warmup_steps: 0,
+      gradient_accumulation: 1, grpo_max_new_tokens: 128, grpo_prompt_batch_size: 1,
+      grpo_max_prompts: 100, grpo_temperature: 1, grpo_train_batch_size, grpo_group_size,
+    }} />
+  const { rerender } = render(view(8, 8))
+  fireEvent.click(screen.getByText('Parameter sets'))
+  fireEvent.change(screen.getByLabelText('Set name'), { target: { value: 'group' } })
+  fireEvent.click(screen.getByText('Save current'))
+  rerender(view(2, 2))
+  fireEvent.click(screen.getByLabelText('grpo group size'))
+  expect(screen.getByText('Apply · 1')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('prompt batch size')
+  fireEvent.click(screen.getByLabelText('grpo group size'))
+  fireEvent.click(screen.getByText('Apply · 2'))
+  expect(apply).toHaveBeenCalledWith({ grpo_group_size: 8, grpo_train_batch_size: 8 })
+})
+
+it('only resets worker overrides for the selected GRPO fields', () => {
+  expect(llmPatch({ grpo_train_batch_size: 2 }, true)).toEqual({ batch_size: 2, grpo_train_batch_size: 2 })
+  expect(llmPatch({ learning_rate: .001 }, true)).toEqual({ learning_rate: .001, grpo_learning_rate: 0 })
+  expect(llmPatch({ max_steps: 12 }, true)).toEqual({ max_steps: 12, grpo_max_steps: 0, grpo_max_optim_steps: 0 })
+})
+
+it('isolates pair settings and keeps a zero SimPO margin', () => {
+  const values = { ...vlm, stage: 'vlm_grpo', grpo_algorithm: 'simpo', preference_beta: 2.5, preference_margin: 0 }
+  const context = parameterScope('vlm', values, {
+    id:'simpo',label:'SimPO',mode:'pairs',description:'',description_ru:'',native_only:true,
+    text_defaults:{grpo_kl_weight:0,grpo_clip_eps_high:.2},
+    controls:[{key:'preference_beta',label:'β',default:2,min:.01,max:10,step:.01},
+              {key:'preference_margin',label:'γ',default:1,min:0,max:10,step:.05}],
+  })
+  const set = { version: 1, scope: context.scope, name: 'pairs', values: context.values }
+  expect(validSet(set, context)).toBe(true)
+  expect(context.fields).toContain('preference_margin')
+  expect(context.fields).not.toContain('grpo_group_size')
+  expect(validSet(set, parameterScope('vlm', { ...values, grpo_algorithm: 'dpo' }))).toBe(false)
 })

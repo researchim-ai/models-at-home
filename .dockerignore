@@ -27,3 +27,6 @@ venv/
 **/.lab
 **/.trash
 **/.runs
+
+**/.jepa
+**/.jepa-evals

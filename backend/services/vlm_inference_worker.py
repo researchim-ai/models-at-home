@@ -1,9 +1,14 @@
 """Persistent JSON-line inference bridge, isolated in the VLM Python."""
 import contextlib
 import json
+import os
 from pathlib import Path
 import sys
-import os
+
+# Direct script launches put services/ before the Hugging Face datasets package.
+if __name__ == '__main__' and sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    sys.path.pop(0)
+
 
 if sys.platform == 'linux':
     # Do not retain GPU allocations if the API is killed without its lifespan.

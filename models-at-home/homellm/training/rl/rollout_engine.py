@@ -354,8 +354,7 @@ class VLLMSubprocessEngine:
         # Создаём environment с CUDA_VISIBLE_DEVICES
         env = os.environ.copy()
         env["CUDA_VISIBLE_DEVICES"] = str(self.gpu_id)
-        # Очищаем переменные которые могут мешать
-        env.pop("CUDA_DEVICE_ORDER", None)
+        # Preserve the training process device order for physical GPU indices.
         
         logger.info(f"🧩 VLLMSubprocessEngine: запуск с CUDA_VISIBLE_DEVICES={self.gpu_id}")
         
@@ -476,6 +475,8 @@ class VLLMSubprocessEngine:
         sampling_params: Any,
     ) -> List[Any]:
         """Генерирует completions через subprocess."""
+        if self._lora_adapter_path and (self._process is None or self._process.poll() is not None):
+            raise RuntimeError('vLLM exited after adapter sync. Refusing to generate with base weights.')
         self.ensure_loaded()
         
         # Конвертируем SamplingParams в dict

@@ -403,7 +403,12 @@ class ModelAdapter:
                 # Автодетект target_modules по типу модели
                 target_modules = self._detect_target_modules(model)
             
-            lora_config = LoraConfig(
+            factory = LoraConfig
+            if config.get('peft_variant'):
+                from backend.services.peft_methods import adapter_config
+                from functools import partial
+                factory = partial(adapter_config, config, model)
+            lora_config = factory(
                 r=config.get("lora_r", 16),
                 lora_alpha=config.get("lora_alpha", 32),
                 target_modules=target_modules,

@@ -58,3 +58,13 @@ def list_configs():
                 deepspeed.append(f.name)
 
     return {"accelerate": accelerate, "deepspeed": deepspeed}
+
+
+@router.post('/diagnostics')
+def diagnostics():
+    from fastapi import HTTPException
+    from backend.services.system_report import diagnose
+    try:
+        return diagnose(PROJECT_ROOT)
+    except BlockingIOError as exc:
+        raise HTTPException(409, str(exc)) from exc

@@ -62,8 +62,13 @@ def remote_server():
     server.shutdown();server.server_close();thread.join(timeout=2)
 
 
-def test_real_external_http_and_owned_worker_api(client,workspace,remote_server):
+@pytest.mark.parametrize('policy', ['expert', 'ngu'])
+def test_real_external_http_and_owned_worker_api(client,workspace,remote_server,policy):
     c=settings(adapter='http',base_url=remote_server,name='External grid')
+    c['policy'] = policy
+    if policy == 'ngu':
+        notebook = client.post('/api/environments/ngu/notebook?language=ru', json=c)
+        assert notebook.status_code == 200 and remote_server not in notebook.text
     assert client.post('/api/environments/connections',json={key:c[key] for key in ('name','adapter','base_url','env_id')}).status_code==200
     assert client.get('/api/environments/connections').json()['connections'][0]['name']=='External grid'
     report=client.post('/api/environments/probe',json=c)
@@ -75,6 +80,9 @@ def test_real_external_http_and_owned_worker_api(client,workspace,remote_server)
         if not job['running'] and job['metrics']['status'] in ('completed','error'):break
         time.sleep(.05)
     assert job['metrics']['status']=='completed',(job,(workspace/'.runs'/run_id/'stderr.log').read_text())
+    if policy == 'ngu':
+        assert job['metrics']['ngu']['updates'] > 0
+        assert Path(job['metrics']['ngu']['checkpoint']).is_file()
     validate_exports(job['result'])
     assert client.get(f'/api/environments/jobs/{run_id}/preview').headers['content-type']=='image/png'
     assert len(client.get('/api/environments/jobs').json()['runs'])==1
@@ -113,3 +121,49 @@ def test_cancel_preserves_valid_episode_boundary_and_closes_adapter(tmp_path,mon
     assert result['stopped'] and result['transitions']==1 and env.closed
     row=json.loads(Path(result['dataset_paths']['world_train']).read_text())
     assert row['dones']==[True] and row['truncated']==[True] and len(row['frames'])==2
+
+
+def test_vla_success_filter_keeps_episode_split(client, workspace):
+    folder = workspace / 'datasets/environments/environment_filter'
+    collect(settings(), folder, workspace/'metrics.json')
+    for split in ('train', 'val'):
+        path = folder / f'world_{split}.jsonl'
+        rows = list(map(json.loads, path.read_text().splitlines()))
+        path.write_text(''.join(json.dumps(dict(row, success=i==0))+'\n' for i,row in enumerate(rows)))
+    body = dict(source=folder.name, instruction='Move to goal', horizon=1, successful_only=True)
+    response = client.post('/api/vla/demonstrations', json=body)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['skipped'] == 2 and data['config']['action_type'] == 'discrete'
+    assert data['config']['action_dim'] == 4 and data['validation'] > 0
+    (folder/'world_val.jsonl').write_text('')
+    assert client.post('/api/vla/demonstrations', json=body).status_code == 400
+
+
+@pytest.mark.parametrize('name', route.TASKS)
+def test_fetch_controller_is_bounded_and_includes_goal(name):
+    from PIL import Image
+    import numpy as np
+    from backend.services.environments.simulation.fetch import Controller
+    from backend.services.environments.simulation.contract import valid_action
+    controller = Controller(name)
+    goal = np.array([1., 0., .4])
+    state = np.zeros(10 if 'Reach' in name else 25)
+    obs = controller.observe(Image.new('RGB',(16,16)), dict(observation=state, desired_goal=goal, achieved_goal=np.zeros(3)))
+    assert obs['state'][-3:] == goal.tolist()
+    valid_action(obs['expert_action'], dict(type='continuous', low=[-1.]*4, high=[1.]*4))
+
+
+def test_truncated_rollouts_bootstrap_in_vla(tmp_path):
+    c = settings()
+    c.update(max_steps=1)
+    result = collect(c,tmp_path/'data',tmp_path/'metrics.json')
+    paths = result['dataset_paths']
+    rows = list(map(json.loads,Path(paths['vla_train']).read_text().splitlines()))
+    worlds = list(map(json.loads,Path(paths['world_train']).read_text().splitlines()))
+    assert any(r['truncated'] and not r['done'] for r in rows)
+    for row,episode in zip(rows,worlds,strict=True):
+        assert row['done'] == episode['terminated'][0]
+        assert row['next_image'] == episode['frames'][1]
+        assert row['next_state'] == episode['states'][1]
+        assert row['reward'] == episode['rewards'][0]

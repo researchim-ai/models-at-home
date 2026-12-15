@@ -3,7 +3,7 @@ export type TrainingStage = 'pretrain' | 'continual_pretrain' | 'sft' | 'grpo'
 export type VLMStage = 'vlm_pretrain' | 'vlm_sft' | 'vlm_grpo'
 export type RunStatus = 'running' | 'completed' | 'error' | 'stopped' | 'initializing' | 'building_model' | 'resumed' | 'unknown' | 'starting' | 'training'
 
-export type OptimizerName = 'adamw' | 'adamw_8bit' | 'muon' | 'magma_adamw'
+export type OptimizerName = 'galore' | 'adafactor' | 'adamw' | 'adamw_8bit' | 'muon' | 'magma_adamw'
 export type TuningMethod = 'full' | 'lora' | 'qlora'
 
 export interface VLMPreflightReport {
@@ -21,7 +21,24 @@ export interface VLMPreflightReport {
 }
 export type TrainingMode = 'epochs' | 'steps'
 
-export interface TrainingConfig {
+export interface AdapterSettings {
+  peft_variant?: string
+  loraplus_ratio?: number
+  adalora_target_r?: number
+  lora_r?: number
+  lora_alpha?: number
+}
+
+export interface OptimizerSettings {
+  optimizer?: OptimizerName
+  galore_rank?: number
+  galore_gap?: number
+  galore_scale?: number
+  muon_lr?: number
+  muon_adjust_lr_fn?: 'original' | 'match_rms_adamw'
+}
+
+export interface TrainingConfig extends AdapterSettings, OptimizerSettings {
   research_diagnostics?: boolean
 
   stage: TrainingStage
@@ -87,7 +104,26 @@ export interface TrainingConfig {
   lora_target_modules: string[]
 
   // GRPO-specific
+  ngu_continue_prob?: number
+  val_data_path?: string
+  policy_token_budget?: number
+  policy_save_best?: boolean
+  policy_rollout_gpu?: number
+  policy_params?: Record<string,number>
+  policy_turns?: number
+  policy_patience?: number
+  policy_min_delta?: number
+  policy_eval_limit?: number
+  policy_eval_threshold?: number
+  eval_steps?: number
+  ngu_threshold?: number
+  ngu_max_age?: number
+  ngu_max_rounds?: number
+  ngu_token_budget?: number
+  preference_beta?: number
+  preference_margin?: number
   grpo_algorithm: string
+  grpo_scoring_batch_size?: number
   grpo_group_size: number
   grpo_temperature: number
   grpo_max_new_tokens: number
@@ -100,6 +136,7 @@ export interface TrainingConfig {
   grpo_learning_rate?: number
   grpo_max_steps?: number
   grpo_max_optim_steps?: number
+  grpo_reward_recipe?: import('./endpoints/pipelines').RewardRecipe
   grpo_reward_fn: string
   grpo_secondary_reward?: import('./endpoints/pipelines').SecondaryReward
   grpo_reward_rules?: Array<Record<string, unknown>>
@@ -132,8 +169,10 @@ export interface TrainingConfig {
 }
 
 export interface TrainingRun {
+  optimizer_stats?: {group:string; state:number; peak:number|null; elapsed:number|null; loss:number|null; validation:number|null}|null
+  adapter?: {name:string; trainable:number|null; loss:number|null; validation:number|null; elapsed:number|null; active_rank:number|null}|null
   run_id: string
-  stage: TrainingStage | VLMStage | 'vla_sft' | 'world_model' | 'world_foundation'
+  stage: TrainingStage | 'distillation' | VLMStage | 'vla_sft' | 'world_model' | 'world_foundation'
   final_model_path?: string | null
   process_running?: boolean
   status: RunStatus
@@ -147,13 +186,60 @@ export interface TrainingRun {
   checkpoints: string[]
 }
 
+export type TrainingPhase = 'prepare' | 'generate' | 'reward' | 'score' | 'gradients' | 'optimizer'
+
+interface ProfileSummary {
+  phases_ms: Partial<Record<TrainingPhase, number>>
+  tokens_per_second: number | null
+}
+
+export interface TrainingProfile {
+  steps: number
+  last: ProfileSummary
+  mean: ProfileSummary
+  scoring_limit: number
+  peak_allocated_mib: number | null
+}
+
+export type RewardTerms = Record<string,{n:number; mean:number; absolute:number; nonzero:number}>
+export interface EvaluationPoint {
+  tasks?: {name:string;count:number;passed:number;reward:number}[]
+  training_tokens?: number
+  step: number; count: number; passed: number; threshold: number
+  tokens: number; seconds: number; reward: number
+}
+
 export interface MetricsSnapshot {
+  stop_reason?: string
+  policy_evaluating?: boolean
+  policy_eval_step?: number
+  policy_stats?: {
+    episodes?: number; goals?: number
+    tools?: Record<string,{calls:number;hits:number}>
+    history?: EvaluationPoint[]; best?: EvaluationPoint
+    lookups?: number; hits?: number
+    stalled?: number; budget?: number; best_path?: string; protocol?: string
+    train_terms?: RewardTerms; eval_terms?: RewardTerms
+    tokens?: number; responses?: number; groups?: number; uniform?: number; at_limit?: number
+  }
+  ngu?: {
+    solved: number; recovered: number; retries: number; waiting: number
+    abandoned: number; uniform: number; expired: number; exhausted: number; tokens: number; attempts: number
+  }
+  native_algorithm?: string
+  preference_accuracy?: number
+  preference_gap?: number
+  training_profile?: TrainingProfile
   research_signals?: RuntimeSignalsData
 
   elapsed_seconds?: number
   step_seconds?: number
   estimated_remaining_seconds?: number
   action_loss?: number
+  offline_method?: string
+  critic_loss?: number
+  actor_loss?: number
+  offline_diagnostic?: number
   action_mae?: number
   action_accuracy?: number
   training_warning?: string | null
@@ -169,6 +255,10 @@ export interface MetricsSnapshot {
   gpu_stats?: GpuStats[]
   val_loss?: number | null
   reward?: number | null
+  probe_before?: number
+  probe_after?: number
+  adalora_active_rank?: number
+  token_agreement?: number
   kl_divergence?: number | null
   timestamp: number
 }

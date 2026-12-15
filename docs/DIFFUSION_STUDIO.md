@@ -1,6 +1,6 @@
 # Diffusion Studio
 
-Open **Diffusion** in the sidebar. The page separates image generation from diffusion language models, with Generate, Train, Data and History tabs. Jobs run locally in owned Python processes; downloading a checkpoint does not occupy GPU memory.
+Open **Diffusion** in the sidebar. The page separates image generation from diffusion language models, with Launch, Generate, Data and History tabs. Jobs run locally in owned Python processes; downloading a checkpoint does not occupy GPU memory.
 
 ![Native masked diffusion: completed two-step mechanics run](screenshots/diffusion-studio.jpg)
 
@@ -14,11 +14,29 @@ Open **Diffusion** in the sidebar. The page separates image generation from diff
 
 Sources: [DDPM](https://arxiv.org/abs/2006.11239), [MDLM](https://arxiv.org/abs/2406.07524), [official LLaDA code and sampler](https://github.com/ML-GSAI/LLaDA), [iLLaDA weights](https://huggingface.co/GSAI-ML/iLLaDA-8B-Instruct), [Diffusers training](https://huggingface.co/docs/diffusers/en/training/text2image).
 
+## Compare objectives on one U-Net
+
+Choose **Images** and start with **Nano** at 32 × 32. Use a folder of RGB images or an image JSONL file. The native image models learn an unconditional distribution and ignore captions. Train each model before generating samples.
+
+| Objective | What the network learns | Experiment |
+| --- | --- | --- |
+| [Flow Matching](https://arxiv.org/abs/2210.02747) | Velocity along a sine/cosine path from Gaussian noise to an image | Compare 8 and 32 Euler steps with the same seed. |
+| [Rectified Flow](https://arxiv.org/abs/2209.03003) | Velocity along a straight path between independent noise and image samples | Compare with the curved path at equal sampling cost. This implements the first round only, without repeated reflow. |
+| [Consistency Training](https://arxiv.org/abs/2310.14189) | Agreement between neighboring noise levels with a shared noise draw and a detached target | Compare 1, 2 and 4 passes. This teacher-free variant uses a fixed grid of 64 noise levels. |
+
+Switching native image objectives keeps the dataset, validation split, size, seed and optimizer settings. It clears the previous weights and resume path. Repeat the settings check before training. Compare generated samples across multiple seeds. The two flow objectives report `velocity_mse` against different targets. Consistency Training reports `consistency_pseudo_huber`. Use each curve to track its own run.
+
+### Run the experiment outside Studio
+
+On **Launch**, choose a native image or masked text model and a dataset, then select **Download .ipynb**. The notebook includes source code, settings and local paths. Copy your data and any resume checkpoint separately when moving machines. Review the paths and run the checks before setting `START_TRAINING = True`. Image runs also save a PNG preview.
+
+To exercise all six native notebook exports from the repository, run `.venv/bin/python scripts/smoke-diffusion-notebook.py --steps 3`. Add `--gpu 0` for the first CUDA device. The script runs in a temporary directory and discards its outputs.
+
 ## First experiment
 
 1. Choose Native DDPM or Native masked diffusion text.
-2. In Data, press **Prepare synthetic example**. This writes a small dataset in the workspace and opens Train.
-3. For a quick mechanics check, choose CPU and 2–10 optimizer steps. Run **Check data and resources**, then **Start training**.
+2. In Data, press **Prepare synthetic example**. This writes a small dataset in the workspace and opens Launch.
+3. For a quick mechanics check, choose CPU and 2–10 optimizer steps. Run **Check settings**, then **Start Training**.
 4. Inspect loss and the export path. **Use for generation** selects the export; check the new settings and generate.
 5. History contains completed/failed jobs and checkpoint resume. Resume restores optimizer and Torch RNG; changing the dataset or architectural/training settings is rejected. Increasing max steps is allowed.
 
@@ -111,9 +129,9 @@ A separate long-context stress check used **Small text, 925,700 parameters, batc
 
 ### Independent validation during native training
 
-Native DDPM, U-Net and masked text models now accept an optional **Held-out validation dataset** in the Train tab. Use the same formats as training, but supply an independent file/folder. The synthetic-example button prepares separate teaching splits automatically. `validation_path` and `eval_every` configure this through the API.
+All native image and masked text models accept an optional **Held-out validation dataset** in the Launch tab. Use the same formats as training, but supply an independent file/folder. The synthetic-example button prepares separate teaching splits automatically. `validation_path` and `eval_every` configure this through the API.
 
-Evaluation runs every N optimizer steps and at the final step, on the first **64 examples at most**, in dataset order. Images use a fixed seeded noise/timestep sample and report pixel-weighted noise-prediction MSE. Text masks all eligible target tokens, preserves conditioning/padding, and reports target-token-weighted cross entropy. These validation metrics have their own graph: they are not directly comparable to stochastic training loss and do not measure image aesthetics or general language ability.
+Evaluation runs every N optimizer steps and at the final step, on the first **64 examples at most**, in dataset order. Images use a fixed seeded noise/timestep sample and report the selected objective. DDPM reports noise-prediction MSE. Text masks all eligible target tokens, preserves conditioning/padding, and reports target-token-weighted cross entropy. These validation metrics have their own graph: they are not directly comparable to stochastic training loss and do not measure image aesthetics or general language ability.
 
 Exact duplicate image-file bytes or token sequences across train/validation are rejected. This detects exact overlap, not near duplicates, re-encoded images, or semantic leakage; curate splits accordingly. Evaluation does not consume training RNG, perform optimizer updates, or alter the training mode. Checkpoints retain validation history and a fingerprint of the complete validation dataset; changing its contents blocks resume. Existing checkpoints without validation remain compatible when validation is left empty. Held-out evaluation for pretrained SD/LLaDA training is not yet connected and is explicitly rejected rather than silently ignored.
 

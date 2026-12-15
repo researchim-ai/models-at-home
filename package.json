@@ -1,6 +1,6 @@
 {
   "name": "models-at-home-studio",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.1",
   "description": "HomeLLM Training Studio — desktop app for training ML models at home",
   "author": {
     "name": "Models at Home",
@@ -15,6 +15,8 @@
     "build:win": "vite build && electron-builder --config electron-builder.config.cjs --win --publish never",
     "build:mac": "vite build && electron-builder --config electron-builder.config.cjs --mac --publish never",
     "build:all": "vite build && electron-builder --config electron-builder.config.cjs -mwl --publish never",
+    "release:verify": "node scripts/verify-release.cjs",
+    "release:matrix": "python scripts/release-matrix.py",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -161,7 +163,11 @@
       ],
       "icon": "build/icon.ico"
     },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable-${arch}.${ext}"
+    },
     "nsis": {
+      "artifactName": "${productName}-${version}-setup-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

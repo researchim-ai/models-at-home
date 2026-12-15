@@ -1,0 +1,54 @@
+name: Desktop release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/studio-checks.yml
+  package:
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      MAH_SETUP_SMOKE_ROOT: '${{ github.workspace }}/.managed-test/Studio проверка'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:${{ matrix.target }}
+      - run: npm run release:verify -- ${{ matrix.target }}
+      - name: Install managed CPU runtime from packaged resources
+        run: npx vitest run src/test/native-setup.test.ts --reporter=verbose
+        env:
+          MAH_SETUP_SMOKE: '1'
+          MAH_SETUP_RESOURCES: 'release/${{ matrix.target }}-unpacked/resources'
+      - name: Smoke Linux desktop
+        if: runner.os == 'Linux'
+        run: xvfb-run -a bash scripts/check-beta-linux.sh
+      - name: Smoke Windows desktop
+        if: runner.os == 'Windows'
+        run: node scripts/smoke-desktop.cjs "release/win-unpacked/Models at Home Studio.exe" --release
+        env:
+          CUDA_VISIBLE_DEVICES: ''
+          HF_HUB_OFFLINE: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.target }}-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+            release/SHA256SUMS-*.txt

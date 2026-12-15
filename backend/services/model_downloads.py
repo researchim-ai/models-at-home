@@ -31,6 +31,9 @@ def plan(repo_id='', revision='', world_model_id='', game='Breakout', diffusion_
             patterns = [f'atari_100k/models/{game}.pt']
         else:
             patterns = ['model_index.json', 'transformer/*', 'vae/*', 'scheduler/*', 'text_tokenizer/*', 'sound_tokenizer/*']
+    from backend.services.jepa.catalog import PRETRAINED
+    if any(repo_id == m['repo'] and revision == m['revision'] for m in PRETRAINED.values()):
+        patterns = ['config.json', 'model.safetensors', '*preprocessor_config.json']
     from huggingface_hub.utils import validate_repo_id
     validate_repo_id(repo_id)
     return dict(repo_id=repo_id, revision=revision or 'main', patterns=patterns)

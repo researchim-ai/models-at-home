@@ -123,3 +123,21 @@ it('invalidates preflight when held-out data changes and sends validation settin
  fireEvent.click(screen.getByRole('button',{name:'Start Training'}))
  await waitFor(()=>expect(api.startDiffusion).toHaveBeenCalledWith(expect.objectContaining({validation_path:'/data/validation.jsonl',eval_every:10})))
 })
+
+it('keeps the image split across objectives and exports the selected consistency run',async()=>{
+ vi.mocked(api.diffusionCatalog).mockResolvedValue({models:[...models,
+  {...models[0],id:'native_consistency',name:'Consistency Training',family:'native_consistency'}]})
+ vi.spyOn(api,'pipelineNotebook').mockRejectedValue(new Error('Export unavailable'))
+ mount()
+ await screen.findByRole('option',{name:'Consistency Training'})
+ fireEvent.change(screen.getByLabelText('Diffusion dataset'),{target:{value:'/data/train.jsonl'}})
+ fireEvent.change(screen.getByLabelText('Diffusion model'),{target:{value:'native_consistency'}})
+ expect(screen.queryByLabelText('Diffusion noise schedule')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Download .ipynb'}))
+ await screen.findByText('Export unavailable')
+ expect(api.pipelineNotebook).toHaveBeenCalledWith('diffusion',expect.objectContaining({
+  operation:'train',model_id:'native_consistency',dataset_path:'/data/train.jsonl',sampling_steps:1
+ }))
+ fireEvent.click(screen.getByRole('tab',{name:'Generate'}))
+ expect(screen.getByLabelText('Model passes')).toHaveValue(1)
+})

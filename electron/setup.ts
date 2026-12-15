@@ -80,11 +80,11 @@ export class NativeSetup {
     fs.appendFileSync(path.join(this.root,'install.log'),lines.join('\n')+'\n')
     this.changed(this.status())
   }
-  private async command(executable: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
+  private async command(executable: string, args: string[], env: NodeJS.ProcessEnv, cwd = this.studioRoot): Promise<void> {
     this.controller?.signal.throwIfAborted()
     this.log(`> ${path.basename(executable)} ${args[0] === '-c' ? '[verify ML imports and backward]' : args.join(' ')}`)
     await new Promise<void>((resolve,reject) => {
-      const child=spawn(executable,args,{cwd:this.studioRoot,env,windowsHide:true,detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']})
+      const child=spawn(executable,args,{cwd,env,windowsHide:true,detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']})
       this.child=child
       child.stdout!.on('data',chunk=>this.log(chunk.toString()))
       child.stderr!.on('data',chunk=>this.log(chunk.toString()))
@@ -153,7 +153,9 @@ export class NativeSetup {
       fs.mkdirSync(packageSource,{recursive:true})
       fs.cpSync(path.join(this.runtimeRoot,'homellm'),path.join(packageSource,'homellm'),{recursive:true,filter:file=>!file.split(path.sep).includes('__pycache__')&&!file.endsWith('.pyc')})
       for(const file of ['pyproject.toml','README.md','LICENSE'])if(fs.existsSync(path.join(this.runtimeRoot,file)))fs.copyFileSync(path.join(this.runtimeRoot,file),path.join(packageSource,file))
-      await this.command(uv,['pip','install','--python',python,'--index-url','https://pypi.org/simple','--constraint',constraints,'-r',path.join(this.studioRoot,'backend','requirements-unified.txt'),packageSource],env)
+      // uv parses positional paths containing spaces as separate requirements.
+      // Install from the staged package directory, including on Windows.
+      await this.command(uv,['pip','install','--python',python,'--index-url','https://pypi.org/simple','--constraint',constraints,'-r',path.join(this.studioRoot,'backend','requirements-unified.txt'),'.'],env,packageSource)
       fs.rmSync(packageSource,{recursive:true,force:true});packageSource=null
       this.update({phase:'verifying'})
       const verificationWorkspace=path.join(candidate,'mah-verify-workspace')

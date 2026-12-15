@@ -51,18 +51,27 @@ def lock(root):return FileLock(str(folder(root)/'queue.lock'),timeout=15)
 def write(root,value):atomic_json(folder(root)/'queue.json',value)
 
 
-def enqueue(root,kind,payload,name,priority,memory_gib,resource):
+def prepare(kind,payload,name,priority,memory_gib,resource):
     payload=validate(kind,payload)
     if payload.get('parallel_mode','single')!='single' or len(payload.get('gpu_ids') or [])>1:raise ValueError('The queue currently admits single-device jobs only')
     if resource=='cpu' and payload.get('training_backend')=='unsloth':raise ValueError('Unsloth requires a CUDA queue resource')
     if 'device' in payload:payload['device']='cpu' if resource=='cpu' else 'cuda'
     row={'id':uuid.uuid4().hex,'kind':kind,'payload':payload,'name':name,'priority':priority,'memory_gib':memory_gib,
          'resource':resource,'status':'queued','created_at':time.time(),'run_id':None,'reason':''}
+    return row
+
+
+def enqueue(root,kind,payload,name,priority,memory_gib,resource):
+    row=prepare(kind,payload,name,priority,memory_gib,resource)
+    enqueue_many(root,[row])
+    return row
+
+
+def enqueue_many(root,rows):
     with lock(root):
         value=state(root)
-        if len(value['entries'])>=1000:raise ValueError('Queue history has reached 1,000 entries; archive completed entries first')
-        value['entries'].append(row);write(root,value)
-    return row
+        if len(value['entries'])+len(rows)>1000:raise ValueError('Queue history has reached 1,000 entries; archive completed entries first')
+        value['entries'].extend(rows);write(root,value)
 
 
 def resources():
@@ -83,7 +92,7 @@ def admission(root,row):
     available=resources()
     if row['resource']=='cpu':
         return (available['free_ram_gib']>=row['memory_gib'],'Insufficient currently free RAM')
-    gpu_ids=row['payload'].get('gpu_ids') or [0]
+    gpu_ids=row['payload'].get('gpu_ids') or [row.get('gpu_id',0)]
     if not isinstance(gpu_ids,list) or len(gpu_ids)!=1:return False,'Queue resource admission currently supports one explicitly selected GPU'
     gpu=next((x for x in available['gpus'] if x['id']==gpu_ids[0]),None)
     return (bool(gpu and gpu['free_gib']>=row['memory_gib']),'Selected GPU is unavailable or has insufficient free VRAM')
@@ -99,21 +108,32 @@ def tick(root,closing=lambda:False):
             run=safe_id(root/'.runs',row['run_id'])
             if processes.is_running(run):return
             metrics=read(run/'metrics.json');status=metrics.get('status','interrupted')
-            row.update(status=status if status in ('completed','error','stopped') else 'interrupted',finished_at=time.time(),reason=str(metrics.get('error',''))[:2000]);changed=True
+            row.update(status=status if status in ('completed','error','stopped') else 'interrupted',finished_at=time.time(),reason=str(metrics.get('error') or '')[:2000]);changed=True
         if value['enabled'] and not closing():
             candidates=sorted((r for r in value['entries'] if r['status']=='queued'),key=lambda r:(-r['priority'],r['created_at']))
-            if candidates:
-                row=candidates[0];ready,reason=admission(root,row)
+            parents={r['id']:r for r in value['entries']}
+            for row in candidates:
+                if row.get('depends_on'):
+                    from .series import resolve_snapshot
+                    try:
+                        if not resolve_snapshot(root,row,parents.get(row['depends_on'])):
+                            continue
+                    except (ValueError,OSError,KeyError) as exc:
+                        row.update(status='error',reason=str(exc),finished_at=time.time())
+                        changed=True
+                        continue
+                ready,reason=admission(root,row)
                 if ready:
                     row.update(status='dispatching',reason='',started_at=time.time(),cancel_requested=False);claimed=dict(row)
                 else:row['reason']=reason
                 changed=True
+                break
         if changed:write(root,value)
     if claimed is None:return
     # Upstream preflights can take time. Do not hold the queue file lock while dispatching.
     identifier=None;error=None
     try:
-        cls,start=adapter(claimed['kind']);gpu_ids=claimed['payload'].get('gpu_ids') or [0]
+        cls,start=adapter(claimed['kind']);gpu_ids=claimed['payload'].get('gpu_ids') or [claimed.get('gpu_id',0)]
         if closing():raise ValueError('Backend is shutting down before dispatch')
         with processes.worker_environment({'CUDA_VISIBLE_DEVICES':'' if claimed['resource']=='cpu' else str(gpu_ids[0])}):
             response=start(cls.model_validate(claimed['payload']))
@@ -187,6 +207,8 @@ def change(root,identifier,operation,priority=None):
             row['priority']=priority
         elif operation=='archive':
             if row['status'] in ('queued','running','dispatching'):raise ValueError('Stop the task before archiving its queue entry')
+            if any(r.get('depends_on')==identifier for r in value['entries']):
+                raise ValueError('Archive dependent benchmarks first')
             archive=folder(root)/'queue-archive.jsonl'
             with archive.open('a',encoding='utf-8') as handle:handle.write(json.dumps(row,ensure_ascii=False)+'\n')
             value['entries'].remove(row)

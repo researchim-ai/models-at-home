@@ -1,3 +1,4 @@
+import { availableOptimizer } from '@/features/training/optimizers'
 import { create } from 'zustand'
 import type { TrainingConfig, TrainingRun, MetricsSnapshot, TrainingStage } from '@/api/types'
 
@@ -128,6 +129,7 @@ export const stagePresets: Record<TrainingStage, Partial<TrainingConfig>> = {
     grpo_max_prompts: 1000,
     grpo_reward_fn: 'exact_match',
     grpo_secondary_reward: undefined,
+    grpo_reward_recipe: undefined,
     grpo_reward_rules: [],
   },
 }
@@ -178,12 +180,43 @@ export const useTrainingStore = create<TrainingState>((set) => ({
   clearMetrics: () => set({ currentMetrics: null, metricsHistory: [] }),
 
   updateConfig: (partial) =>
-    set((s) => ({ config: { ...s.config, ...partial } })),
+    set((s) => {
+      const config = { ...s.config, ...partial }
+      if (config.tuning_method !== 'lora' || (config.stage==='grpo' && config.fp16_pure && config.mixed_precision==='fp16') || (config.parallel_mode ?? 'single') !== 'single' ||
+          (config.training_backend === 'unsloth' && config.peft_variant !== 'rslora') ||
+          (config.peft_variant === 'adalora' && (config.stage !== 'sft' || config.training_mode === 'epochs'))) {
+        config.peft_variant = undefined
+      }
+      if (config.optimizer && !availableOptimizer(config.optimizer, config)) config.optimizer = 'adamw'
+      if (config.parallel_mode === 'multi_gpu' || (config.fp16_pure && config.mixed_precision === 'fp16')) {
+        config.policy_turns = undefined
+      }
+      if ((partial.grpo_algorithm && partial.grpo_algorithm !== s.config.grpo_algorithm) || config.training_backend !== 'models-at-home' ||
+          config.tuning_method !== 'lora' || config.fp16_pure || (config.lora_r ?? 0) > 64 ||
+          (config.policy_turns ?? 1) > 1 || config.policy_token_budget || config.mixed_precision === 'no' ||
+          (config.parallel_mode ?? 'single') !== 'single') {
+        config.policy_rollout_gpu = undefined
+      }
+      return {config}
+    }),
 
   setStage: (stage) =>
     set((s) => {
-      const preset = stagePresets[stage]
+      const preset = { ...stagePresets[stage], preference_beta: undefined, preference_margin: undefined }
       const next = { ...s.config, ...preset, model_type: stage === 'pretrain' ? 'home' : 'hf' }
+      next.peft_variant = undefined
+      next.policy_params = undefined
+      next.policy_rollout_gpu = undefined
+      if (next.optimizer && !availableOptimizer(next.optimizer, next)) next.optimizer = 'adamw'
+      if (stage !== 'grpo') {
+        next.val_data_path = undefined
+        next.policy_save_best = undefined
+        next.policy_turns = undefined
+        next.policy_patience = undefined
+        next.policy_token_budget = undefined
+        next.grpo_reward_recipe = undefined
+        next.grpo_secondary_reward = undefined
+      }
       return { config: next }
     }),
 
