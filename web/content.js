@@ -1,48 +1,27 @@
 export const repo = "https://github.com/researchim-ai/models-at-home"
+
 export const content = {
   "en": {
     "title": "Models at Home — a studio for understanding and building models",
     "description": "Learn how neural networks work, build your own architectures and train models on your data. Models at Home brings model development and training analysis into one local studio.",
     "skip": "Skip to content",
     "nav": [
-      "The studio",
+      "Studio",
       "Research Lab",
-      "How it works",
-      "Get started"
+      "Blog",
+      "Docs"
     ],
     "source": "Source code",
     "menu": "Open navigation",
     "language": "Choose language",
-    "eyebrow": "A STUDIO FOR MODEL DEVELOPMENT AND LEARNING",
-    "hero": [
-      "Understand models.",
-      "Build your own."
-    ],
-    "intro": "Models at Home is a studio for learning how neural networks work and building models of your own. Edit an architecture, train it on your data, and inspect what happens during training.",
-    "explore": "Explore the tools",
-    "start": "Run it locally",
-    "heroNote": "Open source · Runs locally · Training and analysis",
-    "sketch": {
-      "label": "EXAMPLE: A MODEL WITH A SHARED CORE",
-      "input": "your data",
-      "core": "a shared core",
-      "repeat": "4 passes",
-      "output": "your model",
-      "note": "One core is applied four times.",
-      "tag": "DATA → TRAINING",
-      "shared": "shared weights"
-    },
-    "strip": [
-      "Language",
-      "Vision",
-      "Action",
-      "World models",
-      "Architecture"
-    ],
+    "eyebrow": "Open-source AI studio",
+    "intro": "Build, train, and inspect neural networks on your own computer. A local studio for learning how models work and creating your own.",
+    "explore": "Explore studio",
+    "start": "Get started",
     "studio": {
-      "eyebrow": "WHAT THE STUDIO INCLUDES",
-      "title": "Tools for different types of models.",
-      "intro": "The studio has sections for language, vision, actions, world models and custom architectures. Select a tab to see the tools and application screenshots.",
+      "eyebrow": "01 / Overview",
+      "title": "Inside the studio",
+      "intro": "Choose a workspace to see its tools and screenshots.",
       "image": "Actual application screenshot",
       "expand": "Open full-size screenshot",
       "tabLabel": "Explore studio sections"
@@ -104,7 +83,7 @@ export const content = {
           "Local DIAMOND inference"
         ],
         "image": "world-models",
-        "alt": "World Models Studio with local architecture selection, resource estimates and rollout settings",
+        "alt": "World Models Studio with local architecture selection, dataset controls and resource estimates",
         "link": "docs/WORLD_MODELS_STUDIO.md",
         "detail": "DIAMOND is an inference path. The trainable world models are the studio’s GRU/RSSM implementations."
       },
@@ -156,7 +135,7 @@ export const content = {
         ],
         [
           "Read, inspect and extend",
-          "Block cards link to research papers. Study Center provides learning materials, and JupyterLab lets you continue working in notebooks. Agent Studio includes a local llama-server assistant."
+          "Follow a block’s references to the original paper. Open a notebook in the studio, change the code and see what happens."
         ]
       ]
     },
@@ -236,7 +215,7 @@ export const content = {
         [
           "OpenVLA",
           "Action-token cross entropy",
-          "Full or LoRA. Original policy: one image + instruction → one 7D action. No state input."
+          "Full or LoRA. The original policy predicts one 7D action from an image and an instruction. It takes no state input."
         ],
         [
           "SmolVLA",
@@ -280,20 +259,44 @@ export const content = {
       ]
     },
     "tools": {
-      "title": "Other tools in the studio.",
+      "title": "More in the studio",
       "items": [
-        "Run history & logs",
-        "Compatible checkpoint resume",
-        "Model inference",
-        "JupyterLab",
-        "Study Center",
-        "Local agent assistant"
+        [
+          "DIFFUSION_STUDIO",
+          "Diffusion",
+          "Train a small model from scratch and follow the steps from noise to an image."
+        ],
+        [
+          "JEPA",
+          "JEPA",
+          "Test what an encoder has learned from images or video with a frozen-feature evaluation."
+        ],
+        [
+          "POSTTRAINING",
+          "Post-training",
+          "Compose a reward for GRPO and inspect which answers it scores highly."
+        ],
+        [
+          "ENVIRONMENTS",
+          "Environments",
+          "Generate training examples from procedural tasks and agent trajectories."
+        ],
+        [
+          "BENCHMARKING",
+          "Benchmarking",
+          "Compare runs on the same tasks and inspect individual answers behind the scores."
+        ],
+        [
+          "NOTEBOOKS",
+          "Notebooks",
+          "Open a lesson and run each Python cell inside the studio."
+        ]
       ]
     },
     "setup": {
       "eyebrow": "INSTALLATION",
       "title": "Run the studio on your computer.",
-      "text": "Clone the repository, install the dependencies and open the desktop app. For a first run, use a small model or one of the CPU demos.",
+      "text": "To run from source, install Git and Node.js. The commands below create a single Python 3.12 environment for the studio.",
       "requirements": [
         "Node.js 22.12+",
         "Python 3.12",
@@ -304,10 +307,10 @@ export const content = {
       "copyFailed": "Select the commands to copy them.",
       "osLabel": "Choose installation platform",
       "platforms": [
-        "Linux / macOS",
+        "Linux",
         "Windows · PowerShell"
       ],
-      "note": "For serious training, install PyTorch/CUDA for your device. Modern VLMs and standalone VLA policies use separate environments. Check the guides before downloading large weights.",
+      "note": "In Native mode the studio can install Python and its dependencies for you. NVIDIA training requires a compatible driver.",
       "guide": "Full installation guide",
       "vla": "Standalone VLA setup",
       "backend": "In Settings, choose Native for local Python. Docker is available for the workflows supported by your container environment."
@@ -326,7 +329,7 @@ export const content = {
         ],
         [
           "Does the studio send my data to a cloud model?",
-          "Core training runs locally. A network connection is needed when downloading models or datasets from Hugging Face. Your files, cached weights and run outputs stay in your local workspace."
+          "Training runs on your computer. Downloads need internet access. If you connect an external service for generation or evaluation, it receives the requests sent to it."
         ],
         [
           "Can I train an architecture I build myself?",
@@ -365,42 +368,20 @@ export const content = {
     "nav": [
       "Студия",
       "Research Lab",
-      "Как это работает",
-      "Начать"
+      "Блог",
+      "Документация"
     ],
     "source": "Исходный код",
     "menu": "Открыть навигацию",
     "language": "Выбрать язык",
-    "eyebrow": "СТУДИЯ ДЛЯ ИЗУЧЕНИЯ И ОБУЧЕНИЯ МОДЕЛЕЙ",
-    "hero": [
-      "Изучайте модели.",
-      "Создавайте свои."
-    ],
-    "intro": "Models at Home — студия, в которой можно разобраться, как устроены нейросети, собрать свою архитектуру и обучить модель на своих данных. Меняйте блоки, наблюдайте за обучением и проверяйте результат в одном интерфейсе.",
-    "explore": "Посмотреть инструменты",
-    "start": "Запустить локально",
-    "heroNote": "Открытый код · Локальный запуск · Обучение и анализ",
-    "sketch": {
-      "label": "ПРИМЕР МОДЕЛИ С ОБЩИМ ЯДРОМ",
-      "input": "ваши данные",
-      "core": "общее ядро",
-      "repeat": "4 прохода",
-      "output": "ваша модель",
-      "note": "Одно ядро применяется четыре раза.",
-      "tag": "ДАННЫЕ → ОБУЧЕНИЕ",
-      "shared": "общие веса"
-    },
-    "strip": [
-      "Язык",
-      "Зрение",
-      "Действия",
-      "World models",
-      "Архитектура"
-    ],
+    "eyebrow": "Открытая студия для работы с ИИ",
+    "intro": "Изучайте нейросети на практике. Собирайте свои архитектуры, обучайте модели и разбирайте результаты на своём компьютере.",
+    "explore": "Обзор студии",
+    "start": "Начать",
     "studio": {
-      "eyebrow": "ВОЗМОЖНОСТИ СТУДИИ",
-      "title": "Инструменты для разных типов моделей.",
-      "intro": "В студии есть разделы для языковых, визуальных и action-моделей, world models и собственных архитектур. Переключайте вкладки, чтобы посмотреть инструменты и скриншоты приложения.",
+      "eyebrow": "01 / Обзор",
+      "title": "Внутри студии",
+      "intro": "Выберите раздел, чтобы посмотреть его инструменты и скриншоты.",
       "image": "Реальный скриншот приложения",
       "expand": "Открыть скриншот целиком",
       "tabLabel": "Разделы студии"
@@ -462,7 +443,7 @@ export const content = {
           "Локальный инференс DIAMOND"
         ],
         "image": "world-models",
-        "alt": "World Models Studio: выбор локальной архитектуры, оценка ресурсов и настройки rollout",
+        "alt": "World Models Studio: выбор локальной архитектуры, выбор данных и оценка ресурсов",
         "link": "docs/WORLD_MODELS_STUDIO.md",
         "detail": "DIAMOND можно запустить с готовыми весами. Для обучения собственных world models в студии предусмотрены GRU и RSSM."
       },
@@ -514,7 +495,7 @@ export const content = {
         ],
         [
           "Материалы и инструменты для изучения",
-          "В карточках блоков есть ссылки на исследования, в Study Center — учебные материалы. Для работы в ноутбуках предусмотрен JupyterLab, а в Agent Studio — локальный помощник на llama-server."
+          "У блоков есть описания и ссылки на статьи. Откройте учебный ноутбук в студии, поменяйте код и проверьте, как изменился результат."
         ]
       ]
     },
@@ -594,7 +575,7 @@ export const content = {
         [
           "OpenVLA",
           "Cross entropy по action tokens",
-          "Full или LoRA. Оригинальная политика: изображение + инструкция → одно 7D-действие. Без state."
+          "Full или LoRA. По изображению и инструкции исходная политика предсказывает одно действие с семью параметрами. Состояние на вход не подаётся."
         ],
         [
           "SmolVLA",
@@ -638,20 +619,44 @@ export const content = {
       ]
     },
     "tools": {
-      "title": "Дополнительные инструменты студии.",
+      "title": "Ещё в студии",
       "items": [
-        "История запусков и логи",
-        "Продолжение из совместимых checkpoints",
-        "Проверка обученных моделей",
-        "JupyterLab",
-        "Study Center",
-        "Локальный помощник"
+        [
+          "DIFFUSION_STUDIO",
+          "Diffusion",
+          "Обучите маленькую модель с нуля и проследите, как из шума получается изображение."
+        ],
+        [
+          "JEPA",
+          "JEPA",
+          "Проверьте, какие признаки энкодер научился извлекать из изображений и видео."
+        ],
+        [
+          "POSTTRAINING",
+          "Post-training",
+          "Настройте награду для GRPO и посмотрите, какие ответы получают высокий балл."
+        ],
+        [
+          "ENVIRONMENTS",
+          "Environments",
+          "Соберите примеры для обучения агента из задач и траекторий."
+        ],
+        [
+          "BENCHMARKING",
+          "Benchmarking",
+          "Сравните запуски на одинаковых задачах и разберите ошибки по отдельным ответам."
+        ],
+        [
+          "NOTEBOOKS",
+          "Notebooks",
+          "Откройте учебный ноутбук и меняйте код прямо в студии."
+        ]
       ]
     },
     "setup": {
       "eyebrow": "УСТАНОВКА И ЗАПУСК",
       "title": "Запустите студию на своём компьютере.",
-      "text": "Склонируйте репозиторий, установите зависимости и откройте приложение. Для первого запуска выберите небольшую модель или одно из CPU-демо.",
+      "text": "Для запуска из исходников установите Git и Node.js. Команды ниже создают одно окружение Python 3.12 для студии.",
       "requirements": [
         "Node.js 22.12+",
         "Python 3.12",
@@ -662,10 +667,10 @@ export const content = {
       "copyFailed": "Выделите команды и скопируйте их.",
       "osLabel": "Платформа установки",
       "platforms": [
-        "Linux / macOS",
+        "Linux",
         "Windows · PowerShell"
       ],
-      "note": "Для серьёзного обучения установите PyTorch/CUDA под своё устройство. Современным VLM и отдельным VLA-политикам нужны разные окружения. Посмотрите инструкции перед скачиванием больших весов.",
+      "note": "В режиме Native студия может сама установить Python и зависимости. Для обучения на NVIDIA нужен совместимый драйвер.",
       "guide": "Полная инструкция установки",
       "vla": "Установка VLA-политик",
       "backend": "В Settings выберите Native для локального Python. Docker доступен для сценариев, поддерживаемых вашим контейнерным окружением."
@@ -684,7 +689,7 @@ export const content = {
         ],
         [
           "Студия отправляет данные в облачную модель?",
-          "Основное обучение выполняется локально. Сеть нужна для скачивания моделей и датасетов с Hugging Face. Ваши файлы, кеши весов и результаты запусков остаются в локальном workspace."
+          "Обучение выполняется на вашем компьютере. Интернет нужен для загрузки моделей и данных. Если подключить внешний сервис для генерации или оценки, запросы будут отправляться на выбранный сервер."
         ],
         [
           "Можно обучить архитектуру, которую я сам соберу?",
@@ -719,6 +724,6 @@ export const content = {
 }
 
 export const commands = {
-  "unix": "git clone https://github.com/researchim-ai/models-at-home.git\ncd models-at-home\nnpm ci\n\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install --upgrade pip\npython -m pip install -r backend/requirements.txt\npython -m pip install -e ./models-at-home \"transformers==4.57.3\" datasets peft Pillow\n\nMAH_PYTHON=\"$PWD/.venv/bin/python\" npm run dev",
-  "windows": "git clone https://github.com/researchim-ai/models-at-home.git\ncd models-at-home\nnpm ci\n\npy -3.12 -m venv .venv\n.\\.venv\\Scripts\\Activate.ps1\npython -m pip install --upgrade pip\npython -m pip install -r backend/requirements.txt\npython -m pip install -e ./models-at-home \"transformers==4.57.3\" datasets peft Pillow\n\n$env:MAH_PYTHON = \"$PWD\\.venv\\Scripts\\python.exe\"\nnpm run dev"
+  "unix": "git clone https://github.com/researchim-ai/models-at-home.git\ncd models-at-home\nnpm ci\n\npython3.12 -m venv .venv\nsource .venv/bin/activate\npython -m pip install --upgrade pip\npython -m pip install -r backend/requirements-unified.txt -e ./models-at-home\npython -m pip check\n\nMAH_PYTHON=\"$PWD/.venv/bin/python\" npm run dev",
+  "windows": "git clone https://github.com/researchim-ai/models-at-home.git\ncd models-at-home\nnpm ci\n\npy -3.12 -m venv .venv\n.\\.venv\\Scripts\\Activate.ps1\npython -m pip install --upgrade pip\npython -m pip install -r backend/requirements-unified.txt -e ./models-at-home\npython -m pip check\n\n$env:MAH_PYTHON = \"$PWD\\.venv\\Scripts\\python.exe\"\nnpm run dev"
 }

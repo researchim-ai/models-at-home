@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { EnvironmentSetup } from './EnvironmentSetup'
 import { useEffect, useMemo, useState } from 'react'
 import { useDockerStore } from '@/stores/dockerStore'
@@ -13,7 +14,7 @@ interface BackendBootProps {
   children: React.ReactNode
 }
 
-function phaseLabel(phase: BootPhase): { title: string; detail: string; icon: React.ReactNode } {
+function phaseLabel(phase: BootPhase, ru: boolean): { title: string; detail: string; icon: React.ReactNode } {
   switch (phase.phase) {
     case 'starting':
       return { title: 'Запуск...', detail: 'Инициализация', icon: <Cog className="h-6 w-6" /> }
@@ -29,6 +30,12 @@ function phaseLabel(phase: BootPhase): { title: string; detail: string; icon: Re
       return { title: 'Запуск контейнера', detail: 'Поднимаю контейнер с GPU passthrough', icon: <PlayCircle className="h-6 w-6" /> }
     case 'waiting-container-health':
       return { title: 'Ожидание готовности', detail: `FastAPI внутри контейнера запускается (попытка ${phase.attempt})`, icon: <Heart className="h-6 w-6" /> }
+    case 'setup-required':
+      return {
+        title: ru ? 'Первый запуск студии' : 'Set up Models at Home',
+        detail: ru ? 'Выберите локальную установку или Docker. Устанавливать Python вручную не нужно.' : 'Choose a local installation or Docker. Studio can install Python for you.',
+        icon: <Package className="h-6 w-6" />,
+      }
     case 'installing-native':
       return { title: 'Установка Native-окружения', detail: 'Скачиваю Python и зависимости. Прогресс и отмена доступны ниже.', icon: <Package className="h-6 w-6" /> }
     case 'starting-python':
@@ -89,9 +96,12 @@ export function BackendBoot({ children }: BackendBootProps) {
     }
   }, [bootPhase])
 
-  const { title, detail, icon } = useMemo(() => phaseLabel(bootPhase), [bootPhase])
+  const {i18n} = useTranslation()
+  const ru = i18n.language.startsWith('ru')
+  const { title, detail, icon } = useMemo(() => phaseLabel(bootPhase, ru), [bootPhase, ru])
+  const setupRequired = bootPhase.phase === 'setup-required'
   const failed = isFailure(bootPhase)
-  const takingLong = timeout20 && !failed
+  const takingLong = timeout20 && !failed && !setupRequired
 
   if (backendOnline) return <>{children}</>
 
@@ -107,7 +117,7 @@ export function BackendBoot({ children }: BackendBootProps) {
               {icon}
             </div>
           </div>
-          {!failed && (
+          {!failed && !setupRequired && (
             <Loader2 className="absolute -bottom-1 -right-1 h-6 w-6 animate-spin text-primary" />
           )}
         </div>
@@ -119,7 +129,7 @@ export function BackendBoot({ children }: BackendBootProps) {
           </p>
         </div>
 
-        {!failed && (
+        {!failed && !setupRequired && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <div className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
             <span>
@@ -136,7 +146,7 @@ export function BackendBoot({ children }: BackendBootProps) {
           </div>
         )}
 
-        {(failed || bootPhase.phase === 'installing-native') && <EnvironmentSetup />}
+        {(setupRequired || failed || bootPhase.phase === 'installing-native') && <EnvironmentSetup />}
         {takingLong && <p className="text-xs text-muted-foreground">Запуск занимает больше времени. Дождись завершения текущего этапа.</p>}
         {failed && (
           <>

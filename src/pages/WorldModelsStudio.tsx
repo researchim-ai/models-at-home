@@ -72,11 +72,12 @@ export function WorldModelsStudio() {
     try { const r = await api.startWorld(payload); setSelected(r.run_id); await runs.refetch() } catch (e) { fail(e) } finally { setBusy(false) }
   }
   async function stop() {
-    if (!active) return
+    if (!active || active.run_id !== selected || busy) return
     setBusy(true)
     try { await api.stopWorld(active.run_id); await runs.refetch() } catch (e) { fail(e) } finally { setBusy(false) }
   }
   async function resume(id: string, steps: number) {
+    if (busy || active) return
     setBusy(true); setError('')
     try { const r = await api.continueTraining(id, { max_steps: steps + config.max_steps }); setSelected(r.run_id); setTab('train'); await runs.refetch() }
     catch (e) { fail(e) } finally { setBusy(false) }
@@ -138,6 +139,7 @@ export function WorldModelsStudio() {
             onParameters={()=>openTrainingSettings('parameters')}
             actions={<TrainingActions
               onCheck={check} onStart={start} onStop={stop}
+              monitor={active && {active: active.run_id, selected, select: setSelected}}
               busy={busy} running={!!active} ready={ready && !resourceBlocked} checkDisabled={!config.dataset_path}
             />}
           />

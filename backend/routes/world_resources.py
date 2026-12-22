@@ -6,7 +6,8 @@ from typing import Literal
 from fastapi import APIRouter,HTTPException
 from pydantic import BaseModel,Field
 from backend.paths import get_project_root
-from backend.routes.world_models import WorldRequest,env
+from backend.routes.world_models import WorldRequest
+from backend.services import processes
 from backend.routes.world_foundation import python_command
 from backend.services import world_resources as resources
 
@@ -59,7 +60,7 @@ def estimate(req:ResourceRequest):
 def probe(c):
     try:
         result=subprocess.run([python_command(),str(WORKER)],input=json.dumps(c),text=True,capture_output=True,
-            cwd=PROJECT_ROOT,env=env(c['gpu_ids']),timeout=150)
+            cwd=PROJECT_ROOT,env=processes.single_device_env(c['gpu_ids'], c['device']),timeout=150)
         if result.returncode:raise ValueError(result.stderr[-2500:] or f'Probe exited {result.returncode}')
         report=json.loads(result.stdout)
         if not isinstance(report,dict) or report.get('status') not in ('ok','oom','error'):raise ValueError('Invalid resource probe result')

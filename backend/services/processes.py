@@ -17,6 +17,22 @@ from backend.paths import atomic_json, runtime_pythonpath
 
 _worker_overrides = ContextVar('studio_worker_overrides',default=None)
 
+
+def single_device_env(gpu_ids: list[int], device: str = 'auto') -> dict[str, str]:
+    """Build the same CUDA mask for preflight, training and inference."""
+    env = os.environ.copy()
+    env.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
+    if device == 'cpu':
+        # The UI retains the last selected GPU even in CPU mode.
+        visible = ''
+    elif gpu_ids:
+        visible = str(gpu_ids[0])
+    else:
+        visible = env.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
+    env['CUDA_VISIBLE_DEVICES'] = visible
+    return env
+
+
 @contextmanager
 def worker_environment(values):
     token=_worker_overrides.set(dict(values))

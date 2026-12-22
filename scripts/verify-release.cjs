@@ -8,7 +8,7 @@ const forbidden = /(^|\/)(\.[^/]+|build|release|dist|venv|__pycache__|unsloth_co
 
 function verifyResources(root) {
   const required = ['app.asar','icon.png','THIRD_PARTY_NOTICES.md','backend/api.py','backend/services/system_report.py','backend/Dockerfile',
-    'backend/requirements-unified.txt','backend/constraints/unified-core.txt','backend/routes/jepa.py','backend/services/vision_adapter.py',
+    'backend/requirements-unified.txt','backend/requirements-unified-base.txt','backend/constraints/unified-core.txt','backend/routes/jepa.py','backend/services/vision_adapter.py',
     'backend/services/world_planning.py','backend/vendor/diamond/LICENSE','backend/vendor/openvla/LICENSE',
     'backend/services/benchmarking/vendor/BBEH-LICENSE','models-at-home/LICENSE','models-at-home/Dockerfile',
     'models-at-home/homellm/training/vlm_sft.py','models-at-home/homellm/training/factored.py','models-at-home/pyproject.toml',
@@ -48,6 +48,13 @@ async function verifyArtifacts(platform, directory) {
   const root = path.resolve(directory || 'release')
   verifyResources(path.join(root,platform+'-unpacked','resources'))
   const prefix = build.productName+'-'+version+'-'
+  // A local cross-build may open just fine but fail on clean Windows
+  // during Reasoning Gym setup if the user has no MSVC compiler.
+  if (platform === 'win') {
+    const wheel = path.join(root, 'win-unpacked', 'resources', 'pycosat-0.6.6-cp312-cp312-win_amd64.whl')
+    assert(fs.existsSync(wheel) && fs.lstatSync(wheel).isFile() && fs.statSync(wheel).size > 0,
+      'Missing Windows pycosat wheel. Build scripts/requirements-release-wheel.txt with Windows CPython 3.12 x64 and set MAH_RELEASE_WHEELS before packaging.')
+  }
   const names = platform==='linux' ? ['linux-x86_64.AppImage','linux-amd64.deb'] : ['setup-x64.exe','portable-x64.exe']
   const lines = []
   for (const name of names) {

@@ -46,6 +46,7 @@ type BootPhase =
   | { phase: 'building-image'; line?: string }
   | { phase: 'starting-container' }
   | { phase: 'waiting-container-health'; attempt: number }
+  | { phase: 'setup-required' }
   | { phase: 'installing-native'; line?: string }
   | { phase: 'starting-python' }
   | { phase: 'python-starting'; line?: string }
@@ -121,18 +122,26 @@ function resolvePythonCommand(): string | null {
     ? [explicit]
     : [activeManagedPython(managedRoot()), activeManagedPython(legacyManagedRoot()), localEnvironment, ...(loadConfig().backendMode === 'native' ? [] : process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python'])]
   const failures: string[] = []
+  let missing = true
   for (const cmd of candidates) {
     if (!cmd) continue
     try {
       const result = spawnSync(cmd, ['-c', NATIVE_IMPORT_PROBE], { stdio: 'pipe', timeout: 20000, env: cleanPythonEnvironment(process.env), windowsHide: true })
       if (result.status === 0) return cmd
+      if ((result.error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') missing = false
       if (result.stderr?.length) {
         const detail = result.stderr.toString().trim().split('\n').slice(-3).join(' ')
         failures.push(`${cmd}: ${detail}`)
       }
       if (result.error) failures.push(`${cmd}: ${result.error.message}`)
-    } catch { /* continue */ }
+    } catch (error) {
+      missing = false
+      failures.push(`${cmd}: ${String(error)}`)
+    }
   }
+  // An empty machine in Auto mode needs a setup choice. Preserve actual
+  // import, Docker and explicit interpreter failures for diagnostics.
+  if (missing && !explicit && !backendStartError && loadConfig().backendMode === 'auto') return null
   backendStartError = failures.join('\n\n') || 'Python was not found. Install the managed Native environment from this screen.'
   if (/numpy.dtype size changed|_ARRAY_API|multiarray failed to import/.test(backendStartError)) backendStartError = 'NumPy / compiled package binary incompatibility. Use Install / repair Native environment to create an isolated compatible Python.\n' + backendStartError
   return null
@@ -430,6 +439,10 @@ async function startBackendNative(): Promise<void> {
     emitBootPhase({phase:'installing-native'})
     pythonCmd = await nativeSetup.install(loadConfig().nativeProfile ?? 'cpu')
     backendStartError = null
+  }
+  if (!pythonCmd && nativeSetup && !backendStartError) {
+    emitBootPhase({ phase: 'setup-required' })
+    return
   }
   if (!pythonCmd) throw new Error(`Python ML/API imports failed. Use a compatible .venv or set MAH_PYTHON. ${backendStartError ?? ''}`)
   backendPort = await findAvailablePort(8000)

@@ -10,6 +10,7 @@ export function EnvironmentSetup() {
   const ru=i18n.language.startsWith('ru')
   const l=(a:string,b:string)=>ru?a:b
   const [state,setState]=useState<SetupStatus|null>(null)
+  const [platform,setPlatform]=useState<NodeJS.Platform>()
   const [profile,setProfile]=useState<SetupProfile>('cpu')
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
@@ -18,11 +19,15 @@ export function EnvironmentSetup() {
   const [dockerLogs,setDockerLogs]=useState<string[]>([])
   const [dockerGpu,setDockerGpu]=useState(false)
   const configuredProfile=useDockerStore(s=>s.config?.nativeProfile)
-  useEffect(()=>{if(configuredProfile)setProfile(configuredProfile)},[configuredProfile])
+  useEffect(()=>{
+    if (platform === 'darwin') setProfile('cpu')
+    else if (configuredProfile) setProfile(configuredProfile)
+  },[configuredProfile, platform])
   const checkBackend=useDockerStore(s=>s.checkBackend)
   const setup=window.electronAPI?.setup
   useEffect(()=>{
     if(!setup)return
+    void window.electronAPI?.app?.platform().then(setPlatform).catch(()=>{})
     const unsub=setup.onProgress(setState)
     void setup.status().then(setState).catch(e=>setError(String(e)))
     void window.electronAPI?.docker.available().then(setDocker).catch(()=>setDocker(false))
@@ -56,8 +61,8 @@ export function EnvironmentSetup() {
   }
   return <section className="w-full rounded-xl border border-border bg-card p-5 text-left space-y-4" aria-label={l('Установка окружения','Environment setup')}>
     <div><h2 className="font-semibold text-base">{l('Установить окружение студии','Install the Studio environment')}</h2><p className="text-sm text-muted-foreground mt-2">{l('Студия скачает Python 3.12 и создаст одно окружение для всех разделов с PyTorch, библиотеками обучения и ноутбуками. Системный Python и PATH не меняются.','Studio downloads Python 3.12 and creates one environment for all sections with PyTorch, training libraries, and notebooks. System Python and PATH are unchanged.')}</p></div>
-    <label className="block text-sm">{l('Профиль PyTorch','PyTorch profile')}<select className="block w-full mt-2 bg-background border border-border rounded-md p-2" disabled={busy} value={profile} onChange={e=>{const chosen=e.target.value as SetupProfile;setProfile(chosen);void window.electronAPI!.config.set({nativeProfile:chosen}).catch(e=>setError(String(e)))}}><option value="cpu">CPU / Apple Silicon MPS</option><option value="cuda128">NVIDIA CUDA 12.8 · Linux / Windows x64</option></select></label>
-    <p className="text-xs text-muted-foreground">{l('Нужен интернет и несколько ГБ на диске. CUDA-профиль требует совместимого NVIDIA-драйвера. Все встроенные разделы используют одно окружение студии; CUDA-ускорители доступны на совместимой NVIDIA GPU.','Internet and several GB of disk space are required. The CUDA profile needs a compatible NVIDIA driver. All built-in sections share one Studio environment; CUDA accelerators require a compatible NVIDIA GPU.')}</p>
+    <label className="block text-sm">{l('Профиль PyTorch','PyTorch profile')}<select className="block w-full mt-2 bg-background border border-border rounded-md p-2" disabled={busy} value={profile} onChange={e=>{const chosen=e.target.value as SetupProfile;setProfile(chosen);void window.electronAPI!.config.set({nativeProfile:chosen}).catch(e=>setError(String(e)))}}><option value="cpu">{platform==='darwin'?'CPU / Apple Silicon MPS':'CPU'}</option>{platform!=='darwin'&&<option value="cuda128">NVIDIA CUDA 12.8 · Linux / Windows x64</option>}</select></label>
+    <p className="text-xs text-muted-foreground">{l('Для установки нужен интернет и минимум 8 ГиБ на диске для CPU или 15 ГиБ для CUDA. Модели займут дополнительное место. CUDA-профиль требует совместимого NVIDIA-драйвера. Все встроенные разделы используют одно окружение студии; CUDA-ускорители доступны на совместимой NVIDIA GPU.','Allow at least 8 GiB for CPU or 15 GiB for CUDA, plus space for models. Internet access is required. The CUDA profile needs a compatible NVIDIA driver. All built-in sections share one Studio environment; CUDA accelerators require a compatible NVIDIA GPU.')}</p>
     <div className="flex gap-2 flex-wrap"><Button disabled={busy} onClick={()=>void install()}><Download size={15}/>{pending||state?.running?l('Устанавливается…','Installing…'):l('Установить / восстановить и запустить','Install / repair and start')}</Button><Button variant="outline" disabled={!state?.running} onClick={()=>void setup.cancel().catch(e=>setError(String(e)))}><Square size={14}/>{l('Отменить','Cancel')}</Button></div>
     <div className="text-xs text-muted-foreground break-all"><p>{l('Расположение: ','Location: ')}{state?.root??'…'}</p>{state?.python&&<p className="mt-1">Python: {state.python}</p>}<p role="status" className="mt-2 flex gap-2 items-center">{state?.phase==='ready'&&<CheckCircle2 size={13}/>}{phases[state?.phase??'idle']??state?.phase}</p></div>
     {(error||state?.error)&&<p role="alert" className="text-sm text-destructive whitespace-pre-wrap break-words">{error||state?.error}</p>}

@@ -1,0 +1,108 @@
+{
+  "version": "0.2.0-beta.2",
+  "date": "2026-12-17",
+  "platform": "Linux x86_64",
+  "runs": [
+    {
+      "model": "Qwen3 tiny random",
+      "device": "CPU",
+      "backend": "transformers",
+      "stage": "sft",
+      "method": "lora",
+      "weights_changed": true,
+      "loss": [
+        2.27980899810791,
+        2.2699549198150635
+      ]
+    },
+    {
+      "model": "Qwen3 tiny random",
+      "device": "CPU",
+      "backend": "transformers",
+      "stage": "grpo",
+      "method": "lora",
+      "weights_changed": true,
+      "loss": [
+        1.1523160934448242,
+        -0.36972445249557495
+      ]
+    },
+    {
+      "model": "unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit",
+      "device": "RTX 3090",
+      "backend": "transformers",
+      "stage": "vlm_grpo",
+      "method": "qlora",
+      "weights_changed": true,
+      "loss": [
+        1.4901161193847656e-08,
+        9.641051292419434e-05
+      ],
+      "resume_step": 4,
+      "image_inference": true,
+      "gradient_norm": [
+        0.54902583360672,
+        0.46780893206596375
+      ]
+    },
+    {
+      "model": "unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit",
+      "device": "RTX 3090",
+      "backend": "unsloth",
+      "stage": "vlm_grpo",
+      "method": "qlora",
+      "weights_changed": true,
+      "loss": [
+        0.0007490664720535278,
+        0.00268767774105072
+      ],
+      "resume_step": 4,
+      "image_inference": true,
+      "gradient_norm": [
+        0.5798669457435608,
+        0.5376497507095337
+      ]
+    },
+    {
+      "model": "unsloth/Llama-3.2-1B-Instruct",
+      "device": "RTX 3090 Ti",
+      "stage": "sft",
+      "method": "lora",
+      "dataset": "openai/gsm8k main train",
+      "loss_by_step": {
+        "500": 1.0506267547607422,
+        "1000": 1.08976149559021
+      },
+      "resume_from": 500,
+      "generated_nonempty_text": true
+    },
+    {
+      "model": "unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit",
+      "device": "RTX 3090 Ti",
+      "stage": "vla",
+      "method": "qlora",
+      "action_inference": true,
+      "resume": true
+    }
+  ],
+  "sha256": {
+    "Models at Home Studio-0.2.0-beta.2-setup-x64.exe": "9ef83b609c0162f6739ca3f468a34ef8568d69d8cde58741e90765f915d8e516",
+    "Models at Home Studio-0.2.0-beta.2-portable-x64.exe": "8a40b64e50b8f8739b003cb72e03a14ef8f831145d05ae7edfb5d4825cce0a5a",
+    "Models at Home Studio-0.2.0-beta.2-linux-x86_64.AppImage": "f8d9b98888cb387fe220b673ef59f8332532fc02c03a8ff19bd28a124a865831",
+    "Models at Home Studio-0.2.0-beta.2-linux-amd64.deb": "2d1c965e38ebe2caf15380b34a9dcd4ae613cdc2d417058a11913eaf070dacaa"
+  },
+  "docker": {
+    "local_image_id": "sha256:7c1fd6289bcfb72a11c9cf75bb8c23d3a7461f93dac404f448b7ce324942c40b",
+    "backend_schema": 3,
+    "packages_checked": 320,
+    "optimizer_and_audio": [
+      "cpu",
+      "cuda"
+    ],
+    "notebook_reopened": true,
+    "grpo_tiny_qwen3_cuda": [
+      "transformers",
+      "unsloth"
+    ]
+  }
+}

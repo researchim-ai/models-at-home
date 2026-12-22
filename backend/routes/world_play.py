@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from backend.paths import get_project_root
 from backend.routes.world_foundation import python_command
-from backend.routes.world_models import env
+from backend.services import processes
 from backend.services import world_play as service
 
 router=APIRouter()
@@ -34,7 +34,7 @@ def start(req:StartRequest):
     try:
         from backend.services.world_resources import enforce
         enforce(req.model_id,'inference',c,PROJECT_ROOT)
-        return service.start(python_command(),PROJECT_ROOT,env(req.gpu_ids),c)
+        return service.start(python_command(),PROJECT_ROOT,processes.single_device_env(req.gpu_ids, req.device),c)
     except ValueError as exc:raise HTTPException(400,str(exc))
 
 class SessionRequest(BaseModel):

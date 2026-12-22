@@ -61,7 +61,7 @@ export class DockerManager {
       const images = await this.docker.listImages({
         filters: { reference: [IMAGE_NAME] },
       })
-      return images.some(image => image.Labels?.['com.modelsathome.studio.backend-schema'] === '2')
+      return images.some(image => image.Labels?.['com.modelsathome.studio.backend-schema'] === '3')
     } catch {
       return false
     }

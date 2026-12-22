@@ -41,7 +41,7 @@ let selectedOS='unix'
 tabs('[data-os]',button=>{selectedOS=button.dataset.os;document.getElementById('install-command').textContent=commands[selectedOS];document.getElementById('command-panel').setAttribute('aria-labelledby',button.id);document.getElementById('copy-status').textContent=''})
 const copyButton=document.getElementById('copy-commands')
 let copyTimer
-copyButton.addEventListener('click',async()=>{
+copyButton?.addEventListener('click',async()=>{
   const command=commands[selectedOS]
   const status=document.getElementById('copy-status')
   try{
@@ -80,4 +80,14 @@ if('IntersectionObserver' in window&&!window.matchMedia('(prefers-reduced-motion
   for(const item of document.querySelectorAll('.section-heading,.manifesto-main,.principles,.research-top,.workflow-grid,.start-copy,.faq-heading')){
     if(item.getBoundingClientRect().top>window.innerHeight){item.classList.add('reveal-ready');observer.observe(item)}
   }
+}
+
+let frame=0
+const frames=document.querySelectorAll('[data-frame]')
+document.querySelector('#machine')?.addEventListener('click',()=>{
+  frame=(frame+1)%frames.length
+  frames.forEach((g,i)=>g.style.display=i===frame?'':'none')
+})
+for(const jump of document.querySelectorAll('[data-jump]')){
+  jump.addEventListener('click',()=>document.getElementById('workspace-tab-'+jump.dataset.jump).click())
 }

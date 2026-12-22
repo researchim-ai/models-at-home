@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-20",
+  "platform": "Linux x86_64",
+  "llm_cpu": {
+    "scheduler_preservation_checked": false,
+    "tied_embeddings": false,
+    "budget_extension_checked": false,
+    "success": true,
+    "backend": "transformers",
+    "method": "lora",
+    "algorithm": "grpo",
+    "precision": "no",
+    "engine": "homellm_text_native_v1",
+    "loss_class": "homellm.training.rl.loss.GRPOLoss",
+    "bitwise_equal_weights": true,
+    "rng_equal": true,
+    "optimizer_scheduler_scaler_equal": true,
+    "pending_values_equal": true,
+    "pending_rollouts_restored": 2,
+    "new_rollouts_after_resume": true,
+    "api_continue_2_to_4": true,
+    "grad_norm": [
+      0.22645311057567596,
+      0.10397785156965256,
+      0.10725527256727219,
+      0.24709755182266235,
+      0.10716121643781662,
+      0.1963108330965042
+    ],
+    "reward_std": [
+      0.1315152943134308,
+      0.08501467853784561,
+      0.08881884068250656,
+      0.13912361860275269,
+      0.10980095714330673,
+      0.12365048006176949
+    ],
+    "gap": null,
+    "teacher_forwards": 0,
+    "reward_lab": true,
+    "scope": "Tiny local Qwen3 training and resume on synthetic data"
+  },
+  "vlm_gpu": "RTX 3090 Ti",
+  "vlm_model": "unsloth/Qwen3-VL-8B-Instruct-unsloth-bnb-4bit",
+  "vlm_runs": [
+    {
+      "backend": "transformers",
+      "stage": "vlm_grpo",
+      "method": "qlora",
+      "algorithm": "grpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "exact_replay_verified": false,
+      "image_inference": "The color",
+      "initial_run": {
+        "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+        "current_step": 2,
+        "grad_norm_history": [
+          0.5080971121788025,
+          0.0008567529730498791
+        ],
+        "loss_history": [
+          1.4901161193847656e-08,
+          1.2433183655957691e-05
+        ],
+        "reward_history": [
+          0.32499998807907104,
+          0.6999999284744263
+        ],
+        "peak_allocated_mib": 7511.06005859375
+      }
+    },
+    {
+      "backend": "unsloth",
+      "stage": "vlm_grpo",
+      "method": "qlora",
+      "algorithm": "grpo",
+      "weights_changed": true,
+      "resume_step": 4,
+      "exact_replay_verified": false,
+      "image_inference": "The color",
+      "initial_run": {
+        "native_loss_class": "homellm.training.rl.loss.GRPOLoss",
+        "current_step": 2,
+        "grad_norm_history": [
+          0.497123658657074,
+          0.0008546066819690168
+        ],
+        "loss_history": [
+          -0.00495755672454834,
+          1.5240377251757309e-05
+        ],
+        "reward_history": [
+          0.32499998807907104,
+          0.6999999284744263
+        ],
+        "peak_allocated_mib": 7582.46044921875
+      }
+    }
+  ]
+}

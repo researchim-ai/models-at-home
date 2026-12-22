@@ -107,7 +107,7 @@ export function VLAStudio() {
     catch (value) { fail(value) } finally { setBusy(false) }
   }
   async function stop() {
-    if (!active) return
+    if (!active || active.run_id !== selected || busy) return
     setBusy(true)
     try { await api.stopVLA(active.run_id); await runs.refetch() } catch (value) { fail(value) } finally { setBusy(false) }
   }
@@ -226,6 +226,7 @@ export function VLAStudio() {
             actions={<>
               <TrainingActions
               onCheck={check} onStart={start} onStop={stop}
+              monitor={active && {active: active.run_id, selected, select: setObserved}}
               busy={busy || checking} running={!!active} ready={ready} checkDisabled={!config.dataset_path}
               />
               <PipelineDownload kind="vla" config={payload} disabled={!config.dataset_path}/>
@@ -262,7 +263,8 @@ export function VLAStudio() {
           {!runs.data?.runs.length && <p className="text-sm text-muted-foreground">VLA экспериментов пока нет.</p>}
           {runs.data?.runs.map(run => <Card key={run.run_id}><CardContent className="p-4 flex flex-wrap items-center gap-3"><div className="flex-1 text-sm"><strong>{run.experiment_name || run.run_id}</strong><p className="text-xs text-muted-foreground">{run.status} · {run.current_step} / {run.total_steps} · {String(run.config.domain ?? '')} · {String(run.config.action_type ?? '')}</p></div>
             <Button variant="outline" onClick={() => { setObserved(run.run_id); setTab('launch') }}>Метрики</Button>
-            {!run.process_running && !!run.checkpoints?.length && <Button variant="outline" disabled={busy} onClick={async () => {
+            {!run.process_running && !!run.checkpoints?.length && <Button variant="outline" disabled={busy || !!active} onClick={async () => {
+              if (busy || active) return
               setBusy(true); setError(null)
               try { const result = await api.continueTraining(run.run_id, { max_steps: Math.max(config.max_steps, run.current_step + 100) }); setObserved(result.run_id); setTab('launch'); await runs.refetch() }
               catch (value) { fail(value) } finally { setBusy(false) }

@@ -13,7 +13,6 @@ from backend.paths import get_project_root, safe_id, atomic_json
 from backend.services import processes
 from backend.services.world_catalog import MODELS, DOMAINS, model_info
 from backend.services.vlm_environment import python_command as default_python
-from backend.routes.world_models import env
 
 router = APIRouter()
 PROJECT_ROOT = get_project_root(Path(__file__).resolve().parents[2] / 'models-at-home')
@@ -113,7 +112,7 @@ def preflight(req: FoundationRequest):
     try:
         c = normalized(req)
         result = subprocess.run([python_command(), str(WORKER), '--mode', 'preflight'], input=json.dumps(c),
-            text=True, capture_output=True, timeout=90, cwd=PROJECT_ROOT, env=env(req.gpu_ids))
+            text=True, capture_output=True, timeout=90, cwd=PROJECT_ROOT, env=processes.single_device_env(req.gpu_ids, req.device))
         if result.returncode:
             raise ValueError(result.stderr[-3000:] or 'Foundation preflight failed')
         response = json.loads(result.stdout)
@@ -147,7 +146,7 @@ def launch(req, operation):
     atomic_json(run / 'config.json', c)
     atomic_json(run / 'metrics.json', {'status': 'initializing', 'current_step': 0, 'operation': operation})
     try:
-        processes.launch(run, [python, str(WORKER), '--mode', operation, '--config', str(run / 'config.json'), '--metrics', str(run / 'metrics.json')], cwd=PROJECT_ROOT, env=env(req.gpu_ids))
+        processes.launch(run, [python, str(WORKER), '--mode', operation, '--config', str(run / 'config.json'), '--metrics', str(run / 'metrics.json')], cwd=PROJECT_ROOT, env=processes.single_device_env(req.gpu_ids, req.device))
     except Exception as exc:
         atomic_json(run / 'metrics.json', {'status': 'error', 'error': str(exc)})
         raise HTTPException(500, 'Foundation worker failed to launch') from exc

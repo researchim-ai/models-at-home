@@ -66,3 +66,8 @@ afterEach(() => {
 // CodeMirror measures text ranges; jsdom has no layout engine.
 if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 if (!Range.prototype.getBoundingClientRect) Range.prototype.getBoundingClientRect = () => new DOMRect()
+
+// React Flow reads the viewport scale when ports are added or removed.
+if (!window.DOMMatrixReadOnly) {
+  Object.defineProperty(window, 'DOMMatrixReadOnly', {value: class { m22 = 1 }})
+}

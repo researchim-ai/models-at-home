@@ -328,6 +328,7 @@ export function ConfigSidebar() {
           <OptimizerControls settings={config} change={updateConfig}/>
 
           <Slider
+            data-training-field="parameters"
             label={stage === 'grpo' ? 'Train batch size' : t('training.batch_size')}
             value={
               stage === 'grpo'

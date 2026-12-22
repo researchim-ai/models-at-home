@@ -28,16 +28,17 @@ def test_invalid_action_contract_rejected(client, workspace, extra):
     assert not list((workspace / '.runs').glob('*/config.json'))
 
 
-def test_preflight_does_not_launch_training_and_preserves_gpu(client, workspace, monkeypatch):
+@pytest.mark.parametrize('device,expected', [('auto','1'), ('cuda','1'), ('cpu','')])
+def test_preflight_does_not_launch_training_and_preserves_gpu(client, workspace, monkeypatch, device, expected):
     calls = []
     def probe(command, **options):
         calls.append((command, options))
         return SimpleNamespace(returncode=0, stdout=json.dumps({'ready': True, 'checks': [], 'sample': None}))
     monkeypatch.setattr(vla.subprocess, 'run', probe)
-    response = client.post('/api/vla/preflight', json=payload(workspace, gpu_ids=[1]))
+    response = client.post('/api/vla/preflight', json=payload(workspace, gpu_ids=[1], device=device))
     assert response.json()['ready']
     command, options = calls[0]
-    assert command[-1] == 'preflight' and options['env']['CUDA_VISIBLE_DEVICES'] == '1'
+    assert command[-1] == 'preflight' and options['env']['CUDA_VISIBLE_DEVICES'] == expected
     assert not list((workspace / '.runs').glob('*/config.json'))
 
 

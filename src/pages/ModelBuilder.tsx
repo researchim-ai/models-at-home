@@ -4,7 +4,7 @@ import { useLabStore } from '@/stores/labStore'
 import { useBuilderDraft } from '@/stores/builderDraft'
 import { BlockEditor } from '@/components/builder/BlockEditor'
 import { Select } from '@/components/ui/select'
-import { initialParams, recipe, duplicateSequenceBlock, type BlockDefinition, type BlueprintAnalysis } from '@/lib/builder'
+import { graphInputs, parallelBranch, initialParams, recipe, duplicateSequenceBlock, type BlockDefinition, type BlueprintAnalysis } from '@/lib/builder'
 import { useState, useCallback, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -89,7 +89,8 @@ function getIconFor(type: string) {
 
 
 export function ModelBuilder() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const ru = i18n.language.startsWith('ru')
   const navigate = useNavigate()
   const draft = useBuilderDraft()
   const location = useLocation()
@@ -140,6 +141,7 @@ export function ModelBuilder() {
   }, [loadBlocks, loadSaved])
 
   const addBlock = useCallback((type: string) => {
+    if (blocks.length >= 256) return void toast.error('Blueprint limit: 256 blocks')
     const id = `${type}_${crypto.randomUUID()}`
     setBlocks((prev) => {
       const previousId = prev.length > 0 ? prev[prev.length - 1].id : null
@@ -151,11 +153,11 @@ export function ModelBuilder() {
       }]
     })
     setSelectedBlock(id)
-  }, [hiddenSize, vocabSize, maxPositions, available])
+  }, [hiddenSize, vocabSize, maxPositions, available, blocks.length])
 
   const removeBlock = (id: string) => {
-    if (!isSequence(blocks) && blocks.some(b => b.inputs.includes(id))) {
-      toast.error('Блок используется графом. Сначала измени связи в blueprint JSON.')
+    if (!isSequence(blocks) && blocks.some((_, index) => graphInputs(blocks, index).includes(id))) {
+      toast.error('Блок используется графом. Сначала измените входы зависимых блоков в инспекторе.')
       return
     }
     setBlocks(prev => isSequence(prev)
@@ -214,7 +216,14 @@ export function ModelBuilder() {
   }
   const duplicate = (id: string) => {
     if (!isSequence(blocks)) { toast.error('For a branched graph, duplicate branches through JSON or add a block and select its inputs.'); return }
+    if (blocks.length >= 256) return void toast.error('Blueprint limit: 256 blocks')
     setBlocks(current => duplicateSequenceBlock(current, id))
+  }
+  const fork = (id: string, operation: 'add' | 'multiply') => {
+    if (blocks.length > 254) return void toast.error('A parallel branch needs two free blocks (limit 256)')
+    const next = parallelBranch(blocks, id, operation)
+    setBlocks(next)
+    setSelectedBlock(next[blocks.findIndex(block => block.id === id) + 1].id)
   }
   const wrapInLoop = (id: string) => {
     const original = blocks.find(b => b.id === id)
@@ -244,7 +253,7 @@ export function ModelBuilder() {
   const handleTrain = async () => {
     setSaving(true)
     try {
-      if(labProfile.task!=='llm') await api.researchAnalyze(blueprint,labProfile)
+      if(!currentAnalysis) await api.researchAnalyze(blueprint,labProfile)
       const result = await api.saveBlueprint(blueprintName, blueprint)
       useLabStore.getState().handoff(labProfile.task,{name:blueprintName,path:result.path,blueprint,profile:labProfile})
       if(labProfile.task!=='llm') {
@@ -269,7 +278,7 @@ export function ModelBuilder() {
     try {
       const data = await api.getBlueprint(name)
       const bp = data.blueprint as any
-      draft.patch({ blueprintName: name, hiddenSize: bp.hidden_size ?? 512, vocabSize: bp.vocab_size ?? 50257,
+      draft.patch({ layout:{}, blueprintName: name, hiddenSize: bp.hidden_size ?? 512, vocabSize: bp.vocab_size ?? 50257,
         maxPositions: bp.max_position_embeddings ?? 2048, autoProject: bp.auto_project ?? true,
         blueprintExtras: { dtype: bp.dtype, training: bp.training },
         blocks: (bp.blocks ?? []).map((b: any) => ({ id: b.id, type: b.type, params: b.params ?? {}, inputs: b.inputs ?? [] })) })
@@ -285,7 +294,7 @@ export function ModelBuilder() {
     try {
       const parsed = JSON.parse(jsonDraft)
       const { blueprint: value } = await api.validateBlueprint(parsed)
-      draft.patch({ hiddenSize: value.hidden_size as number, vocabSize: value.vocab_size as number,
+      draft.patch({ layout:{}, hiddenSize: value.hidden_size as number, vocabSize: value.vocab_size as number,
         maxPositions: value.max_position_embeddings as number, autoProject: value.auto_project as boolean,
         blueprintExtras: { dtype: value.dtype, training: value.training }, blocks: value.blocks as BlockInstance[] })
       setJsonDraft(null)
@@ -332,7 +341,7 @@ export function ModelBuilder() {
             <div className="space-y-2">
               <Label htmlFor="builder-recipe" className="text-xs">Start from a recipe</Label>
               <Select id="builder-recipe" disabled={!available.length} value="" placeholder="Choose architecture…" options={[{ value: 'transformer', label: 'Transformer · independent layers' }, { value: 'looped', label: 'Looped Transformer · shared core' }, { value: 'moe', label: 'Sparse MoE · residual branches' }, { value:'lab_tiny',label:'CPU Research Lab · small shared core' }]}
-                onChange={e => { const small=e.target.value==='lab_tiny'; const dims=small?{hidden:32,vocab:259,positions:128}:dimensions; draft.patch({ blocks: recipe(small?'looped':e.target.value, dims, available), hiddenSize:dims.hidden,vocabSize:dims.vocab,maxPositions:dims.positions,blueprintName:e.target.value+'_model',blueprintExtras:{} }); setSelectedBlock(null); setJsonDraft(null) }} />
+                onChange={e => { const small=e.target.value==='lab_tiny'; const dims=small?{hidden:32,vocab:259,positions:128}:dimensions; draft.patch({ layout:{}, blocks: recipe(small?'looped':e.target.value, dims, available), hiddenSize:dims.hidden,vocabSize:dims.vocab,maxPositions:dims.positions,blueprintName:e.target.value+'_model',blueprintExtras:{} }); setSelectedBlock(null); setJsonDraft(null) }} />
               <p className="text-[10px] leading-relaxed text-muted-foreground">A recipe replaces the current draft. Save your design before switching.</p>
             </div>
             <div>
@@ -430,8 +439,9 @@ export function ModelBuilder() {
 
         <ScrollArea className="flex-1 p-6">
           {analysisError && <p role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">{analysisError}</p>}
-          <ResearchPanel blueprint={blueprint} name={blueprintName} profile={labProfile} setProfile={patch=>draft.patch({labProfile:{...labProfile,...patch}})} analysis={currentAnalysis} inspect={setSelectedBlock}
-            restore={(value,profile,name)=>{draft.patch({blocks:value.blocks as BlockInstance[],hiddenSize:Number(value.hidden_size),vocabSize:Number(value.vocab_size),maxPositions:Number(value.max_position_embeddings),autoProject:Boolean(value.auto_project??true),blueprintExtras:{training:value.training,dtype:value.dtype},blueprintName:name,labProfile:profile});setSelectedBlock(null);setJsonDraft(null)}} />
+          <ResearchPanel definitions={available} blueprint={blueprint} name={blueprintName} profile={labProfile} setProfile={patch=>draft.patch({labProfile:{...labProfile,...patch}})} analysis={currentAnalysis} selected={selectedBlock} inspect={setSelectedBlock}
+            layout={draft.layout} move={layout=>draft.patch({layout})} change={jsonDraft===null?setBlocks:undefined}
+            restore={(value,profile,name)=>{draft.patch({layout:{},blocks:value.blocks as BlockInstance[],hiddenSize:Number(value.hidden_size),vocabSize:Number(value.vocab_size),maxPositions:Number(value.max_position_embeddings),autoProject:Boolean(value.auto_project??true),blueprintExtras:{training:value.training,dtype:value.dtype},blueprintName:name,labProfile:profile});setSelectedBlock(null);setJsonDraft(null)}} />
           {jsonDraft !== null && <div className="mb-4 space-y-2">
             <Label htmlFor="blueprint-json">Blueprint JSON</Label>
             <textarea id="blueprint-json" value={jsonDraft} onChange={event => setJsonDraft(event.target.value)}
@@ -506,6 +516,16 @@ export function ModelBuilder() {
         </div>
         <ScrollArea className="min-h-0 flex-1">
           {currentBlock ? <div className="space-y-4 p-4">
+            {currentBlock.type !== 'token_embedding' && <div className="space-y-2 rounded-lg border p-3">
+              <h4 className="text-xs font-medium">{ru ? 'Параллельная ветка' : 'Parallel branch'}</h4>
+              <p className="text-xs text-muted-foreground">{ru
+                ? 'Создайте копию со своими весами и теми же входами. Как объединить выходы?'
+                : 'Copy this block with independent weights and the same inputs. How should the outputs combine?'}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={jsonDraft !== null} onClick={() => fork(currentBlock.id, 'add')}>{ru ? 'Сложить' : 'Add'}</Button>
+                <Button size="sm" variant="outline" disabled={jsonDraft !== null} onClick={() => fork(currentBlock.id, 'multiply')}>{ru ? 'Перемножить' : 'Multiply'}</Button>
+              </div>
+            </div>}
             <BlockEditor block={currentBlock} definitions={available} dimensions={dimensions} onChange={value => setBlocks(current => current.map(b => b.id === currentBlock.id ? { ...b, ...value } : b))} />
             <fieldset className="space-y-2 border-t border-border pt-3"><legend className="text-xs font-semibold">Inputs · earlier blocks</legend>
               <p className="text-[10px] text-muted-foreground">No explicit inputs: use the previous block. Graph joins need at least two branches.</p>

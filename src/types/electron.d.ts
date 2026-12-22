@@ -26,6 +26,7 @@ export type BootPhase =
   | { phase: 'building-image'; line?: string }
   | { phase: 'starting-container' }
   | { phase: 'waiting-container-health'; attempt: number }
+  | { phase: 'setup-required' }
   | { phase: 'installing-native'; line?: string }
   | { phase: 'starting-python' }
   | { phase: 'python-starting'; line?: string }

@@ -1,4 +1,5 @@
 {
+  "button.view_active_run": "Открыть активный запуск {{id}}",
   "builder.train": "Обучить эту модель",
   "nav.training": "LLM",
   "nav.vlm": "VLM",

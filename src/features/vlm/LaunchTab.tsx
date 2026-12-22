@@ -28,8 +28,8 @@ export function VLMLaunchTab({ config, apply }: {
   const runId = activeRun?.run_id
   const running = starting || !!activeRun
   const [lastRunId, setLastRunId] = useState<string | null>(null)
-  useEffect(() => { if (runId && !lastRunId) setLastRunId(runId) }, [runId, lastRunId])
-  const observedId = lastRunId ?? runId ?? null
+  useEffect(() => { if (runId) setLastRunId(runId) }, [runId])
+  const observedId = runId ?? lastRunId
   const { data: metricsData } = useQuery({ queryKey: ['vlm', 'metrics', observedId],
     queryFn: () => api.runMetrics(observedId!), enabled: !!observedId, refetchInterval: 2000 })
   const { data: logs } = useRunLogs(observedId)
@@ -72,7 +72,7 @@ export function VLMLaunchTab({ config, apply }: {
   }
 
   const handleStart = async () => {
-    if (!preflightReady || checking) return
+    if (!preflightReady || checking || running) return
     if (!config.model_path || !config.dataset_path) {
       toast.error('Выбери модель и dataset_path')
       return

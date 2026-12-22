@@ -1,0 +1,13 @@
+# Keep the CLI build context aligned with Electron's runtime sources.
+**
+!Dockerfile
+!LICENSE
+!README.md
+!pyproject.toml
+!requirements.txt
+!homellm/
+!homellm/**/*.py
+!scripts/
+!scripts/**/*.sh
+**/__pycache__/
+**/unsloth_compiled*/

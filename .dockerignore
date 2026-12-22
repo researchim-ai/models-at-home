@@ -30,3 +30,14 @@ venv/
 
 **/.jepa
 **/.jepa-evals
+
+# Desktop builds, development caches and private local configuration.
+node_modules/
+release/
+dist/
+dist-electron/
+.managed-test/
+**/.env
+**/.env.*
+**/unsloth_compiled*/
+models-at-home/

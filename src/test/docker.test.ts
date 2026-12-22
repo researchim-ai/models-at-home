@@ -35,6 +35,8 @@ it('does not treat the legacy Streamlit image as a ready Electron API backend', 
   driver.listImages.mockResolvedValue([{ Labels: {} }])
   expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(false)
   driver.listImages.mockResolvedValue([{ Labels: { 'com.modelsathome.studio.backend-schema': '2' } }])
+  expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(false)
+  driver.listImages.mockResolvedValue([{ Labels: { 'com.modelsathome.studio.backend-schema': '3' } }])
   expect(await new DockerManager('/tmp/runtime').imageExists()).toBe(true)
 })
 

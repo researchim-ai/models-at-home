@@ -37,3 +37,15 @@ def test_launch_failure_is_visible_in_history(client, workspace, monkeypatch):
     assert client.post('/api/world-models/start', json={'dataset_path': str(data)}).status_code == 500
     run = client.get('/api/world-models/runs').json()['runs'][0]
     assert run['status'] == 'error' and not run['process_running']
+
+
+def test_cpu_world_training_hides_previously_selected_gpu(client, workspace, monkeypatch):
+    data = workspace / 'data.jsonl'
+    data.write_text('{}\n')
+    masks = []
+    monkeypatch.setattr(wm.processes, 'launch', lambda *args, **kw: masks.append(kw['env']['CUDA_VISIBLE_DEVICES']))
+    response = client.post('/api/world-models/start', json={
+        'dataset_path': str(data), 'device': 'cpu', 'gpu_ids': [1],
+    })
+    assert response.status_code == 200, response.text
+    assert masks == ['']

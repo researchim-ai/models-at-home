@@ -231,3 +231,23 @@ def test_existing_advanced_blocks_remain_available_without_executing_them_in_ana
     assert client.post('/api/blueprints/save', json={'name': 'custom', 'blueprint': value}).status_code == 200
     response = client.post('/api/blueprints/analyze', json=value)
     assert response.status_code == 400 and 'does not execute custom code' in response.text
+
+
+@pytest.mark.parametrize('operation', ['add', 'multiply'])
+def test_parallel_loop_branches_train_both_paths(operation):
+    value = spec(iterations=2)
+    twin = copy.deepcopy(value['blocks'][1])
+    twin.update(id='twin', inputs=['embed'])
+    value['blocks'][2:2] = [twin, {'id': 'join', 'type': operation, 'inputs': ['core', 'twin']}]
+    model = lm(value)
+    tokens = torch.randint(0, 20, (2, 8))
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=0)
+    paths = [model.model.modules_dict[name] for name in ('core', 'twin')]
+    before = [next(path.parameters()).detach().clone() for path in paths]
+    loss = model(input_ids=tokens, labels=tokens).loss
+    assert torch.isfinite(loss)
+    loss.backward()
+    optimizer.step()
+    for path, old in zip(paths, before):
+        updated = next(path.parameters())
+        assert torch.isfinite(updated).all() and not torch.equal(updated, old)

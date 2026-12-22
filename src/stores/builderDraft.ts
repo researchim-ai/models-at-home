@@ -3,6 +3,7 @@ import { useEffect, useReducer, useState, type SetStateAction } from 'react'
 import type { BuilderBlock } from '@/lib/builder'
 
 export interface BuilderDraft {
+  layout?: import('@/lib/architectureGraph').Layout
   blocks: BuilderBlock[]; blueprintName: string; hiddenSize: number; vocabSize: number; maxPositions: number
   labProfile: LabProfile; autoProject: boolean; blueprintExtras: Record<string, unknown>
 }

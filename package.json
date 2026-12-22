@@ -1,6 +1,6 @@
 {
   "name": "models-at-home-studio",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "description": "HomeLLM Training Studio — desktop app for training ML models at home",
   "author": {
     "name": "Models at Home",

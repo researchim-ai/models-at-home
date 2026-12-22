@@ -1,6 +1,6 @@
 # Models at Home Studio — Electron Backend
 #
-# First: docker build -t models-at-home-base:latest ${MAH_RUNTIME_ROOT:-../models-at-home}
+# First: docker build -t models-at-home-base:latest ./models-at-home
 # Then: docker compose up --build
 #
 # The Electron app manages this automatically, but you can run it standalone.
@@ -24,6 +24,14 @@ services:
       - ${MAH_RUNTIME_ROOT:-../models-at-home}/models:/app/models
       - ${MAH_RUNTIME_ROOT:-../models-at-home}/configs:/app/configs
       - ./backend:/app/backend:ro
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.jepa:/app/.jepa
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.jepa-evals:/app/.jepa-evals
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.selection:/app/.selection
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.lab:/app/.lab
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.trash:/app/.trash
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.downloads:/app/.downloads
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/environment-assets:/app/environment-assets
+      - ${MAH_RUNTIME_ROOT:-../models-at-home}/.cache/huggingface:/tmp/.cache/huggingface
       - ${MAH_RUNTIME_ROOT:-../models-at-home}/notebooks:/app/notebooks
       - ${MAH_RUNTIME_ROOT:-../models-at-home}/study_materials:/app/study_materials:ro
     environment:

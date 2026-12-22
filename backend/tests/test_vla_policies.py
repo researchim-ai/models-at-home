@@ -37,15 +37,18 @@ def test_standalone_interpreters_are_isolated_and_missing_environment_is_actiona
     for kind in POLICIES:assert python_for(kind)==sys.executable
 
 
-@pytest.mark.parametrize('cuda_mask,expected',[(None,'0'),('',''),('1,0','1')])
-def test_standalone_start_uses_selected_environment_and_shared_run_lifecycle(client,workspace,monkeypatch,cuda_mask,expected):
+@pytest.mark.parametrize('device,cuda_mask,expected', [
+    ('auto', None, '0'), ('auto', '', ''), ('auto', '1,0', '1'),
+    ('cpu', None, ''), ('cpu', '', ''), ('cpu', '1,0', ''),
+])
+def test_standalone_start_uses_selected_environment_and_shared_run_lifecycle(client,workspace,monkeypatch,device,cuda_mask,expected):
     from backend.routes import vla
     if cuda_mask is None:monkeypatch.delenv('CUDA_VISIBLE_DEVICES',raising=False)
     else:monkeypatch.setenv('CUDA_VISIBLE_DEVICES',cuda_mask)
     data=workspace/'datasets'/'actions.jsonl';data.write_text('{}\n')
     monkeypatch.setenv('MAH_LEROBOT_PYTHON',sys.executable)
     calls=[];monkeypatch.setattr(vla.processes,'launch',lambda run,command,**kw:calls.append((run,command,kw)))
-    res=client.post('/api/vla/start',json={'architecture':'act','dataset_path':str(data),'mixed_precision':'no','device':'cpu'})
+    res=client.post('/api/vla/start',json={'architecture':'act','dataset_path':str(data),'mixed_precision':'no','device':device})
     assert res.status_code==200,res.text
     run,command,kw=calls[0];assert command[0]==sys.executable
     config=json.loads((run/'config.json').read_text());assert config['architecture']=='act' and config['stage']=='vla_sft'

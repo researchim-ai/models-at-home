@@ -8,7 +8,9 @@
     "dev": "node --watch scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/serve.mjs --production",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "export": "npm run build && npm run check && node scripts/export.mjs",
+    "preview:export": "node scripts/serve.mjs --export"
   },
   "engines": { "node": ">=22.12.0" }
 }

@@ -8,13 +8,48 @@ import net from 'net'
 import { spawn } from 'child_process'
 import { terminateChild } from '../../electron/process'
 import { managedRuntimeRoot, cleanPythonEnvironment, needsNativeInstallation } from '../../electron/native-paths'
-import { activeManagedPython, environmentPython, NativeSetup, torchArguments, verifyArchive } from '../../electron/setup'
+import { activeManagedPython, environmentPython, NativeSetup, studioRequirements, torchArguments, verifyArchive } from '../../electron/setup'
 
 describe('managed Native environment',()=>{
+  it('reassembles fragmented installer output and strips terminal escapes', async () => {
+    const root=mkdtempSync(path.join(tmpdir(),'mah-setup-log-'))
+    try {
+      const setup=new NativeSetup(root,process.cwd(),process.cwd())
+      const script=String.raw`
+        const line = Buffer.from('\x1b[32mПакет\x1b[0m\r\nверсия')
+        process.stderr.write(line.subarray(0,6))
+        setTimeout(() => process.stderr.write(line.subarray(6)), 30)
+      `
+      await setup['command'](process.execPath, ['-e',script], process.env)
+      expect(setup.status().logs.slice(-2)).toEqual(['Пакет','версия'])
+    } finally { rmSync(root,{recursive:true,force:true}) }
+  })
+  it('keeps CUDA-only xformers out of Windows CPU installs without dropping Unsloth on CUDA', () => {
+    const cpu=studioRequirements('cpu','win32')
+    const cuda=studioRequirements('cuda128','win32')
+    const base=fs.readFileSync(cpu, 'utf8')
+    const full=fs.readFileSync(cuda, 'utf8')
+    expect(base).toContain('lerobot==')
+    expect(base).not.toMatch(/^(unsloth|xformers)/m)
+    expect(full).toContain('-r '+path.basename(cpu))
+    expect(full).toMatch(/^unsloth==/m)
+    expect(studioRequirements('cpu','linux')).toBe(cuda)
+  })
   it('rejects a CPU profile for Cosmos without changing an environment',async()=>{
     const setup=new NativeSetup('/tmp/unused-cosmos',process.cwd(),process.cwd(),()=>{},'cosmos')
     await expect(setup.install('cpu')).rejects.toThrow('Cosmos requires')
     expect(setup.status().running).toBe(false)
+  })
+  it('rejects a CPU setup with only 6 GiB free before downloading',async()=>{
+    const root=mkdtempSync(path.join(tmpdir(),'mah-low-disk-'))
+    const stat=fs.statfsSync(root)
+    const disk=vi.spyOn(fs,'statfsSync').mockReturnValue({...stat,bavail:Math.floor(6*1024**3/stat.bsize)})
+    const download=vi.spyOn(globalThis,'fetch').mockRejectedValue(new Error('Unexpected download'))
+    try {
+      const setup=new NativeSetup(root,process.cwd(),process.cwd())
+      await expect(setup.install('cpu')).rejects.toThrow('8 GiB')
+      expect(download).not.toHaveBeenCalled()
+    }finally{disk.mockRestore();download.mockRestore();rmSync(root,{recursive:true,force:true})}
   })
   it('checks archive integrity before execution',()=>{
     const bytes=Buffer.from('official archive fixture')
@@ -121,7 +156,17 @@ describe('managed Native environment',()=>{
       expect(healthy,logs).toBe(true)
       await call('notebooks/document',{path:'smoke.ipynb',notebook:{nbformat:4,nbformat_minor:5,metadata:{},cells:[]}},'PUT')
       const session=await call('notebooks/sessions',{path:'smoke.ipynb'})
-      await call(`notebooks/sessions/${session.id}/execute`,{cell_id:'check',code:'import sys; print(sys.executable)'})
+      const code = [
+        'import sys, pycosat',
+        'assert pycosat.solve([[1], [-1]]) == "UNSAT"',
+        ...(process.env.MAH_REQUIRE_RELEASE_WHEEL === '1' ? [
+          'import json, importlib.metadata',
+          'origin = json.loads(importlib.metadata.distribution("pycosat").read_text("direct_url.json"))',
+          'assert origin["url"].startswith("file:") and origin["url"].endswith(".whl")',
+        ] : []),
+        'print(sys.executable)',
+      ].join('\n')
+      await call(`notebooks/sessions/${session.id}/execute`,{cell_id:'check',code})
       let result
       for(let attempt=0;attempt<100;attempt++) {
         result=await call(`notebooks/sessions/${session.id}`)

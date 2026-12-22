@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import '@/i18n'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BackendBoot } from '@/components/BackendBoot'
 import i18n from '@/i18n'
 import { EnvironmentSetup } from '@/components/EnvironmentSetup'
 import { useDockerStore } from '@/stores/dockerStore'
@@ -35,4 +36,28 @@ it('shows install failure and allows retry',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'Install / repair and start'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('Offline: download failed')
   expect(screen.getByRole('button',{name:'Install / repair and start'})).toBeEnabled()
+})
+
+it.each([
+  ['en', 'Set up Models at Home'],
+  ['ru', 'Первый запуск студии'],
+])('offers setup on an empty Windows machine in %s without starting a download', async (language, heading) => {
+  await i18n.changeLanguage(language)
+  const store = useDockerStore.getState()
+  vi.spyOn(store, 'subscribeToBootPhase').mockReturnValue(() => {})
+  Object.assign(window.electronAPI!, {app: {platform: async () => 'win32'}})
+  useDockerStore.setState({bootPhase: {phase:'setup-required'}, backendOnline:false})
+  const client = new QueryClient()
+  const page = render(<QueryClientProvider client={client}><BackendBoot>workspace</BackendBoot></QueryClientProvider>)
+  try {
+    expect(await screen.findByRole('heading', {name:heading})).toBeInTheDocument()
+    expect(await screen.findByRole('option', {name:'CPU'})).toBeInTheDocument()
+    expect(screen.getByRole('option', {name:/NVIDIA CUDA/})).toBeInTheDocument()
+    expect(screen.queryByText(/Apple Silicon|ENOENT|Не удалось запустить/)).toBeNull()
+    expect(install).not.toHaveBeenCalled()
+  } finally {
+    page.unmount()
+    client.clear()
+    useDockerStore.setState({bootPhase:store.bootPhase, backendOnline:store.backendOnline})
+  }
 })

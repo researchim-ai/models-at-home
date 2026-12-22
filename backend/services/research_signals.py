@@ -5,6 +5,10 @@ import torch
 class RuntimeSignals:
     def __init__(self, graph, spec, interval=20):
         self.step=0; self.active=False; self.values={}; self.modules={}; self.handles=[]; self.interval=interval
+        self.graph = [
+            {'id': block['id'], 'type': block['type'], 'inputs': list(block.get('inputs') or [])}
+            for block in spec['blocks']
+        ]
         def attach(block,module,path):
             if len(self.modules)>=64: return
             self.modules[path]=module
@@ -42,7 +46,7 @@ class RuntimeSignals:
             value['gradient_rms_sampled']=float(finite.square().mean().sqrt()) if finite is not None and finite.numel() else None
             value['parameters_without_grad']=missing
         self.active=False
-        return {'step':self.step,'device':'runtime','gradient_stage':gradient_stage,'blocks':list(self.values.values()),
+        return {'graph':self.graph,'step':self.step,'device':'runtime','gradient_stage':gradient_stage,'blocks':list(self.values.values()),
             'note':'Real last captured microbatch; max 4096 activation/gradient values per block. Zero sampled gradients do not prove the whole tensor has zero gradient. Nested rows overlap; checkpoint recomputation can supply the last activation.'}
 
     def close(self):

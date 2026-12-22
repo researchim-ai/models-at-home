@@ -155,13 +155,7 @@ def start_vlm_training(req: VLMTrainingRequest):
     atomic_json(run_dir / "config.json", config)
     (run_dir / "metrics.json").write_text(json.dumps({"status": "initializing", "step": 0, "loss": 0}))
 
-    env = os.environ.copy()
-    env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
-    env.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
-    if req.gpu_ids:
-        env["CUDA_VISIBLE_DEVICES"] = ",".join(str(g) for g in req.gpu_ids)
-
-    env['CUDA_VISIBLE_DEVICES'] = ','.join(str(g) for g in req.gpu_ids) if req.gpu_ids else env.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
+    env = processes.single_device_env(req.gpu_ids)
     cmd = stage_for('vlm', req.stage).command(worker_python, run_dir)
 
     proc = processes.launch(run_dir, cmd, cwd=PROJECT_ROOT, env=env)
@@ -184,10 +178,7 @@ def preflight_vlm(req: VLMTrainingRequest):
         _normalize_and_validate_vlm_config(config)
     except ValueError as exc:
         return failed(str(exc))
-    env = os.environ.copy()
-    env.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
-    env.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
-    env['CUDA_VISIBLE_DEVICES'] = ','.join(map(str, req.gpu_ids)) if req.gpu_ids else env.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
+    env = processes.single_device_env(req.gpu_ids)
     try:
         result = subprocess.run([sys.executable if config.get('architecture') == 'blueprint_vlm' else vlm_python(), str(Path(__file__).parent.parent / 'services' / 'vlm_preflight_worker.py')],
             input=json.dumps(config), text=True, capture_output=True, cwd=PROJECT_ROOT, env=env, timeout=90)

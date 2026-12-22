@@ -73,8 +73,8 @@ async function main() {
       const value = JSON.parse(event.data)
       if (value.id && pending.has(value.id)) { pending.get(value.id)(value); pending.delete(value.id) }
     }
-    const waitFor = async text => {
-      for (let attempt = 0; attempt < 160; attempt++) {
+    const waitFor = async (text, attempts = 160) => {
+      for (let attempt = 0; attempt < attempts; attempt++) {
         if (await evaluate(`Boolean(document.body?.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())}))`)) return
         await delay(250)
       }
@@ -86,6 +86,29 @@ async function main() {
       await delay(350)
       const shot = await command('Page.captureScreenshot', { format: 'png' })
       writeFileSync(path.join(process.env.MAH_DESKTOP_SCREENSHOT_DIR, `${name}.png`), Buffer.from(shot.data, 'base64'))
+    }
+    const trainActDemo = async () => {
+      await evaluate(`(() => {
+        const architecture = document.querySelector('[aria-label="VLA architecture"]')
+        architecture.value = 'act'
+        architecture.dispatchEvent(new Event('change', {bubbles:true}))
+      })()`)
+      await waitFor('ACT transformer width')
+      assert.equal(await evaluate(`document.querySelector('[data-training-action="start"]').disabled`), true)
+      for(let attempt=0;attempt<100&&await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Синтетическое демо')).disabled`);attempt++)await delay(100)
+      await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Синтетическое демо')).click()`)
+      for(const [id,value] of [['vla-max_steps','2'],['vla-save_every','1'],['vla-eval_every','1'],['vla-batch_size','1'],['vla-image_size','32'],['vla-act_dim_model','32'],['vla-act_encoder_layers','1']]) {
+        await evaluate(`(() => {const f=document.getElementById(${JSON.stringify(id)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(f,${JSON.stringify(value)});f.dispatchEvent(new Event('input',{bubbles:true}));})()`)
+      }
+      await evaluate(`(() => {const s=document.querySelector('[aria-label="VLA device"]');s.value='cpu';s.dispatchEvent(new Event('change',{bubbles:true}));})()`)
+      await evaluate(`document.querySelector('[data-training-action="check"]').click()`)
+      await waitFor('VLA проверка пройдена')
+      await evaluate(`document.querySelector('[data-training-action="start"]').click()`)
+      await waitFor('Policy export:', 720)
+      await waitFor('Action MAE')
+      await evaluate(`[...document.querySelectorAll('p')].find(p=>p.textContent.startsWith('Policy export:')).scrollIntoView({block:'center'})`)
+      await screenshot('vla-act-training')
+      console.log('PASS packaged actual ACT demo preflight, own-objective training, validation, metrics and export')
     }
     if (process.argv.includes('--release')) {
       const ready = async selector => {
@@ -106,6 +129,7 @@ async function main() {
       ]) {
         await evaluate(`location.hash = ${JSON.stringify(route)}`)
         await ready(selector)
+        if (route === '/vla') await trainActDemo()
         await screenshot(route==='/'?'llm':route.slice(1))
         console.log('PASS',route)
       }
@@ -119,7 +143,7 @@ async function main() {
     await waitFor('Readiness')
     assert.equal(await evaluate('window.electronAPI.backend.status().then(s => s.running)'), true)
     for (const [route, text] of [
-      ['/', 'Readiness'], ['/vlm', 'VLM Stage'], ['/vla', 'VLA Configuration'], ['/world-models', 'World Models Studio'], ['/builder', 'Saved Blueprints'],
+      ['/', 'Readiness'], ['/vlm', 'VLM Stage'], ['/vla', 'ACT — standalone policy'], ['/world-models', 'World Models'], ['/builder', 'Saved Blueprints'],
       ['/study', 'Select a document from the sidebar'], ['/notebooks', 'JupyterLab Connection'],
       ['/agent', 'llama-server'], ['/settings', 'Configure your studio preferences'],
     ]) {
@@ -130,8 +154,8 @@ async function main() {
       // Both themes and the minimum supported desktop width must keep the shell usable.
       await evaluate(`document.querySelector('button[aria-label="Switch to light theme"]').click()`)
       assert.equal(await evaluate(`document.documentElement.classList.contains('dark')`), false)
-      assert.equal(await evaluate(`getComputedStyle(document.body).backgroundColor`), 'rgb(255, 255, 255)', 'Streamlit light canvas must be white')
-      assert.equal(await evaluate(`getComputedStyle(document.querySelector('.studio-sidebar')).backgroundColor`), 'rgb(240, 242, 246)', 'Streamlit sidebar must be grey')
+      assert.equal(await evaluate(`getComputedStyle(document.body).backgroundColor`), 'rgb(230, 232, 236)', 'Light studio canvas')
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('.studio-sidebar')).backgroundColor`), 'rgb(220, 225, 231)', 'Light studio sidebar')
       if (route === '/') await screenshot('training-studio-light')
       await command('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
       assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true, `Shell overflow: ${route}`)
@@ -146,25 +170,10 @@ async function main() {
           await evaluate(`(() => {const s=document.querySelector('[aria-label="VLA architecture"]');s.value=${JSON.stringify(kind)};s.dispatchEvent(new Event('change',{bubbles:true}));})()`)
           await waitFor(text)
           assert.equal(await evaluate(`document.querySelector('[aria-label="VLA action type"]').disabled`),true)
-          assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Начать VLA обучение')).disabled`),true)
+          assert.equal(await evaluate(`document.querySelector('[data-training-action="start"]').disabled`),true)
         }
         await screenshot('vla-standalone-act')
-        if (process.env.MAH_SMOKE_ACT_TRAIN==='1') {
-          for(let attempt=0;attempt<100&&await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Синтетическое демо')).disabled`);attempt++)await delay(100)
-          await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Синтетическое демо')).click()`)
-          for(const [id,value] of [['vla-max_steps','2'],['vla-save_every','1'],['vla-eval_every','1'],['vla-batch_size','1'],['vla-image_size','32'],['vla-act_dim_model','32'],['vla-act_encoder_layers','1']]) {
-            await evaluate(`(() => {const f=document.getElementById(${JSON.stringify(id)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(f,${JSON.stringify(value)});f.dispatchEvent(new Event('input',{bubbles:true}));})()`)
-          }
-          await evaluate(`(() => {const s=document.querySelector('[aria-label="VLA device"]');s.value='cpu';s.dispatchEvent(new Event('change',{bubbles:true}));})()`)
-          await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Проверить VLA')).click()`)
-          await waitFor('VLA проверка пройдена')
-          await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Начать VLA обучение')).click()`)
-          await waitFor('Policy export:')
-          await waitFor('Action MAE')
-          await evaluate(`[...document.querySelectorAll('p')].find(p=>p.textContent.startsWith('Policy export:')).scrollIntoView({block:'center'})`)
-          await screenshot('vla-act-training')
-          console.log('PASS packaged actual ACT demo preflight, own-objective training, validation, metrics and export')
-        }
+        if (process.env.MAH_SMOKE_ACT_TRAIN==='1') await trainActDemo()
         await evaluate(`(() => {const s=document.querySelector('[aria-label="VLA architecture"]');s.value='native_vla';s.dispatchEvent(new Event('change',{bubbles:true}));})()`)
         console.log('PASS packaged OpenVLA, SmolVLA, ACT and pi0 selectors, contracts and training gate')
       }
@@ -183,7 +192,7 @@ async function main() {
         console.log('PASS packaged modern VLM presets, native GRPO/SDPO, Unsloth and preflight gate')
       }
       if (route === '/vla') {
-        assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Начать VLA обучение'))?.disabled`), true)
+        assert.equal(await evaluate(`document.querySelector('[data-training-action="start"]')?.disabled`), true)
         assert.equal(await evaluate(`Boolean(document.querySelector('select[aria-label="VLA domain"] option[value="desktop"]'))`), true)
         if (process.env.MAH_SMOKE_VLA_TRAIN === '1') {
           await evaluate(`(() => { const select = document.querySelector('select[aria-label="VLA domain"]'); select.value = 'desktop'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`)
@@ -196,11 +205,11 @@ async function main() {
             await evaluate(`(() => { const field = document.getElementById(${JSON.stringify(id)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)}); field.dispatchEvent(new Event('input', { bubbles: true })); })()`)
           }
           await evaluate(`(() => { const select = document.querySelector('select[aria-label="VLA device"]'); select.value = 'cpu'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`)
-          await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Проверить VLA')).click()`)
+          await evaluate(`document.querySelector('[data-training-action="check"]').click()`)
           await waitFor('VLA проверка пройдена')
-          assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Начать VLA обучение')).disabled`), false)
-          await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Начать VLA обучение')).click()`)
-          await waitFor('Policy export:')
+          assert.equal(await evaluate(`document.querySelector('[data-training-action="start"]').disabled`), false)
+          await evaluate(`document.querySelector('[data-training-action="start"]').click()`)
+          await waitFor('Policy export:', 720)
           await waitFor('Discrete accuracy:')
           assert.equal(await evaluate(`getComputedStyle(document.querySelector('.recharts-line path')).stroke`), 'rgb(233, 69, 96)', 'VLA loss must use the red training curve')
           assert.equal(await evaluate(`document.body.innerText.includes('Discrete accuracy:')`), true, 'VLA hybrid validation accuracy missing')
@@ -439,7 +448,7 @@ async function main() {
         await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Analyze architecture').click()`)
         await waitFor('Architecture validated')
         await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify('Train in '+task.toUpperCase()+' Studio')})).click()`)
-        await waitFor(task==='vlm'?'VLM Stage · Research blueprint':'VLA Configuration')
+        await waitFor(task==='vlm'?'VLM Stage · Research blueprint':'ACT — standalone policy')
         if(task==='vla')assert.equal(await evaluate(`document.querySelector('[aria-label="VLA architecture"]').value`),'blueprint_vla')
         await screenshot('research-handoff-'+task)
       }

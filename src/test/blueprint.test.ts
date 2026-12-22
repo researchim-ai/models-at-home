@@ -37,3 +37,21 @@ it('resizes nested loop and independent-stack bodies without changing custom wid
   expect(changed[0].params.body[1].params.out_features).toBe(96)
   expect(blocks[0].params.body[0].params.block_params?.intermediate_size).toBe(2048)
 })
+
+import {graphInputs, parallelBranch} from '@/lib/builder'
+
+it('forks an implicit sequence and redirects all explicit consumers in order', () => {
+  const blocks = ['embed', 'core', 'norm', 'concat'].map(id => ({
+    id, type:id, inputs:id === 'concat' ? ['norm','core'] : [], params:{body:[{type:'linear'}]},
+  }))
+  expect(isSequence(blocks.slice(0,3))).toBe(true)
+  expect(isSequence(blocks)).toBe(false)
+  const next = parallelBranch(blocks, 'core', 'add')
+  const [, core, copy, join, , concat] = next
+  expect(copy.inputs).toEqual(['embed'])
+  expect(copy.params.body).not.toBe(core.params.body)
+  expect(join.inputs).toEqual(['core',copy.id])
+  expect(graphInputs(next,4)).toEqual([join.id])
+  expect(concat.inputs).toEqual(['norm',join.id])
+  expect(blocks[3].inputs).toEqual(['norm','core'])
+})

@@ -1,7 +1,6 @@
 """Separate VLA experiments: demonstrations -> action policy -> prediction."""
 from datetime import datetime
 import json
-import os
 from pathlib import Path
 import subprocess
 import uuid
@@ -179,20 +178,13 @@ def normalized(req):
     return config
 
 
-def env(gpu_ids):
-    value = os.environ.copy()
-    value.setdefault('CUDA_DEVICE_ORDER', 'PCI_BUS_ID')
-    value['CUDA_VISIBLE_DEVICES'] = str(gpu_ids[0]) if gpu_ids else value.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
-    return value
-
-
 def probe(mode, payload, gpu_ids):
     try:
         from backend.services.vla_policies import python_for
         architecture = payload.get('architecture')
         if mode == 'predict':architecture = json.loads((Path(payload['model_path']) / 'policy.json').read_text())['config']['architecture']
         result = subprocess.run([python_for(architecture), str(WORKER), '--mode', mode], input=json.dumps(payload),
-            text=True, capture_output=True, cwd=PROJECT_ROOT, env=env(gpu_ids), timeout=180)
+            text=True, capture_output=True, cwd=PROJECT_ROOT, env=processes.single_device_env(gpu_ids, payload.get('device', 'auto')), timeout=180)
         if result.returncode:
             raise ValueError(result.stderr[-3000:] or f'VLA {mode} worker exited {result.returncode}')
         response = json.loads(result.stdout)
@@ -245,7 +237,7 @@ def start(req: VLATrainingRequest):
     Path(config['output_dir']).mkdir(parents=True, exist_ok=False)
     atomic_json(run / 'config.json', config)
     atomic_json(run / 'metrics.json', {'status': 'initializing', 'current_step': 0})
-    processes.launch(run, stage_for('vla', req.stage).command(python, run), cwd=PROJECT_ROOT, env=env(req.gpu_ids))
+    processes.launch(run, stage_for('vla', req.stage).command(python, run), cwd=PROJECT_ROOT, env=processes.single_device_env(req.gpu_ids, req.device))
     return {'run_id': run_id}
 
 

@@ -119,6 +119,8 @@ def test_runtime_signals_capture_actual_batch_without_retaining_a_tensor_graph()
     packet=observer.collect()
     assert packet['step']==1 and packet['blocks']
     assert all(isinstance(row['shape'],list) for row in packet['blocks'])
+    assert [b['id'] for b in packet['graph']] == [b['id'] for b in value['blocks']]
+    assert all(set(b) == {'id', 'type', 'inputs'} for b in packet['graph'])
     assert any(row['gradient_rms_sampled'] is not None for row in packet['blocks'])
     json.dumps(packet,allow_nan=False)
     observer.begin(2)

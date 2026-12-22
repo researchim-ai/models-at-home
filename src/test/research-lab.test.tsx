@@ -69,12 +69,29 @@ for(const target of ['vlm','vla'] as const){
     }))
     const query=new QueryClient({defaultOptions:{queries:{retry:false}}})
     render(<QueryClientProvider client={query}><MemoryRouter initialEntries={['/builder']}><App/></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByText('Graph'))
+    fireEvent.click(screen.getByRole('button',{name:'Inspect attention'}))
+    expect(screen.getByRole('button',{name:'Inspect attention'})).toHaveAttribute('aria-pressed','true')
+    fireEvent.click(screen.getByRole('button',{name:/^(Multiply|Перемножить)$/}))
     fireEvent.click(await screen.findByRole('button',{name:`Train in ${target.toUpperCase()} Studio`}))
     if(target==='vlm')await screen.findByText('VLM Stage · Research blueprint', {}, {timeout:5000})
     else await waitFor(()=>expect(screen.getByRole('combobox',{name:'VLA architecture'})).toHaveValue('blueprint_vla'))
+    if (target === 'vlm') {
+      for (const [label, field] of [
+        [/^1\. (Model|Модель)/, 'model'],
+        [/^2\. (Data|Данные)/, 'data'],
+        [/^3\. (Parameters|Параметры)/, 'parameters'],
+      ] as const) {
+        fireEvent.click(screen.getByRole('button', {name:label}))
+        await waitFor(() => expect(document.activeElement).toHaveAttribute('data-training-field',field))
+      }
+    }
     expect(useLabStore.getState().handoffs[target]?.profile.vision_component).toEqual(vision)
     await waitFor(()=>expect(screen.getByDisplayValue('IJEPA · aaaaaaaa')).toBeInTheDocument())
     expect(useLabStore.getState().handoffs[target]?.blueprint).toEqual(expect.objectContaining({hidden_size:32}))
+    expect(useLabStore.getState().handoffs[target]?.blueprint.blocks).toMatchObject([
+      {id:'embedding'}, {id:'attention'}, {inputs:['embedding']}, {type:'multiply', inputs:['attention',expect.any(String)]},
+    ])
     expect(requests.some(url=>url.includes('/training/start')||url.endsWith(`/${target}/start`))).toBe(false)
     query.clear()
   })

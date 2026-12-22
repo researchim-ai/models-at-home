@@ -97,17 +97,10 @@ def normalized(req):
     return c
 
 
-def env(gpus):
-    result = os.environ.copy()
-    result['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
-    result['CUDA_VISIBLE_DEVICES'] = str(gpus[0]) if gpus else result.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
-    return result
-
-
 def probe(mode, payload, gpus):
     try:
         result = subprocess.run([python_command(), str(WORKER), '--mode', mode], input=json.dumps(payload), text=True,
-            capture_output=True, timeout=180, cwd=PROJECT_ROOT, env=env(gpus))
+            capture_output=True, timeout=180, cwd=PROJECT_ROOT, env=processes.single_device_env(gpus, payload.get('device', 'auto')))
         if result.returncode:
             raise ValueError(result.stderr[-3000:] or f'Worker exited {result.returncode}')
         response = json.loads(result.stdout)
@@ -156,7 +149,7 @@ def start(req: WorldRequest):
     atomic_json(run / 'config.json', c)
     atomic_json(run / 'metrics.json', {'status': 'initializing', 'current_step': 0})
     try:
-        processes.launch(run, [python, str(WORKER), '--mode', 'train', '--config', str(run / 'config.json'), '--metrics', str(run / 'metrics.json')], cwd=PROJECT_ROOT, env=env(req.gpu_ids))
+        processes.launch(run, [python, str(WORKER), '--mode', 'train', '--config', str(run / 'config.json'), '--metrics', str(run / 'metrics.json')], cwd=PROJECT_ROOT, env=processes.single_device_env(req.gpu_ids, req.device))
     except Exception as exc:
         atomic_json(run / 'metrics.json', {'status': 'error', 'current_step': 0, 'error': str(exc)})
         raise HTTPException(500, f'Could not launch world model worker: {exc}') from exc

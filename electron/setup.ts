@@ -2,6 +2,8 @@
  * Never runs pip in system Python and never changes PATH or global packages.
  */
 import fs from 'fs'
+import { createInterface } from 'node:readline'
+import { stripVTControlCharacters } from 'node:util'
 import path from 'path'
 import { createHash, randomUUID } from 'crypto'
 import { spawn, type ChildProcess } from 'child_process'
@@ -36,6 +38,13 @@ export function activeManagedPython(root: string): string | null {
 export function verifyArchive(bytes: Uint8Array, expected: string): void {
   if (createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error('uv SHA256 verification failed; downloaded file was not executed')
 }
+export function studioRequirements(profile: SetupProfile, platform = process.platform): string {
+  // A CUDA-only xformers wheel breaks even Diffusers imports on Windows CPU.
+  return platform === 'win32' && profile === 'cpu'
+    ? 'backend/requirements-unified-base.txt'
+    : 'backend/requirements-unified.txt'
+}
+
 export function torchArguments(profile: SetupProfile, platform = process.platform, arch = process.arch): string[] {
   if (!UV_ASSETS[`${platform}-${arch}`]) throw new Error('Managed Native setup supports Linux x64/arm64, Windows x64 and Apple Silicon. Use a custom MAH_PYTHON environment on other platforms.')
   if (profile === 'cuda128' && (platform === 'darwin' || arch !== 'x64')) throw new Error('The CUDA 12.8 profile requires Linux/Windows x64 and an NVIDIA driver supporting CUDA 12.8.')
@@ -45,8 +54,11 @@ export const NATIVE_IMPORT_PROBE = 'import fastapi, uvicorn, psutil, accelerate,
 
 export const VERIFY_PYTHON = `${NATIVE_IMPORT_PROBE}
 import sys, os, pathlib, tempfile, numpy, pandas, scipy, sklearn, torch, torchvision, fastapi, uvicorn, psutil, accelerate, datasets, peft, ipykernel, matplotlib
+if sys.platform == 'win32' and torch.version.cuda is None:
+    from diffusers import AutoencoderKLWan
+    from lerobot.policies.act.modeling_act import ACTPolicy
 from transformers import AutoTokenizer, AutoModelForCausalLM, GPT2Config, GPT2LMHeadModel
-m=GPT2LMHeadModel(GPT2Config(n_layer=1,n_head=2,n_embd=16,vocab_size=32,n_positions=16))
+m=GPT2LMHeadModel(GPT2Config(n_layer=1,n_head=2,n_embd=16,vocab_size=32,n_positions=16,bos_token_id=1,eos_token_id=2))
 x=torch.randint(0,32,(1,8)); loss=m(x,labels=x).loss; loss.backward()
 assert torch.isfinite(loss)
 assert pathlib.Path(sys.base_prefix).resolve().is_relative_to(pathlib.Path(os.environ['UV_PYTHON_INSTALL_DIR']).resolve()), 'Expected managed Python, not a system interpreter'
@@ -86,8 +98,10 @@ export class NativeSetup {
     await new Promise<void>((resolve,reject) => {
       const child=spawn(executable,args,{cwd,env,windowsHide:true,detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']})
       this.child=child
-      child.stdout!.on('data',chunk=>this.log(chunk.toString()))
-      child.stderr!.on('data',chunk=>this.log(chunk.toString()))
+      // A Windows pipe can split ANSI sequences and UTF-8 characters across chunks.
+      for (const input of [child.stdout!, child.stderr!]) {
+        createInterface({input, crlfDelay: Infinity}).on('line', line => this.log(stripVTControlCharacters(line)))
+      }
       child.once('error',reject)
       child.once('close',code=>{if(this.child===child)this.child=null; code===0?resolve():reject(new Error(`Installer command failed (exit ${code}).\n${this.state.logs.slice(-8).join('\n')}`))})
     })
@@ -115,25 +129,38 @@ export class NativeSetup {
       const torchArgs=torchArguments(profile)
       fs.mkdirSync(this.root,{recursive:true})
       const space=fs.statfsSync(this.root)
-      const neededGiB=this.flavor==='cosmos'?25:profile==='cpu'?5:15
+      const neededGiB=this.flavor==='cosmos'?25:profile==='cpu'?8:15
       const needed=neededGiB*1024**3
       if(Number(space.bavail)*Number(space.bsize)<needed)throw new Error(`Not enough disk space: allow at least ${neededGiB} GiB for this installation, plus model storage.`)
       this.update({running:true,phase:'downloading-uv',profile,error:null,logs:[]})
       const [asset,hash]=UV_ASSETS[`${process.platform}-${process.arch}`]
-      const download=await fetch(`https://files.pythonhosted.org/packages/${asset}`,{signal:AbortSignal.any([this.controller!.signal,AbortSignal.timeout(120000)])})
-      if(!download.ok)throw new Error(`uv download failed: HTTP ${download.status}`)
-      const bytes=new Uint8Array(await download.arrayBuffer())
-      if(bytes.byteLength>80*1024**2)throw new Error('Unexpected uv archive size')
-      verifyArchive(bytes,hash)
+      const tools=path.join(this.root,'tools')
+      fs.mkdirSync(tools,{recursive:true})
+      const archive=path.join(tools, `uv-${hash}.whl`)
+      let bytes: Uint8Array | undefined
+      if(fs.existsSync(archive)){
+        try {
+          const cached=fs.readFileSync(archive)
+          verifyArchive(cached,hash)
+          bytes=cached
+        } catch { this.log('Invalid uv cache. Downloading a fresh copy.') }
+      }
+      if(!bytes){
+        const download=await fetch(`https://files.pythonhosted.org/packages/${asset}`,{signal:AbortSignal.any([this.controller!.signal,AbortSignal.timeout(300000)])})
+        if(!download.ok)throw new Error(`uv download failed: HTTP ${download.status}`)
+        bytes=new Uint8Array(await download.arrayBuffer())
+        if(bytes.byteLength>80*1024**2)throw new Error('Unexpected uv archive size')
+        verifyArchive(bytes,hash)
+        fs.writeFileSync(archive,bytes)
+      }
       const archives=unzipSync(bytes,{filter:file=>file.originalSize<100*1024**2 && /\/scripts\/uv(?:\.exe)?$/.test(file.name)})
       const executable=Object.values(archives)[0]
       if(!executable)throw new Error('Official uv archive does not contain the executable')
-      const tools=path.join(this.root,'tools');fs.mkdirSync(tools,{recursive:true})
       const uv=path.join(tools,process.platform==='win32'?`uv-${UV_VERSION}.exe`:`uv-${UV_VERSION}`)
       fs.writeFileSync(uv,executable,{mode:0o755})
       // Do not inherit package indexes, PYTHONPATH, virtualenvs, or Conda into a clean environment.
       const env=cleanPythonEnvironment(process.env)
-      Object.assign(env,{UV_PYTHON_INSTALL_DIR:path.join(this.root,'python'),UV_CACHE_DIR:path.join(this.root,'cache'),UV_PYTHON_PREFERENCE:'only-managed',UV_NO_CONFIG:'1',UV_NO_PROGRESS:'1',TMPDIR:path.join(this.root,'tmp'),TEMP:path.join(this.root,'tmp'),TMP:path.join(this.root,'tmp')})
+      Object.assign(env,{UV_PYTHON_INSTALL_DIR:path.join(this.root,'python'),UV_CACHE_DIR:path.join(this.root,'cache'),UV_PYTHON_PREFERENCE:'only-managed',UV_NO_CONFIG:'1',UV_NO_PROGRESS:'1',NO_COLOR:'1',TMPDIR:path.join(this.root,'tmp'),TEMP:path.join(this.root,'tmp'),TMP:path.join(this.root,'tmp')})
       fs.mkdirSync(path.join(this.root,'tmp'),{recursive:true})
       this.update({phase:'installing-python'})
       await this.command(uv,['python','install','3.12','--no-bin',...(process.platform==='win32'?['--no-registry']:[])],env)
@@ -153,11 +180,29 @@ export class NativeSetup {
       fs.mkdirSync(packageSource,{recursive:true})
       fs.cpSync(path.join(this.runtimeRoot,'homellm'),path.join(packageSource,'homellm'),{recursive:true,filter:file=>!file.split(path.sep).includes('__pycache__')&&!file.endsWith('.pyc')})
       for(const file of ['pyproject.toml','README.md','LICENSE'])if(fs.existsSync(path.join(this.runtimeRoot,file)))fs.copyFileSync(path.join(this.runtimeRoot,file),path.join(packageSource,file))
-      // uv parses positional paths containing spaces as separate requirements.
-      // Install from the staged package directory, including on Windows.
-      await this.command(uv,['pip','install','--python',python,'--index-url','https://pypi.org/simple','--constraint',constraints,'-r',path.join(this.studioRoot,'backend','requirements-unified.txt'),'.'],env,packageSource)
+      // uv splits some file options (notably --constraint) on spaces.
+      // Keep every requirements path relative to the writable build directory.
+      fs.copyFileSync(constraints,path.join(packageSource,'torch-constraints.txt'))
+      fs.mkdirSync(path.join(packageSource,'backend'),{recursive:true})
+      for(const folder of ['', 'backend']){
+        for(const file of fs.readdirSync(path.join(this.studioRoot,folder))){
+          if(/^requirements(?:-[\w-]+)?\.txt$/.test(file)){
+            fs.copyFileSync(path.join(this.studioRoot,folder,file),path.join(packageSource,folder,file))
+          }
+        }
+      }
+      // A pinned binary for Reasoning Gym avoids requiring a local C compiler.
+      const platformTag = process.platform === 'win32' ? 'win_amd64' : 'linux_x86_64'
+      const wheel = `pycosat-0.6.6-cp312-cp312-${platformTag}.whl`
+      const bundled = process.arch === 'x64' && ['win32','linux'].includes(process.platform)
+        && fs.existsSync(path.join(this.studioRoot,wheel))
+      if(bundled)fs.copyFileSync(path.join(this.studioRoot,wheel),path.join(packageSource,wheel))
+      await this.command(uv,['pip','install','--python',python,'--index-url','https://pypi.org/simple',
+        '--constraint','torch-constraints.txt','-r',studioRequirements(profile),
+        ...(bundled ? [wheel] : []),'.'],env,packageSource)
       fs.rmSync(packageSource,{recursive:true,force:true});packageSource=null
       this.update({phase:'verifying'})
+      await this.command(uv,['pip','check','--python',python],env)
       const verificationWorkspace=path.join(candidate,'mah-verify-workspace')
       try {
         await this.command(python,['-c',VERIFY_PYTHON],{...env,MODELS_AT_HOME_ROOT:verificationWorkspace,PYTHONPATH:[this.studioRoot,this.runtimeRoot].join(path.delimiter)})

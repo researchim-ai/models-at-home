@@ -1,0 +1,2 @@
+# Build on each target OS using CPython 3.12. The hash pins the upstream sdist.
+pycosat==0.6.6 --hash=sha256:a376cfae20b16fcfbef24bf3c047a8a294c35032bb051fa98842c12bbab6f0ff

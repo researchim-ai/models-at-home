@@ -1,7 +1,7 @@
 import {render, screen, fireEvent} from '@testing-library/react'
-import {describe,it,expect} from 'vitest'
+import {describe,it,expect,vi} from 'vitest'
 import i18n from '@/i18n'
-import {TrainingWorkflow} from '@/features/training'
+import {TrainingWorkflow,TrainingActions} from '@/features/training'
 import {ConfigPanel,openTrainingSettings} from '@/components/layout/ConfigPanel'
 
 describe('training preparation states',()=>{
@@ -34,4 +34,38 @@ describe('training preparation states',()=>{
   expect(screen.getByRole('button',{name:'Configure'})).toBeDisabled()
   expect(screen.getByText('Training in progress')).toBeInTheDocument()
  })
+})
+
+it('requires opening the active run before showing its stop control', async () => {
+  await i18n.changeLanguage('en')
+  const select = vi.fn()
+  const onStop = vi.fn()
+  const actions = (selected: string) => <TrainingActions ready running busy={false}
+    onCheck={vi.fn()} onStart={vi.fn()} onStop={onStop}
+    monitor={{active:'live-42', selected, select}} />
+  const {rerender} = render(actions('older'))
+  expect(screen.queryByRole('button', {name:/stop/i})).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name:/View active run live-42/}))
+  expect(select).toHaveBeenCalledWith('live-42')
+  expect(onStop).not.toHaveBeenCalled()
+  rerender(actions('live-42'))
+  fireEvent.click(screen.getByRole('button', {name:/stop/i}))
+  expect(onStop).toHaveBeenCalledTimes(1)
+})
+
+it('persists step order across pages and keeps the launch gate last', async () => {
+  await i18n.changeLanguage('en')
+  const data = vi.fn()
+  const workflow = <TrainingWorkflow model="" data="" verification="pending" onData={data}/>
+  const first = render(workflow)
+  try {
+    fireEvent.change(screen.getByLabelText('Training step order'), {target:{value:'1'}})
+    first.unmount()
+    render(workflow)
+    const button = screen.getByRole('button',{name:/1\. Data/})
+    expect(button.closest('li')).toHaveAttribute('aria-current','step')
+    fireEvent.click(button)
+    expect(data).toHaveBeenCalledOnce()
+    expect(screen.getAllByRole('listitem').at(-1)).toHaveTextContent('Check and launch')
+  } finally { localStorage.removeItem('studio.training.stepOrder') }
 })
