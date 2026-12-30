@@ -19,6 +19,10 @@ def verify_notebook(client, root, kind, settings):
         assert shell.user_ns['START_TRAINING'] is False
         shell.run_cell('result = pipeline("train")').raise_error()
         output = shell.user_ns['result']
+        if any('def inspect_update(' in c['source'] for c in notebook['cells']):
+            update = shell.user_ns['inspect_update'](output)
+            assert update and update['rows'] and update['tokens'] > 0
+            assert len(update['rows'][0]['ids']) == len(update['rows'][0]['current'])
     path, = output.glob('models-at-home/.runs/*/metrics.json')
     metrics = json.loads(path.read_text())
     assert metrics['status'] == 'completed', metrics.get('error')

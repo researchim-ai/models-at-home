@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-26",
+  "purpose": "Short integration checks, not leaderboard scores.",
+  "real_model": {
+    "model": "Qwen2.5-3B-Instruct",
+    "hardware": "RTX 3090",
+    "harness": "Harbor 0.27.0 + local Docker",
+    "max_steps": 2,
+    "runs": [
+      {
+        "run_id": "lab_20261226_170154_8e92750c",
+        "benchmark": "terminal_bench_41",
+        "version": "4.1.0",
+        "task_ids": [
+          "terminal-bench/session-window-debug"
+        ],
+        "metrics": {
+          "trials": 1,
+          "valid_trials": 1,
+          "infrastructure_errors": 0,
+          "resolution_rate": 0.0
+        },
+        "elapsed_seconds": 54.38
+      },
+      {
+        "run_id": "lab_20261226_170353_42a18065",
+        "benchmark": "swe_pro_v2",
+        "version": "66f92766bba642462d4bbe5479e83f91f9211862",
+        "task_ids": [
+          "instance_NodeBB__NodeBB-00c70ce7b0541cfc94afe567921d7668cdc8f4ac-vnan"
+        ],
+        "metrics": {
+          "trials": 1,
+          "valid_trials": 1,
+          "infrastructure_errors": 0,
+          "resolution_rate": 0.0
+        },
+        "elapsed_seconds": 108.42
+      }
+    ]
+  },
+  "fixture_endpoint": {
+    "arc_agi_3": {
+      "run_id": "lab_20261226_170340_dbe4fbb9",
+      "metrics": {
+        "games": 1,
+        "actions": 2,
+        "sdk_score": 0.0,
+        "levels_completed": 0,
+        "levels_total": 7
+      },
+      "trace_events": 4
+    },
+    "tau_bench_20": {
+      "run_id": "lab_20261226_170344_d90ae458",
+      "metrics": {
+        "trials": 1,
+        "valid_trials": 1,
+        "mean_reward": 0.0
+      },
+      "trace_events": 4
+    },
+    "queue": "completed",
+    "stop": "stopped"
+  }
+}

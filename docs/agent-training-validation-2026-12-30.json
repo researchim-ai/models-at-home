@@ -1,0 +1,240 @@
+{
+  "date": "2026-12-30",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "gpus": [
+    "RTX 3090 Ti",
+    "RTX 3090"
+  ],
+  "command": ".venv/bin/python scripts/smoke-online-agent.py <model_directory> <options>",
+  "suite": "tool-transfer-v1",
+  "notes": [
+    "Synthetic tool tasks. Validation includes demonstrations. Transfer uses different tasks without demonstrations.",
+    "Before and after refer to GRPO. Where SFT was enabled the baseline already includes SFT.",
+    "Smoke checks only. Test cases overlap across runs. Different task mixes are not a controlled comparison of backends."
+  ],
+  "runs": [
+    {
+      "options": "--scenario advanced --steps 24 --validation 12 --round-steps 8 --curriculum --gpu-id 1",
+      "grpo_backend": "models-at-home",
+      "gpu_index": 1,
+      "training_episodes": 96,
+      "mixed_groups": 15,
+      "validation": [
+        {
+          "step": 0,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 8,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 16,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 24,
+          "passed": 11,
+          "count": 12
+        }
+      ]
+    },
+    {
+      "options": "--scenario advanced --steps 24 --validation 12 --round-steps 8 --curriculum --transfer 8 --gpu-id 1 --data-seed 123",
+      "grpo_backend": "models-at-home",
+      "gpu_index": 1,
+      "training_episodes": 96,
+      "mixed_groups": 15,
+      "validation": [
+        {
+          "step": 0,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 8,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 16,
+          "passed": 11,
+          "count": 12
+        },
+        {
+          "step": 24,
+          "passed": 11,
+          "count": 12
+        }
+      ],
+      "transfer": {
+        "catalog": {
+          "before": 0,
+          "after": 0,
+          "count": 8
+        },
+        "access": {
+          "before": 0,
+          "after": 0,
+          "count": 8
+        },
+        "index": {
+          "before": 0,
+          "after": 0,
+          "count": 8
+        }
+      }
+    },
+    {
+      "options": "--scenario advanced --steps 6 --validation 6 --round-steps 2 --curriculum --transfer 3 --verify-resume --notebook --gpu-id 0",
+      "grpo_backend": "models-at-home",
+      "gpu_index": 0,
+      "training_episodes": 24,
+      "mixed_groups": 5,
+      "validation": [
+        {
+          "step": 0,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 2,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 4,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 6,
+          "passed": 5,
+          "count": 6
+        }
+      ],
+      "transfer": {
+        "catalog": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        },
+        "access": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        },
+        "index": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        }
+      },
+      "notebook": true,
+      "resume_max_adapter_delta": 0.0
+    },
+    {
+      "options": "--scenario advanced --sft-steps 40 --steps 6 --validation 6 --round-steps 2 --curriculum --transfer 3 --gpu-id 0",
+      "grpo_backend": "models-at-home",
+      "gpu_index": 0,
+      "training_episodes": 24,
+      "mixed_groups": 3,
+      "validation": [
+        {
+          "step": 0,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 2,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 4,
+          "passed": 5,
+          "count": 6
+        },
+        {
+          "step": 6,
+          "passed": 5,
+          "count": 6
+        }
+      ],
+      "transfer": {
+        "catalog": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        },
+        "access": {
+          "before": 1,
+          "after": 1,
+          "count": 3
+        },
+        "index": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        }
+      },
+      "sft": {
+        "backend": "models-at-home",
+        "steps": 40,
+        "first_loss": 1.9500820636749268,
+        "last_loss": 0.0022540553472936153
+      }
+    },
+    {
+      "options": "--scenario all --sft-steps 40 --steps 6 --validation 6 --round-steps 3 --curriculum --transfer 3 --gpu-id 1 --backend unsloth",
+      "grpo_backend": "unsloth",
+      "gpu_index": 1,
+      "training_episodes": 24,
+      "mixed_groups": 4,
+      "validation": [
+        {
+          "step": 0,
+          "passed": 6,
+          "count": 6
+        },
+        {
+          "step": 3,
+          "passed": 6,
+          "count": 6
+        },
+        {
+          "step": 6,
+          "passed": 6,
+          "count": 6
+        }
+      ],
+      "transfer": {
+        "catalog": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        },
+        "access": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        },
+        "index": {
+          "before": 0,
+          "after": 0,
+          "count": 3
+        }
+      },
+      "sft": {
+        "backend": "models-at-home",
+        "steps": 40,
+        "first_loss": 2.0473809242248535,
+        "last_loss": 0.01935720443725586
+      }
+    }
+  ]
+}

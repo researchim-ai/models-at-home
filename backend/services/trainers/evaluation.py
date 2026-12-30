@@ -176,21 +176,36 @@ class PolicyEvaluation:
         if not hasattr(self, '_held_out'):
             self._held_out = held_out_rows(self)
         scores, tokens = [], 0
+        cases = []
+        cutoff = threshold(config)
         self.policy_stats.pop('eval_terms', None)
         self._in_validation = True
         self.metrics.update(policy_evaluating=True, policy_eval_step=self.step)
         try:
             with isolated_evaluation(self):
                 for example in self._held_out:
+                    self._validation_trace = None
                     score, length = self._collect(validation=example)
                     if not math.isfinite(score):
                         raise ValueError('Validation reward is not finite')
                     scores.append(score)
                     tokens += length
+                    label = (example.get('metadata') or {}).get('task_name')
+                    cases.append({
+                        'task': label.strip()[:80] if isinstance(label, str) else '',
+                        'passed': score >= cutoff,
+                        'reward': score,
+                        'tokens': length,
+                        **(self._validation_trace or {}),
+                    })
         finally:
             self._in_validation = False
+            self._validation_trace = None
             self.metrics.update(policy_evaluating=False)
-        cutoff = threshold(config)
+        # Keep only endpoints. Never re-label a resumed legacy run's next evaluation as its baseline.
+        if not history:
+            self.policy_stats['baseline_cases'] = cases
+        self.policy_stats['latest_cases'] = cases
         point = dict(training_tokens=self.policy_stats.get('tokens', 0), step=self.step, count=len(scores), tokens=tokens, threshold=cutoff,
                      reward=sum(scores) / len(scores), passed=sum(x >= cutoff for x in scores),
                      seconds=round(perf_counter() - started, 3))

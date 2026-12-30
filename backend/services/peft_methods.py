@@ -57,7 +57,7 @@ def normalize(c):
     if c.get('training_backend')=='unsloth' and variant!='rslora':
         raise ValueError('Only rsLoRA and standard LoRA are connected to Unsloth')
     if (c.get('llm_grpo_worker_version')==0 and c['stage']=='grpo') or c.get('policy_rollout_gpu') is not None:
-        raise ValueError('Use the native single-device policy worker without vLLM')
+        raise ValueError('Use the native single-device policy worker without a separate rollout GPU')
     if variant in ('dora','adalora'):
         c['merge_lora'] = False
     if variant=='loraplus' and c.get('optimizer','adamw') not in ('adamw','adamw_torch','adamw_8bit'):

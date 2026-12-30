@@ -13,6 +13,7 @@ from pydantic import BaseModel,ConfigDict,Field,model_validator
 from backend.paths import get_project_root,safe_id,atomic_json,runtime_pythonpath
 from backend.services import processes
 from backend.services.lab import inventory,queue,registry
+from backend.services.lab.agent_pipeline import AgentPlan
 
 router=APIRouter();PROJECT_ROOT=get_project_root(Path(__file__).resolve().parents[2]/'models-at-home');_lock=threading.RLock()
 WORKER=Path(__file__).resolve().parents[1]/'services/lab/worker.py'
@@ -234,6 +235,12 @@ class QueueControl(Strict):enabled:bool
 class QueueAction(Strict):
     operation:Literal['cancel','retry','priority','archive']
     priority:int=Field(default=0,ge=-100,le=100)
+@router.post('/agent-pipeline')
+def agent_pipeline(req:AgentPlan):
+    from backend.services.lab.agent_pipeline import submit
+    return checked(lambda:submit(PROJECT_ROOT,req))
+
+
 @router.get('/queue')
 def queue_status():return checked(lambda:{**inventory.public(queue.state(PROJECT_ROOT)),'resources':queue.resources()})
 @router.post('/queue')
@@ -350,25 +357,29 @@ def benchmark_catalog():
 @router.post('/benchmarking/preflight')
 def benchmark_preflight(req:BenchmarkRequest):
     def action():
-        from backend.services.benchmarking.runtime import runtime,estimate
-        c=benchmark_config(req);rt=runtime()
+        from backend.services.benchmarking.runtime import runtime,estimate,restricted_tasks
+        c=benchmark_config(req)
+        rt=runtime(probe_memory=True) if c['device']=='cuda' else runtime()
         if c.get('_model_metadata'):
             from backend.services.benchmarking.runtime import estimate_remote
-            memory=estimate_remote(c['_model_metadata'],c['device'],c['context_tokens'],c['batch_size']);native=c['_model_metadata']['config']
+            memory=estimate_remote(c['_model_metadata'],c['device'],c['context_tokens'],c['batch_size'],rt.get('cuda_free_gib'));native=c['_model_metadata']['config']
         else:
-            memory=estimate(c['model_path'],c['device'],c['context_tokens'],c['batch_size']);native=json.loads((Path(c['model_path'])/'config.json').read_text())
+            memory=estimate(c['model_path'],c['device'],c['context_tokens'],c['batch_size'],rt.get('cuda_free_gib'));native=json.loads((Path(c['model_path'])/'config.json').read_text())
         maximum=native.get('max_position_embeddings',native.get('n_positions'))
         from backend.services.benchmarking.catalog import TASKS
         from backend.services.benchmarking.protocol import violations
         from backend.services.benchmarking import code_sandbox
         issues=violations(c)
+        restricted=restricted_tasks(c['tasks'])
+        for repo in dict.fromkeys(TASKS[key]['gated_repo'] for key in restricted):
+            issues.append(f'Access denied: {repo}')
         if any(TASKS[t]['engine']=='code_sandbox' for t in c['tasks']) and not code_sandbox.status()['ready']:issues.append('Build the benchmark code sandbox before running coding tasks')
         extras=rt.get('extensions',{})
         if any(TASKS[t]['engine']=='code_sandbox' for t in c['tasks']) and not extras.get('evalplus'):issues.append('Install modern benchmark extensions (EvalPlus data/sanitizer)')
         if any(TASKS[t]['engine'] in ('math_verify','matharena') for t in c['tasks']) and not extras.get('math_verify'):issues.append('Install modern benchmark extensions (Math-Verify)')
         if 'ifbench' in c['tasks'] and not extras.get('ifbench'):issues.append('Install the modern benchmark extensions (IFBench)')
         context_ok=not isinstance(maximum,int) or c['context_tokens']<=maximum
-        return {'protocol_issues':issues,'ready':not issues and rt['ready'] and memory['appears_to_fit'] and context_ok and (c['device']=='cpu' or rt.get('cuda_available',False)),'runtime':rt,'memory':memory,'context_ok':context_ok,'native_context':maximum,
+        return {'restricted_tasks':restricted,'protocol_issues':issues,'ready':not issues and rt['ready'] and memory['appears_to_fit'] and context_ok and (c['device']=='cpu' or rt.get('cuda_available',False)),'runtime':rt,'memory':memory,'context_ok':context_ok,'native_context':maximum,
                 'scope':'full' if c['limit'] is None else 'subset','limit_per_leaf_task':c['limit'],
                 'downloads':'Benchmark datasets are fetched by the harness into the Hugging Face cache. Dataset access, available disk space and task-specific resources are checked when each task loads.'}
     return checked(action)
@@ -466,6 +477,11 @@ class AgentBenchmarkRequest(Strict):
         if not self.policy_model.strip() or self.policy_model.startswith('-'):raise ValueError('Choose a model served by the OpenAI-compatible endpoint')
         if any(not re.fullmatch(r'[A-Za-z0-9_.:/-]{1,240}',v) or '..' in v.split('/') or v.startswith('/') for v in self.task_ids):raise ValueError('Invalid task ID; shell expressions and globs are not accepted')
         if any(not re.fullmatch(r'[a-z][a-z0-9]{3}(?:-[a-f0-9]{8,64})?',v) for v in self.game_ids):raise ValueError('Use a public ARC game ID such as ls20 or ls20-9607627b')
+        if self.benchmark=='terminal_bench_41':
+            from backend.services.agent_benchmarking.requirements import terminal_ids
+            self.task_ids=[v if '/' in v else 'terminal-bench/'+v for v in self.task_ids]
+            terminal_ids(self.model_dump())
+        if len(set(self.task_ids))!=len(self.task_ids):raise ValueError('Duplicate task IDs')
         if self.benchmark=='tau_bench_20':
             policy_url(self.user_url)
             if not self.user_model.strip():raise ValueError('Select an explicit simulated-user model')
@@ -516,7 +532,13 @@ def agent_benchmark_models(req:AgentEndpointRequest):
     return checked(action)
 
 
+class ArchitectureVariant(Strict):
+    name: str = Field(min_length=1, max_length=100)
+    blueprint: dict
+
+
 class SeriesRequest(QueueRequest):
+    architectures: list[ArchitectureVariant] = Field(default_factory=list, max_length=6)
     compare_vision: bool = False
     kind: Literal['llm', 'vlm', 'vla', 'world']
     algorithms: list[str] = Field(min_length=1, max_length=32)

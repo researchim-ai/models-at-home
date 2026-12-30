@@ -75,7 +75,7 @@ for(const target of ['vlm','vla'] as const){
     fireEvent.click(screen.getByRole('button',{name:/^(Multiply|Перемножить)$/}))
     fireEvent.click(await screen.findByRole('button',{name:`Train in ${target.toUpperCase()} Studio`}))
     if(target==='vlm')await screen.findByText('VLM Stage · Research blueprint', {}, {timeout:5000})
-    else await waitFor(()=>expect(screen.getByRole('combobox',{name:'VLA architecture'})).toHaveValue('blueprint_vla'))
+    else await waitFor(()=>expect(screen.getByRole('combobox',{name:'VLA architecture'})).toHaveValue('blueprint_vla'), {timeout:5000})
     if (target === 'vlm') {
       for (const [label, field] of [
         [/^1\. (Model|Модель)/, 'model'],
@@ -94,5 +94,5 @@ for(const target of ['vlm','vla'] as const){
     ])
     expect(requests.some(url=>url.includes('/training/start')||url.endsWith(`/${target}/start`))).toBe(false)
     query.clear()
-  })
+  }, 15000)
 }

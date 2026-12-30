@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { initial, standalonePolicies, presets } from '@/features/vla/presets'
+import { SimulatorReport } from '@/features/vla/SimulatorReport'
 import { RobotData } from '@/features/vla/RobotData'
 import { ActionPreview } from '@/features/vla/ActionPreview'
 
@@ -63,7 +64,7 @@ export function VLAStudio() {
   const [collection,setCollection]=useState('')
   const [tab, setTab] = useState('launch')
   const environmentDataset=useEnvironmentHandoff(s=>s.target==='vla'?s.config:null)
-  useEffect(()=>{if(environmentDataset){useLabStore.getState().clearHandoff('vla');setConfig(value=>({...value,...environmentDataset,architecture:'native_vla',domain:'simulation',training_backend:'transformers',tuning_method:'full',action_horizon:1,model_path:'',model_blueprint:'',model_blueprint_spec:null,source_blueprint_spec:null,action_names:[],discrete_classes:[],discrete_names:[],discrete_labels:[]}));setTab('launch');useEnvironmentHandoff.getState().clear()}},[environmentDataset])
+  useEffect(()=>{if(environmentDataset){useLabStore.getState().clearHandoff('vla');setConfig(value=>({...value,online_env:'',...environmentDataset,architecture:'native_vla',domain:'simulation',training_backend:'transformers',tuning_method:'full',action_horizon:1,model_path:'',model_blueprint:'',model_blueprint_spec:null,source_blueprint_spec:null,action_names:[],discrete_classes:[],discrete_names:[],discrete_labels:[]}));setTab('launch');useEnvironmentHandoff.getState().clear()}},[environmentDataset])
   const [observed, setObserved] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -81,7 +82,9 @@ export function VLAStudio() {
   const guides = useQuery({queryKey:['training','guides'],queryFn:api.trainingGuides,staleTime:60000}).data?.vla
   const method = config.architecture==='native_vla' ? config.offline_method : 'bc'
   const offline = method !== 'bc'
-  const payload = { ...config, offline_method:method, stage: 'vla_sft', experiment_name: name, gpu_ids: [gpuId] }
+  const [simulator,setSimulator] = useState('grid')
+  const online = config.architecture==='native_vla' && !offline ? config.online_env : ''
+  const payload = { ...config, online_env:online, offline_method:method, stage: 'vla_sft', experiment_name: name, gpu_ids: [gpuId] }
   const key = JSON.stringify(payload)
   const currentKey = useRef(key)
   currentKey.current = key
@@ -89,7 +92,9 @@ export function VLAStudio() {
   useEffect(() => { version.current++; setChecking(false); setReport(null) }, [key])
   useEffect(() => () => { version.current++ }, [])
   const ready = report?.key === key && report.value.ready
-  const patch = (value: Partial<typeof config>) => setConfig(previous => ({ ...previous, ...value }))
+  const patch = (value: Partial<typeof config>) => setConfig(previous => ({ ...previous,
+    ...(('dataset_path' in value || 'domain' in value || 'architecture' in value || 'offline_method' in value) ? {online_env:''} : {}),
+    ...value }))
   const fail = (value: unknown) => setError(value instanceof Error ? value.message : String(value))
   async function check() {
     const requestVersion = ++version.current
@@ -115,13 +120,24 @@ export function VLAStudio() {
     <Label htmlFor={`vla-${field}`} className="text-xs">{label}</Label>
     <Input data-training-field={field==='batch_size'?'parameters':undefined} id={`vla-${field}`} type="number" min={min} step={step} value={String(config[field])}
       onChange={event => {
-        const caps: Record<string, number> = { action_dim: config.action_type === 'discrete' ? 4096 : 256, state_dim: 1024, action_horizon: 256, image_size: 512, vision_grid: 8, batch_size: 128, gradient_accumulation: 128 }
+        const caps: Record<string, number> = { online_group:16, online_horizon:64, online_eval:16, online_sigma:1, seed:2147483647, action_dim: config.action_type === 'discrete' ? 4096 : 256, state_dim: 1024, action_horizon: 256, image_size: 512, vision_grid: 8, batch_size: 128, gradient_accumulation: 128 }
         const value = Math.min(caps[field] ?? 1e9, Math.max(min, Number(event.target.value) || min))
         patch({ [field]: value, ...(field === 'action_dim' ? { action_names: [] } : {}) })
       }} />
   </div>
   const sample = report?.key === key ? report.value.sample : null
   const current = metrics.data?.metrics
+  const prepareSimulation = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const demo = await api.vlaOnlineDemo(simulator,config.seed)
+      patch({...initial,...demo,vision_component:null,mixed_precision:'no',max_steps:simulator==='grid'?300:90,batch_size:16,
+        online_after:simulator==='grid'?30:80,online_eval:8,
+        learning_rate:0.002,save_every:30,eval_every:30})
+      setTab('launch')
+    } catch (e) { fail(e) } finally { setBusy(false) }
+  }
   const selectedRun = runs.data?.runs.find(run => run.run_id === selected)
   const exportPath = current?.status === 'completed' && selectedRun?.process_running !== true
     ? current.final_model_dir ?? selectedRun?.final_model_path ?? '' : ''
@@ -185,7 +201,17 @@ export function VLAStudio() {
       {config.architecture==='native_vla' && <section className="space-y-2 border-y py-3">
         <Label className="text-xs">Метод обучения</Label>
         <Select aria-label="VLA objective" value={method} onChange={e=>patch({offline_method:e.target.value})}
-          options={[{value:'bc',label:'Behavior cloning'},...Object.entries(guides??{}).filter(([,v])=>v.actions).map(([value,v])=>({value,label:'Offline RL · '+v.label}))]}/>
+          options={[{value:'bc',label:online?'BC → GRPO · '+online:'Behavior cloning'},...Object.entries(guides??{}).filter(([,v])=>v.actions).map(([value,v])=>({value,label:'Offline RL · '+v.label}))]}/>
+        {online && <div className="space-y-2 rounded-md border p-3">
+          <strong className="text-sm">{online} · Online GRPO</strong>
+          <p className="text-xs">Сначала учимся на демонстрациях, затем сравниваем попытки из одной стартовой позиции. Число шагов включает обе фазы.</p>
+          {numberField('online_after','Шагов на демонстрациях',0)}
+          {numberField('online_group','Попыток на старт (2–16)',2)}
+          {numberField('online_horizon','Действий за попытку (1–64)',1)}
+          {numberField('online_eval','Проверочных эпизодов (1–16)',1)}
+          {online!=='grid' && numberField('online_sigma','Разброс действий σ (до 1)',.01,.01)}
+          <Button size="sm" variant="outline" onClick={()=>patch({online_env:''})}>Оставить только демонстрации</Button>
+        </div>}
         {offline && <>
           <p className="text-xs">Один переход на строку. Нужны reward, done и следующее наблюдение. Формат действий — {guides?.[method]?.actions?.join(' / ')}.</p>
           {(config.action_horizon!==1 || !guides?.[method]?.actions?.includes(config.action_type)) &&
@@ -239,7 +265,8 @@ export function VLAStudio() {
           </CardContent></Card>}
           {selected && <Card><CardHeader><CardTitle>Эксперимент {selected}</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
             <RunResearchSignals signals={current?.research_signals} />
-            {current?.offline_method && <div className="rounded border p-3 text-xs">
+            <SimulatorReport metrics={current}/>
+            {current?.offline_method && current.offline_method!=='bc' && <div className="rounded border p-3 text-xs">
               {current.offline_method.toUpperCase()} · Actor {current.actor_loss?.toFixed(4)} · TD {current.critic_loss?.toFixed(4)} · {current.offline_method==='cql'?'CQL gap':'Advantage'} {current.offline_diagnostic?.toFixed(4)}
               <p>Validation loss измеряет совпадение с демонстрациями. Награду политики проверяйте отдельно в симуляторе.</p>
             </div>}
@@ -272,6 +299,17 @@ export function VLAStudio() {
           </CardContent></Card>)}
         </div></TabsContent>
         <TabsContent value="data">
+          {config.architecture==='native_vla' && <Card className="mb-4"><CardHeader>
+            <CardTitle>Обучение в симуляторе</CardTitle>
+            <CardDescription>Соберите демонстрации, затем дайте политике действовать самой. Grid работает на CPU. Для Fetch нужны Gymnasium Robotics и MuJoCo.</CardDescription>
+          </CardHeader><CardContent className="space-y-3">
+            <Select aria-label="Симулятор VLA" value={simulator} onChange={event=>setSimulator(event.target.value)}
+              options={['grid','FetchReach-v4','FetchPush-v4','FetchPickAndPlace-v4','FetchSlide-v4'].map(value=>({value,label:value==='grid'?'Grid · навигация':value}))}/>
+            {numberField('seed','Seed для демонстраций и проверки',0)}
+            <p className="text-xs text-muted-foreground">Заменит текущие настройки запуска пресетом Native VLA. {simulator==='grid'?'30 шагов имитации и 270 шагов GRPO':'80 шагов имитации и 10 шагов GRPO для проверки запуска'}, FP32. Файлы текущего датасета сохранятся.</p>
+            <Button disabled={busy || checking || !!active} onClick={prepareSimulation}>{busy?'Подготовка…':'Собрать данные и настроить GRPO'}</Button>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </CardContent></Card>}
           <RobotData job={collection} onJob={setCollection} architecture={config.architecture} horizon={config.action_horizon}
             manual={()=>openTrainingSettings('data')} apply={demo=>{
               patch({...demo.config,domain:'robotics',action_names:[],discrete_names:[],discrete_labels:[],discrete_classes:[]})

@@ -24,6 +24,12 @@ class VLATrainingRequest(BaseModel):
     vision_component: VisionComponent | None = None
     model_config = ConfigDict(allow_inf_nan=False)
     research_diagnostics: bool = False
+    online_env: Literal['','grid','FetchReach-v4','FetchPush-v4','FetchPickAndPlace-v4','FetchSlide-v4'] = ''
+    online_after: int = Field(default=10,ge=0)
+    online_horizon: int = Field(default=16,ge=1,le=64)
+    online_group: int = Field(default=4,ge=2,le=16)
+    online_eval: int = Field(default=4,ge=1,le=16)
+    online_sigma: float = Field(default=.2,ge=.01,le=1)
     offline_method: Literal['bc', 'iql', 'awac', 'cql'] = 'bc'
     discount: float = Field(default=.99, ge=0, le=1)
     target_tau: float = Field(default=.005, gt=0, le=1)
@@ -91,6 +97,16 @@ class VLATrainingRequest(BaseModel):
     def coherent(self):
         from backend.services.vla_policies import validate_contract
         validate_contract(self.model_dump())
+        if self.online_env:
+            grid = self.online_env=='grid'
+            if (self.architecture!='native_vla' or self.offline_method!='bc' or self.action_horizon!=1
+                    or self.action_type!=('discrete' if grid else 'continuous') or self.action_dim!=4
+                    or self.state_dim!=(4 if grid else 13 if self.online_env=='FetchReach-v4' else 28)):
+                raise ValueError('Choose a matching native simulation dataset with a single-step action')
+            if self.online_after>=self.max_steps or self.warmup_steps>self.online_after:
+                raise ValueError('Online GRPO needs at least one step after warmup and demonstrations')
+            if self.mixed_precision!='no' or self.gradient_accumulation!=1 or self.image_size>128:
+                raise ValueError('Online VLA requires FP32, accumulation 1 and images up to 128px')
         if self.offline_method != 'bc':
             if self.architecture != 'native_vla' or self.action_horizon != 1:
                 raise ValueError('Offline RL requires Native VLA and one action per transition')
@@ -286,6 +302,17 @@ class EpisodeSource(BaseModel):
     horizon: int = Field(ge=1, le=256)
     instruction: str = Field(min_length=1, max_length=512)
     successful_only: bool = False
+
+
+@router.post('/online-demonstrations')
+def online_demonstrations(environment:str,seed:int=42):
+    if not 0<=seed<2**31:
+        raise HTTPException(400,'Invalid seed')
+    try:
+        return probe('demonstrations',dict(root=str(PROJECT_ROOT),environment=environment,seed=seed,
+                                           architecture='native_vla',device='cpu'),[])
+    except (ValueError,ImportError,RuntimeError,OSError) as exc:
+        raise HTTPException(400,str(exc)) from exc
 
 
 @router.post('/demonstrations')

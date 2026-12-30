@@ -24,6 +24,21 @@ def send_json(data: dict) -> None:
     _json_out.flush()
 
 
+def sampled_logps(output):
+    """Only return the sampled token, never the vocabulary or top-k alternatives."""
+    import math
+    entries = getattr(output, 'logprobs', None)
+    if not entries or len(entries) != len(output.token_ids):
+        return None
+    values = []
+    for token, candidates in zip(output.token_ids, entries):
+        value = getattr(candidates.get(token), 'logprob', None) if candidates else None
+        if value is None or not math.isfinite(value):
+            return None
+        values.append(float(value))
+    return values
+
+
 def main():
     # Логируем environment
     gpu_id = os.environ.get("CUDA_VISIBLE_DEVICES", "not set")
@@ -158,6 +173,7 @@ def main():
                         "outputs": [
                             {
                                 "text": o.text,
+                                "sampled_logps": sampled_logps(o),
                                 "token_ids": list(o.token_ids) if o.token_ids else [],
                                 "finish_reason": str(o.finish_reason) if o.finish_reason else None,
                             }

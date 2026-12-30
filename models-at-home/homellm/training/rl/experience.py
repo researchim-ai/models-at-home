@@ -74,6 +74,10 @@ class Experience:
     prompt_id: Optional[int] = None
     prompt_ids: Optional[List[int]] = None  # Список prompt_ids для batch (для SDPO)
     completion_text: Optional[str] = None  # Для отладки
+    rollout_weights: Optional[torch.Tensor] = None
+    rollout_version: Optional[int] = None
+    rollout_clipped: int = 0
+    rollout_info: Optional[dict] = None  # CPU metadata for split groups and NGU retries
     
     def to(self, device: torch.device) -> "ReplayBuffer":
         """Перемещает все тензоры на указанное устройство."""
@@ -103,7 +107,7 @@ def split_experience_batch(experience: Experience) -> List[Experience]:
     
     tensor_keys = (
         "sequences", "action_log_probs", "log_probs_ref",
-        "returns", "advantages", "attention_mask", "action_mask", "kl"
+        "returns", "advantages", "attention_mask", "action_mask", "kl", "rollout_weights"
     )
     
     for key in tensor_keys:

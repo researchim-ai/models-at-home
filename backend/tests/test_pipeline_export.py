@@ -104,7 +104,7 @@ def test_export_blocks_incompatible_worker_and_credentials(client,workspace):
     assert not list((workspace/'.runs').glob('*/config.json'))
 
 
-@pytest.mark.parametrize('async_rollout', [False, True])
+@pytest.mark.parametrize('async_rollout', [False, True, 'sglang','transformers'])
 def test_export_interactive_and_prefetched_grpo(client, workspace, monkeypatch, async_rollout):
     from backend.services.trainers import prefetch
     monkeypatch.setattr(prefetch, 'find_spec', lambda name: object())
@@ -118,6 +118,11 @@ def test_export_interactive_and_prefetched_grpo(client, workspace, monkeypatch, 
                     use_lora=True, gpu_ids=[0], mixed_precision='bf16', fp16_pure=False)
     if async_rollout:
         settings['policy_rollout_gpu'] = 1
+        if isinstance(async_rollout,str):
+            settings.update(policy_deterministic=async_rollout=='transformers',
+                            policy_rollout_mode='async',policy_rollout_engine=async_rollout,policy_auto_scoring=True,policy_turns=3,
+                            grpo_temperature=1.,grpo_prompt_batch_size=1,grpo_group_size=4,
+                            grpo_train_batch_size=4,gradient_accumulation=1)
     else:
         settings.update(policy_turns=3, policy_token_budget=500)
     response = client.post('/api/training/notebook/llm', json=settings)
@@ -126,9 +131,11 @@ def test_export_interactive_and_prefetched_grpo(client, workspace, monkeypatch, 
     files = nb['metadata']['studio']['sha256']
     assert 'backend/services/trainers/prefetch.py' in files
     assert 'backend/services/trainers/interaction.py' in files
-    assert ('models-at-home/homellm/training/rl/vllm_worker.py' in files) == async_rollout
+    assert ('models-at-home/homellm/training/rl/vllm_worker.py' in files) == (async_rollout is True)
+    assert ('models-at-home/homellm/training/rl/transformers_worker.py' in files) == (async_rollout=='transformers')
+    assert ('models-at-home/homellm/training/rl/sglang_worker.py' in files) == (async_rollout=='sglang')
     config = next(c['source'] for c in nb['cells'] if c['source'].startswith('config = '))
     restored = ast.literal_eval(config.removeprefix('config = '))
-    for key in ('policy_turns', 'policy_token_budget', 'policy_rollout_gpu'):
+    for key in ('policy_turns', 'policy_token_budget', 'policy_rollout_gpu','policy_rollout_mode','policy_rollout_engine','policy_auto_scoring','policy_deterministic'):
         if key in settings:
             assert restored[key] == settings[key]

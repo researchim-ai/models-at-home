@@ -1,0 +1,623 @@
+{
+  "date": "2026-12-29",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "gpus": [
+    "RTX 3090 Ti",
+    "RTX 3090"
+  ],
+  "runtime": {
+    "torch": "2.9.1+cu128",
+    "transformers": "5.17.0",
+    "unsloth": "2026.11.12",
+    "peft": "0.22.0"
+  },
+  "command": "scripts/smoke-online-agent.py",
+  "runs": [
+    {
+      "scenario": "mixed",
+      "backend": "models-at-home",
+      "data_seed": 42,
+      "training_gpu": 1,
+      "rollout_gpu": null,
+      "model": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "engine": "local",
+      "correction": null,
+      "tools": {
+        "ACT": {
+          "calls": 67,
+          "hits": 55
+        },
+        "SEARCH": {
+          "calls": 12,
+          "hits": 12
+        },
+        "LOOKUP": {
+          "calls": 12,
+          "hits": 12
+        },
+        "CALC": {
+          "calls": 8,
+          "hits": 8
+        }
+      },
+      "episodes": 60,
+      "goals": 47,
+      "mixed_groups": 7,
+      "history": [
+        {
+          "training_tokens": 0,
+          "step": 0,
+          "count": 24,
+          "tokens": 412,
+          "threshold": 0.5,
+          "reward": 0.875,
+          "passed": 21,
+          "seconds": 5.055,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 5,
+              "reward": 0.625
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 1284,
+          "step": 15,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 6.099,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        }
+      ],
+      "elapsed_seconds": 90.38196349143982,
+      "steps": 15,
+      "round_steps": 0,
+      "adaptive": false
+    },
+    {
+      "scenario": "mixed",
+      "training_gpu": 1,
+      "rollout_gpu": null,
+      "model": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "engine": "local",
+      "correction": null,
+      "tools": {
+        "CALC": {
+          "calls": 60,
+          "hits": 59
+        },
+        "SEARCH": {
+          "calls": 96,
+          "hits": 94
+        },
+        "LOOKUP": {
+          "calls": 92,
+          "hits": 92
+        },
+        "ACT": {
+          "calls": 160,
+          "hits": 150
+        }
+      },
+      "episodes": 240,
+      "goals": 226,
+      "mixed_groups": 11,
+      "history": [
+        {
+          "training_tokens": 0,
+          "step": 0,
+          "count": 24,
+          "tokens": 412,
+          "threshold": 0.5,
+          "reward": 0.875,
+          "passed": 21,
+          "seconds": 17.13,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 5,
+              "reward": 0.625
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 999,
+          "step": 15,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 15.419,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 1986,
+          "step": 30,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 11.116,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 3099,
+          "step": 45,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 8.516,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 4311,
+          "step": 60,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 7.666,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        }
+      ],
+      "elapsed_seconds": 228.0783224105835,
+      "backend": "models-at-home",
+      "data_seed": 42,
+      "steps": 60,
+      "round_steps": 15,
+      "adaptive": true
+    },
+    {
+      "scenario": "mixed",
+      "backend": "unsloth",
+      "data_seed": 42,
+      "training_gpu": 0,
+      "rollout_gpu": null,
+      "model": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "engine": "local",
+      "correction": null,
+      "tools": {
+        "CALC": {
+          "calls": 12,
+          "hits": 12
+        },
+        "SEARCH": {
+          "calls": 12,
+          "hits": 12
+        },
+        "LOOKUP": {
+          "calls": 12,
+          "hits": 12
+        },
+        "ACT": {
+          "calls": 54,
+          "hits": 38
+        }
+      },
+      "episodes": 60,
+      "goals": 43,
+      "mixed_groups": 8,
+      "history": [
+        {
+          "training_tokens": 0,
+          "step": 0,
+          "count": 24,
+          "tokens": 412,
+          "threshold": 0.5,
+          "reward": 0.875,
+          "passed": 21,
+          "seconds": 5.272,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 5,
+              "reward": 0.625
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 1132,
+          "step": 15,
+          "count": 24,
+          "tokens": 421,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 24,
+          "seconds": 4.78,
+          "tasks": [
+            {
+              "name": "Inventory",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Warehouse",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 8,
+              "passed": 8,
+              "reward": 1.0
+            }
+          ]
+        }
+      ],
+      "elapsed_seconds": 89.23800420761108,
+      "steps": 15,
+      "round_steps": 0,
+      "adaptive": true
+    },
+    {
+      "scenario": "mixed",
+      "backend": "unsloth",
+      "data_seed": 71389,
+      "training_gpu": 0,
+      "rollout_gpu": null,
+      "model": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "engine": "local",
+      "correction": null,
+      "tools": {
+        "CALC": {
+          "calls": 24,
+          "hits": 23
+        },
+        "SEARCH": {
+          "calls": 36,
+          "hits": 36
+        },
+        "LOOKUP": {
+          "calls": 35,
+          "hits": 31
+        },
+        "ACT": {
+          "calls": 64,
+          "hits": 58
+        }
+      },
+      "episodes": 96,
+      "goals": 83,
+      "mixed_groups": 8,
+      "history": [
+        {
+          "training_tokens": 0,
+          "step": 0,
+          "count": 12,
+          "tokens": 211,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 12,
+          "seconds": 2.909,
+          "tasks": [
+            {
+              "name": "Warehouse",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Inventory",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 975,
+          "step": 12,
+          "count": 12,
+          "tokens": 211,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 12,
+          "seconds": 2.081,
+          "tasks": [
+            {
+              "name": "Warehouse",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Inventory",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            }
+          ]
+        },
+        {
+          "training_tokens": 1897,
+          "step": 24,
+          "count": 12,
+          "tokens": 211,
+          "threshold": 0.5,
+          "reward": 1.0,
+          "passed": 12,
+          "seconds": 2.241,
+          "tasks": [
+            {
+              "name": "Warehouse",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Inventory",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            },
+            {
+              "name": "Calculator",
+              "count": 4,
+              "passed": 4,
+              "reward": 1.0
+            }
+          ]
+        }
+      ],
+      "elapsed_seconds": 44.5862238407135,
+      "steps": 24,
+      "round_steps": 12,
+      "adaptive": true
+    }
+  ],
+  "distributed": [
+    {
+      "topology": "single_host",
+      "transport": "gloo",
+      "physical_hosts": 1,
+      "ranks": [
+        {
+          "rank": 0,
+          "current_step": 4,
+          "adapter_sha256": "27065f6b353a9167da351f5e5053dc82c7db0952e4b47fda55b378a723c6cb53",
+          "global_reward": 0.875,
+          "global_batch": 8,
+          "grad_norm_history": [
+            0.0,
+            0.0,
+            1.1197236776351929,
+            0.26925215125083923
+          ]
+        },
+        {
+          "rank": 1,
+          "current_step": 4,
+          "adapter_sha256": "27065f6b353a9167da351f5e5053dc82c7db0952e4b47fda55b378a723c6cb53",
+          "global_reward": 0.875,
+          "global_batch": 8,
+          "grad_norm_history": [
+            0.0,
+            0.0,
+            1.1197236776351929,
+            0.26925215125083923
+          ]
+        }
+      ]
+    },
+    {
+      "topology": "two_local_launchers",
+      "transport": "gloo",
+      "physical_hosts": 1,
+      "ranks": [
+        {
+          "rank": 0,
+          "current_step": 4,
+          "adapter_sha256": "19b02ff3814c66cb6b5001606058edf38c0eb4748ffbcffb567b185662cc1448",
+          "global_reward": 0.875,
+          "global_batch": 8,
+          "grad_norm_history": [
+            0.0,
+            0.0,
+            1.1188149452209473,
+            0.2679358124732971
+          ]
+        },
+        {
+          "rank": 1,
+          "current_step": 4,
+          "adapter_sha256": "19b02ff3814c66cb6b5001606058edf38c0eb4748ffbcffb567b185662cc1448",
+          "global_reward": 0.875,
+          "global_batch": 8,
+          "grad_norm_history": [
+            0.0,
+            0.0,
+            1.1188149452209473,
+            0.2679358124732971
+          ]
+        }
+      ]
+    }
+  ],
+  "vision": [
+    {
+      "backend": "transformers",
+      "model": "random tiny Qwen3-VL",
+      "constrained_generation": true,
+      "images_per_turn": [
+        1,
+        2
+      ],
+      "rewards": [
+        1,
+        0
+      ],
+      "grad_norm": 0.1441398411989212
+    },
+    {
+      "backend": "unsloth",
+      "model": "random tiny Qwen3-VL",
+      "constrained_generation": true,
+      "images_per_turn": [
+        1,
+        2
+      ],
+      "rewards": [
+        1,
+        0
+      ],
+      "grad_norm": 0.14411872625350952
+    }
+  ]
+}

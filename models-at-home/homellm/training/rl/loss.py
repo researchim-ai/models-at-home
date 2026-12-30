@@ -236,6 +236,10 @@ class GRPOLoss(nn.Module):
         policy_loss = torch.where(
             advantages < 0, torch.minimum(pg_losses_lower, clip_pg_losses), clip_pg_losses
         )
+        # Truncated importance sampling corrects only the policy term, never the KL penalty.
+        weights = getattr(experience, 'rollout_weights', None)
+        if weights is not None:
+            policy_loss = policy_loss * weights.detach()
         kl_mean = 0.0
         if log_probs_ref is not None and self.kl_weight > 0:
             kl = approx_kl_divergence(log_probs, log_probs_ref, action_mask)

@@ -141,11 +141,23 @@ def inspect(config: dict) -> dict:
                         batch = collator([example])
                         if config.get('stage') == 'vlm_grpo':
                             from backend.services.vlm_grpo import prompt_and_answer
+                            from backend.services.vlm_runtime import policy_metadata
+                            from backend.services.trainers.interaction import initial_messages
+                            example['metadata'] = policy_metadata(record, config)
                             prompt, _ = prompt_and_answer(example)
+                            prompt = initial_messages(example, config.get('policy_turns', 1), prompt)
                             images_for_prompt = [load_image(ref) for ref in refs]
                             text = processor.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
                             prompt_inputs = processor(text=[text], images=[images_for_prompt], return_tensors='pt')
                             budget = config['grpo_max_new_tokens']
+                            if 'state_images' in example['metadata']:
+                                from backend.services.trainers.frames import resolve_frames, encode_frame
+                                resolve_frames(example['metadata'], root)
+                                for image_path in set(example['metadata']['state_images'].values()):
+                                    frame = encode_frame(processor, model_config, image_path)
+                                    stats['images_checked'] += 1
+                                    if len(frame['tokens']) + 2 >= budget:
+                                        raise ValueError('Increase the completion budget to fit the state image and answer')
                             if targets:
                                 from backend.services.posttraining.preferences import answer_tokens
                                 budget = max(map(len, answer_tokens(processor.tokenizer, targets)))

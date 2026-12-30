@@ -1,3 +1,4 @@
+import { ValidationComparison } from './ValidationComparison'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -41,6 +42,9 @@ export function ComparisonResults({a,b}: {a:Stats; b:Stats}) {
         </tr>
       })}</tbody>
     </table></div>
+    {same && a.history!.at(-1)!.threshold === b.history!.at(-1)!.threshold &&
+      <ValidationComparison compareRuns before={a.latest_cases} after={b.latest_cases}
+        threshold={a.history!.at(-1)!.threshold}/>}
     {same && [a,b].every(s => s.history!.every(p => p.training_tokens != null)) &&
       <div className="h-52">
         <p className="text-xs text-muted-foreground">{ru?'Награда на проверке по мере расхода токенов':'Validation reward by generated tokens'}</p>

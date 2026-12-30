@@ -305,15 +305,8 @@ class HFRolloutEngine:
 
 
 class VLLMSubprocessEngine:
-    """
-    vLLM через subprocess.Popen — позволяет запускать на ОТДЕЛЬНОЙ GPU!
-    
-    Запускает vLLM в НАСТОЯЩЕМ отдельном процессе с CUDA_VISIBLE_DEVICES 
-    установленным ДО запуска Python интерпретатора.
-    
-    Коммуникация через stdin/stdout с JSON lines.
-    """
-    
+    """Run a Transformers, vLLM or SGLang sampler on a dedicated GPU over JSON lines."""
+
     def __init__(
         self,
         base_model_path: str,
@@ -334,29 +327,36 @@ class VLLMSubprocessEngine:
         self.max_lora_rank = int(max_lora_rank)
         self.output_dir = output_dir
         
+        self.rollout_backend = "vllm"
+        self.deterministic = False
         self._process = None
         self._lora_adapter_path: Optional[str] = None
         self._sync_count = 0
     
     def ensure_loaded(self) -> None:
-        """Запускает subprocess с vLLM если ещё не запущен."""
+        """Запускает генератор если ещё не запущен."""
         if self._process is not None and self._process.poll() is None:
             return
         
-        logger.info(f"🧩 VLLMSubprocessEngine: запуск на физической GPU {self.gpu_id}")
-        logger.info(f"🧩 VLLMSubprocessEngine: model={self.base_model_path}, memory={self.gpu_memory_utilization:.0%}")
+        logger.info(f"🧩 {self.rollout_backend}: запуск на физической GPU {self.gpu_id}")
+        logger.info(f"🧩 {self.rollout_backend}: model={self.base_model_path}")
         
         # Путь к worker скрипту
-        worker_script = Path(__file__).parent / "vllm_worker.py"
+        backend = self.rollout_backend
+        worker_script = Path(__file__).parent / {
+            "transformers": "transformers_worker.py",
+            "vllm": "vllm_worker.py",
+            "sglang": "sglang_worker.py",
+        }[backend]
         if not worker_script.exists():
-            raise RuntimeError(f"vLLM worker script not found: {worker_script}")
+            raise RuntimeError(f"{self.rollout_backend} worker script not found: {worker_script}")
         
         # Создаём environment с CUDA_VISIBLE_DEVICES
         env = os.environ.copy()
         env["CUDA_VISIBLE_DEVICES"] = str(self.gpu_id)
         # Preserve the training process device order for physical GPU indices.
         
-        logger.info(f"🧩 VLLMSubprocessEngine: запуск с CUDA_VISIBLE_DEVICES={self.gpu_id}")
+        logger.info(f"🧩 {self.rollout_backend}: запуск с CUDA_VISIBLE_DEVICES={self.gpu_id}")
         
         # Запускаем subprocess
         self._process = subprocess.Popen(
@@ -368,7 +368,7 @@ class VLLMSubprocessEngine:
             bufsize=1,  # line buffered
             text=True,
         )
-        logger.info(f"🧩 VLLMSubprocessEngine: subprocess started (PID={self._process.pid})")
+        logger.info(f"🧩 {self.rollout_backend}: subprocess started (PID={self._process.pid})")
         
         # Отправляем конфигурацию
         dtype_str = "bfloat16" if self.torch_dtype == torch.bfloat16 else (
@@ -382,19 +382,21 @@ class VLLMSubprocessEngine:
             "enable_lora": self.enable_lora,
             "max_lora_rank": self.max_lora_rank,
         }
+        if self.rollout_backend == "transformers":
+            config["deterministic"] = self.deterministic
         self._send(config)
         
         # Ждём готовности
-        logger.info(f"🧩 VLLMSubprocessEngine: ожидаем загрузку модели...")
+        logger.info(f"🧩 {self.rollout_backend}: ожидаем загрузку модели...")
         try:
             response = self._recv(timeout=300)  # 5 минут на загрузку
             if response.get("status") == "error":
-                raise RuntimeError(f"vLLM worker failed: {response.get('error')}")
-            logger.info(f"🧩 VLLMSubprocessEngine: ✅ ready on physical GPU {self.gpu_id}")
+                raise RuntimeError(f"{self.rollout_backend} worker failed: {response.get('error')}")
+            logger.info(f"🧩 {self.rollout_backend}: ✅ ready on physical GPU {self.gpu_id}")
         except Exception as e:
-            logger.error(f"🧩 VLLMSubprocessEngine: failed to start: {e}")
+            logger.error(f"🧩 {self.rollout_backend}: failed to start: {e}")
             self.shutdown()
-            raise RuntimeError(f"vLLM subprocess failed to start: {e}")
+            raise RuntimeError(f"{self.rollout_backend} subprocess failed to start: {e}")
     
     def _send(self, data: dict) -> None:
         """Отправляет JSON в subprocess."""
@@ -407,11 +409,11 @@ class VLLMSubprocessEngine:
         # Ждём данные с таймаутом
         ready, _, _ = select.select([self._process.stdout], [], [], timeout)
         if not ready:
-            raise TimeoutError(f"vLLM worker timeout after {timeout}s")
+            raise TimeoutError(f"{self.rollout_backend} worker timeout after {timeout}s")
         
         line = self._process.stdout.readline()
         if not line:
-            raise RuntimeError("vLLM worker closed connection")
+            raise RuntimeError(f"{self.rollout_backend} worker closed connection")
         
         return json.loads(line.strip())
     
@@ -420,19 +422,22 @@ class VLLMSubprocessEngine:
         if self._process is not None:
             try:
                 self._send({"cmd": "shutdown"})
-            except:
+            except (OSError, ValueError):
                 pass
-            self._process.terminate()
             try:
-                self._process.wait(timeout=5)
-            except:
-                self._process.kill()
+                self._process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._process.terminate()
+                try:
+                    self._process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
+                    self._process.wait()
+            self._process.stdin.close()
+            self._process.stdout.close()
             self._process = None
-        logger.info("🧩 VLLMSubprocessEngine: shutdown")
-    
-    def __del__(self):
-        self.shutdown()
-    
+        logger.info(f"🧩 {self.rollout_backend}: shutdown")
+
     def set_lora_adapter(self, *, lora_path: Optional[str], lora_name: Optional[str] = None, lora_int_id: int = 1) -> None:
         """Устанавливает LoRA адаптер."""
         self.ensure_loaded()
@@ -447,7 +452,7 @@ class VLLMSubprocessEngine:
         if response.get("status") == "error":
             raise RuntimeError(f"set_lora failed: {response.get('error')}")
         self._lora_adapter_path = lora_path
-        logger.info(f"🧩 VLLMSubprocessEngine: LoRA set to {lora_path} (id={lora_int_id})")
+        logger.info(f"🧩 {self.rollout_backend}: LoRA set to {lora_path} (id={lora_int_id})")
     
     def make_sampling_params(
         self,
@@ -476,7 +481,7 @@ class VLLMSubprocessEngine:
     ) -> List[Any]:
         """Генерирует completions через subprocess."""
         if self._lora_adapter_path and (self._process is None or self._process.poll() is not None):
-            raise RuntimeError('vLLM exited after adapter sync. Refusing to generate with base weights.')
+            raise RuntimeError(f'{self.rollout_backend} exited after adapter sync. Refusing to generate with base weights.')
         self.ensure_loaded()
         
         # Конвертируем SamplingParams в dict
@@ -559,6 +564,7 @@ class _VLLMCompletionOutput:
     def __init__(self, data: dict):
         self.text = data.get("text", "")
         self.token_ids = data.get("token_ids", [])
+        self.sampled_logps = data.get("sampled_logps")
         self.finish_reason = data.get("finish_reason", None)
 
 

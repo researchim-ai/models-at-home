@@ -152,9 +152,58 @@ def selected_log_probs(model, inputs, completion_length):
     if _supports_tail_logits(getattr(type(base), 'forward', None)):
         options['logits_to_keep'] = completion_length + 1
     output = model(**inputs, use_cache=False, **options)
-    logits = output.logits[:, -(completion_length + 1) : -1].float()
+    logits = output.logits[:, -(completion_length + 1) : -1]
     targets = inputs['input_ids'][:, -completion_length:]
-    return logits.log_softmax(-1).gather(-1, targets.unsqueeze(-1)).squeeze(-1)
+    return selected_tokens(logits, targets)
+
+
+def _gather_log_probs(logits, targets):
+    return logits.float().log_softmax(-1).gather(-1, targets.unsqueeze(-1)).squeeze(-1)
+
+
+@lru_cache(maxsize=1)
+def _chunked_log_probs():
+    # Keep module import cheap for the API process, which may have no PyTorch.
+    import torch
+
+    class ChunkedLogProbs(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, logits, targets, width):
+            ctx.save_for_backward(logits, targets)
+            ctx.width = width
+            return torch.cat([
+                _gather_log_probs(logits[:, i:i+width], targets[:, i:i+width])
+                for i in range(0, logits.size(1), width)
+            ], dim=1)
+
+        @staticmethod
+        def backward(ctx, upstream):
+            logits, targets = ctx.saved_tensors
+            gradient = torch.empty_like(logits)
+            # d log p(y) / dz = one_hot(y) - softmax(z). Write into one buffer
+            # to avoid allocating a full-size slice gradient for every block.
+            for i in range(0, logits.size(1), ctx.width):
+                block = slice(i, i + ctx.width)
+                index = targets[:, block, None]
+                scale = upstream[:, block, None]
+                probabilities = torch.softmax(logits[:, block], dim=-1, dtype=torch.float32)
+                if torch.is_grad_enabled():
+                    delta = (-probabilities).scatter_add(-1, index, torch.ones_like(scale))
+                    gradient[:, block] = delta * scale
+                else:
+                    probabilities.mul_(-scale).scatter_add_(-1, index, scale)
+                    gradient[:, block].copy_(probabilities)
+            return gradient, None, None
+
+    return ChunkedLogProbs
+
+
+def selected_tokens(logits, targets, max_elements=8_388_608):
+    """Bound FP32 softmax intermediates without changing the model forward or token order."""
+    width = max(1, max_elements // (logits.shape[0] * logits.shape[-1]))
+    if logits.shape[1] <= width:
+        return _gather_log_probs(logits, targets)
+    return _chunked_log_probs().apply(logits, targets, width)
 
 
 def teacher_messages(prompt, successful_solution):

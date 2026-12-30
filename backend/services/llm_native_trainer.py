@@ -6,6 +6,7 @@ Checkpoints are committed at optimizer boundaries and retain pending rollouts.
 
 import hashlib
 import json
+import os
 import random
 from contextlib import nullcontext
 from pathlib import Path
@@ -65,17 +66,22 @@ class NativeLLMTrainer(PolicyUpdate):
         self.seed = int(config.get('seed', 42))
         random.seed(self.seed)
         np.random.seed(self.seed)
+        if config.get('policy_deterministic'):
+            # CUDA attention backward can otherwise diverge after a checkpoint.
+            os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+            torch.use_deterministic_algorithms(True)
         torch.manual_seed(self.seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(self.seed)
         self.rl = native_config(config)
         self.data = load_records(config['data_path'], self.objective.mode)
+        from backend.services.environments.online import needs_interaction
         if config.get('policy_turns', 1) > 1:
             from backend.services.trainers.interaction import lookup_table
             for row in self.data:
                 lookup_table(row, config['policy_turns'])
-        elif any('ACT' in (row['metadata'].get('policy_tools') or []) for row in self.data):
-            raise ValueError('ACT environments require multiple policy turns')
+        elif any(needs_interaction(row['metadata']) for row in self.data):
+            raise ValueError('Interactive tasks require multiple policy turns')
         self.order = list(range(len(self.data)))
         random.shuffle(self.order)
         self.reward = build_reward(config, observe=self._observe_reward) if self.objective.mode in ('rollout', 'online') else None
@@ -129,6 +135,9 @@ class NativeLLMTrainer(PolicyUpdate):
         )
         self.signature = self._signature()
         self._restore()
+        if config.get('policy_curriculum'):
+            # Validate labels before any validation or rollout and reuse restored counters.
+            _ = self.curriculum
         self._training_mode()
         metrics.update(
             native_loss_class=type(self.loss_fn).__module__ + '.' + type(self.loss_fn).__name__,
@@ -200,7 +209,7 @@ class NativeLLMTrainer(PolicyUpdate):
             tokenizer = AutoTokenizer.from_pretrained(source, trust_remote_code=True)
             from backend.services.accelerators.attention import resolve_attention
 
-            attention = resolve_attention(config, self.device) if dtype != torch.float32 else 'sdpa'
+            attention = 'sdpa' if config.get('policy_deterministic') or dtype == torch.float32 else resolve_attention(config, self.device)
             kwargs = {'torch_dtype': dtype, 'trust_remote_code': True, 'attn_implementation': attention}
             if self.device == 'cuda':
                 kwargs['device_map'] = {'': 0}
@@ -297,25 +306,25 @@ class NativeLLMTrainer(PolicyUpdate):
             return inputs
         return inputs.to(self.model.device)
 
-    def _collect(self, *, validation=None, prepared=None):
+    def _collect(self, *, validation=None, prepared=None, interaction=None):
         from backend.services.trainers.policy import split_completions
 
         torch = self.torch
+        from backend.services.trainers.interaction import initial_messages
+        turns = self.config.get('policy_turns',1)
         if prepared is not None:
             index, inputs, completions = prepared
             example = self.data[index]
-            prompt = example['messages']
+            prompt = initial_messages(example,turns)
             traces = None
+            if interaction is not None:
+                texts, masks, lengths, traces = interaction
+            elif turns>1:
+                raise ValueError('Missing sampler interaction trace')
         else:
             index = self._next_index(self.order) if validation is None else None
             example = self.data[index] if validation is None else validation
-            prompt = example['messages']
-            if 'ACT' in (example['metadata'].get('policy_tools') or []):
-                from backend.services.trainers.interaction import validate_environment
-                validate_environment(example['metadata'], self.config.get('policy_turns', 1))
-                graph = example['metadata']['environment']
-                initial = graph['states'][graph['start']]['observation']
-                prompt = [*prompt[:-1], dict(prompt[-1], content=prompt[-1]['content'] + '\nObservation: ' + initial)]
+            prompt = initial_messages(example,turns)
             inputs = self._encode(prompt)
             if example.get('targets'):
                 return self._offline_example(inputs, example['targets'], self.tokenizer, index)
@@ -352,34 +361,18 @@ class NativeLLMTrainer(PolicyUpdate):
         rewards = self.reward.batch_call(
             texts, [answer] * len(texts), prompt=prompt[-1]['content'], metadata=example['metadata']
         ).to(self.model.device)
-        if traces is not None and 'ACT' in example['metadata'].get('policy_tools', []):
-            # A correct guess without reaching the goal does not solve the episode.
-            solved = [bool(text.strip()) and any(call.get('goal') for call in trace)
-                      for text, trace in zip(texts, traces, strict=True)]
-            rewards = rewards.masked_fill(~self.torch.tensor(solved, device=rewards.device), 0.)
-            if validation is None:
-                self.policy_stats['episodes'] = self.policy_stats.get('episodes', 0) + len(traces)
-                self.policy_stats['goals'] = self.policy_stats.get('goals', 0) + sum(solved)
+        if traces is not None:
+            from backend.services.trainers.interaction import interaction_rewards
+            rewards = interaction_rewards(self, example, texts, traces, rewards, validation)
         if validation is not None:
             return rewards.item(), lengths[0]
-        if traces is not None:
-            counts = self.policy_stats.setdefault('tools', {})
-            for trace in traces:
-                for call in trace:
-                    item = counts.setdefault(call.get('tool', 'LOOKUP'), dict(calls=0, hits=0))
-                    item['calls'] += 1
-                    item['hits'] += int(call['found'])
-            self.policy_stats['lookups'] = self.policy_stats.get('lookups', 0) + sum(map(len, traces))
-            self.policy_stats['hits'] = self.policy_stats.get('hits', 0) + sum(
-                call['found'] for trace in traces for call in trace
-            )
-        self.turn_masks, self.turn_lengths = masks, lengths
+        self.turn_masks, self.turn_lengths, self.turn_calls = masks, lengths, traces
         try:
             added, scores = self._record_group(
                 inputs, completions, texts, rewards, index=index, prompt=prompt
             )
         finally:
-            self.turn_masks = self.turn_lengths = None
+            self.turn_masks = self.turn_lengths = self.turn_calls = None
         self._event(
             'samples.jsonl',
             {
@@ -417,6 +410,7 @@ class NativeLLMTrainer(PolicyUpdate):
             'ui_run_dir',
             'output_dir',
             'experiment_name',
+            'policy_record_observations',
             'resume_from_checkpoint',
             'resumed_from_run',
             'max_steps',
@@ -432,6 +426,25 @@ class NativeLLMTrainer(PolicyUpdate):
         }
         # Fingerprint execution settings, data and local tokenizer/model files.
         payload = {k: v for k, v in self.config.items() if k not in excluded}
+        for key,default in [('policy_rollout_engine','vllm'),('policy_rollout_mode','sync'),('policy_rollout_cap',2.)]:
+            if payload.get('policy_rollout_gpu') is None or payload.get(key)==default:
+                payload.pop(key,None)
+        if payload.get('policy_transfer_count'):
+            from backend.services.trainers.transfer import VERSION
+            payload['transfer_version'] = VERSION
+        else:
+            payload.pop('policy_transfer_count', None)
+        for key in ('policy_fade_demos','policy_error_replay'):
+            if not payload.get(key):
+                payload.pop(key, None)
+        if not payload.get('policy_round_steps'):
+            payload.pop('policy_round_steps', None)
+        if not payload.get('policy_curriculum'):
+            payload.pop('policy_curriculum', None)
+        if not payload.get('policy_deterministic'):
+            payload.pop('policy_deterministic', None)
+        if not payload.get('policy_auto_scoring'):
+            payload.pop('policy_auto_scoring',None)
         if payload.get('policy_rollout_gpu') is None:
             payload.pop('policy_rollout_gpu', None)
         if payload.get('policy_turns') == 1:
@@ -533,8 +546,10 @@ class NativeLLMTrainer(PolicyUpdate):
                     'filtered': self.filtered,
                     'generated': self.generated,
                     'policy_stats': self.policy_stats,
+                    'transfer_baseline': getattr(self, '_transfer_baseline', None),
                     **({'ngu_queue': self.ngu_queue} if self.objective.id == 'ngu' else {}),
                     'scoring_limit': self.scoring_limit,
+                    'scoring_state': self._scoring_state(),
                     'teacher_forwards': self.teacher_forwards,
                     'optimizer': self.optimizer.state_dict(),
                     'scheduler': self.scheduler.state_dict(),
@@ -627,9 +642,10 @@ class NativeLLMTrainer(PolicyUpdate):
         self.successful = state['successful']
         self.filtered, self.generated = state['filtered'], state['generated']
         self._restore_policy_stats(state)
+        self._transfer_baseline = state.get('transfer_baseline')
         if self.objective.id == 'ngu':
             self.ngu_queue = state['ngu_queue']
-        self._scoring_limit = state.get('scoring_limit', self.scoring_limit)
+        self._restore_scoring(state)
         self.teacher_forwards = state.get('teacher_forwards', 0)
         random.setstate(state['python_rng'])
         np.random.set_state(state['numpy_rng'])
@@ -663,7 +679,21 @@ class NativeLLMTrainer(PolicyUpdate):
         target = self.config['max_steps']
         needed = self.config['grpo_train_batch_size'] * self.config['gradient_accumulation']
         self.metrics.update(status='training', total_steps=target, current_step=self.step)
+        rounds = None
+        if self.config.get('policy_round_steps'):
+            from backend.services.trainers.rounds import PracticeRounds, validate_plan
+            validate_plan(self.config)
+            rounds = PracticeRounds(self)
+        transfer_rows = None
+        if self.config.get('policy_transfer_count'):
+            from backend.services.trainers.transfer import prepare_transfer, finish_transfer
+            from backend.services.trainers.evaluation import held_out_rows
+            if self.config.get('val_data_path'):
+                self._held_out = held_out_rows(self)
+            transfer_rows = prepare_transfer(self)
         self._evaluate(force=True)
+        if rounds:
+            rounds.advance(self)
         while self.step < target:
             self.profile.phase('prepare')
             if not self.pending and self._stop_for_budget():
@@ -711,9 +741,13 @@ class NativeLLMTrainer(PolicyUpdate):
             take = len(self.pending) if self.objective.id == 'ngu' else needed
             selected, self.pending = self.pending[:take], self.pending[take:]
             self.buffer.items = selected
-            loss, kl, norm, distill = self._update()
-            self.metrics.metrics['training_profile'] = self.profile.finish(self.scoring_limit)
-            self.step += 1
+            from backend.services.trainers.prefetch import next_batch, correction_report
+            if engine is not None and self.config.get('policy_rollout_mode', 'sync') != 'sync':
+                self.metrics.metrics['policy_correction'] = correction_report(self, selected)
+            with next_batch(self, engine, target):
+                loss, kl, norm, distill = self._update()
+                self.metrics.metrics['training_profile'] = self.profile.finish(self.scoring_limit)
+                self.step += 1
             rewards = self.torch.stack([item.returns for item in selected]).flatten()
             groups = {item.prompt_id for item in selected}
             std = sum(self.sidecars[uid]['reward_std'] for uid in groups) / len(groups)
@@ -760,7 +794,10 @@ class NativeLLMTrainer(PolicyUpdate):
             live = {item.prompt_id for item in self.pending}
             self.sidecars = {key: value for key, value in self.sidecars.items() if key in live}
             exhausted = not self.pending and self._budget_empty()
-            stop = self._evaluate(force=self.step == target or exhausted)
+            boundary = bool(rounds and self.step % rounds.interval == 0)
+            stop = self._evaluate(force=self.step == target or exhausted or boundary)
+            if boundary and not stop and not exhausted:
+                rounds.advance(self)
             if exhausted and not stop and self.step < target:
                 stop = self._stop_for_budget()
             if stop or self.step % self.config['save_every'] == 0:
@@ -770,4 +807,6 @@ class NativeLLMTrainer(PolicyUpdate):
         self._evaluate(force=True)
         final = Path(self.config['output_dir']) / 'final_model'
         self._save(final, state=False)
+        if transfer_rows:
+            finish_transfer(self, transfer_rows)
         mark_training_completed(self.metrics, str(final))

@@ -39,6 +39,7 @@ _vlm_state: dict = {"model": None, "processor": None, "path": None}
 
 
 class VLMTrainingRequest(PolicySettings):
+    policy_turns: int = Field(default=1, ge=1, le=32)
     vision_component: VisionComponent | None = None
     model_config = ConfigDict(allow_inf_nan=False)
     optimizer: Literal['adamw', 'galore', 'adafactor', 'muon'] = 'adamw'
@@ -123,6 +124,19 @@ class VLMTrainingRequest(PolicySettings):
         elif "lora_rank" in values:
             values["lora_r"] = values["lora_rank"]
         return values
+
+
+class VisualTasks(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    seed: int = Field(default=42, ge=0, le=2**31-1)
+    count: int = Field(default=64, ge=2, le=512)
+    validation: int = Field(default=8, ge=2, le=64)
+
+
+@router.post('/visual-tasks')
+def visual_tasks(req: VisualTasks):
+    from backend.services.environments.visual import visual_split
+    return visual_split(PROJECT_ROOT, req.seed, req.count, req.validation)
 
 
 @router.get('/recipes')
@@ -440,6 +454,10 @@ def _resolve_existing_path(value: str, *, label: str) -> str:
 
 def _normalize_and_validate_vlm_config(config: dict) -> None:
     validate_component(config, PROJECT_ROOT)
+    if (config.get('policy_turns', 1) > 1 or config.get('policy_curriculum')) and (
+        config.get('stage') != 'vlm_grpo' or config.get('architecture') == 'blueprint_vlm'
+    ):
+        raise ValueError('Interactive tasks and adaptive sampling require HF VLM GRPO')
     if len(config.get('gpu_ids', [])) > 1:
         raise ValueError('VLM currently supports a single selected GPU; distributed VLM training is not implemented')
     if config.get('min_pixels') and config.get('max_pixels') and config['min_pixels'] > config['max_pixels']:
@@ -449,6 +467,8 @@ def _normalize_and_validate_vlm_config(config: dict) -> None:
     if config.get('max_steps', 0) <= 0:
         raise ValueError('max_steps must be positive')
     if config.get('stage') == 'vlm_grpo':
+        if config.get('policy_turns',1) > 1 and config.get('grpo_algorithm') != 'grpo':
+            raise ValueError('Visual tool episodes require GRPO')
         validate_native_policy(config)
         if config.get('grpo_overlong_buffer', 0) > config['grpo_max_new_tokens']:
             raise ValueError('grpo_overlong_buffer must not exceed completion budget')

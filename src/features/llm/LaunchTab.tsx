@@ -302,7 +302,7 @@ export function LaunchTab({ onNavigate }: { onNavigate: (tab: string) => void })
             )}
         </>}
       />
-      {stage === 'grpo' && <SeriesBuilder kind="llm" config={config} />}
+      {(stage === 'grpo' || (stage==='pretrain' && config.model_type==='blueprint' && config.model_blueprint_spec)) && <SeriesBuilder kind="llm" config={config} />}
 
       <Card>
         <CardHeader>

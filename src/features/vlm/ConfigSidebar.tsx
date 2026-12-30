@@ -1,8 +1,10 @@
+import { VisualTasks } from './VisualTasks'
 import { OptimizerControls } from '@/features/training/OptimizerControls'
 import type { OptimizerSettings } from '@/api/types'
 import type { OptimizerContext } from '@/features/training/optimizers'
 import { AdapterControls } from '@/features/training/AdapterControls'
 import type { AdapterSettings } from '@/api/types'
+import { AgentFields } from '@/features/training/AgentFields'
 import { EvaluationFields, type EvaluationSettings } from '@/features/training/PolicyEvaluation'
 import { NGUPanel } from '@/features/training/NGUPanel'
 import { PreferencePanel } from '@/features/training/PreferencePanel'
@@ -161,6 +163,14 @@ export function VLMConfigSidebar({
             options={[{ value: 'transformers', label: 'Transformers' }, { value: 'unsloth', label: 'Unsloth' }]} />
           {stage === 'vlm_grpo' && <div className="space-y-2">
             <Label className="text-xs">{t('training.posttraining')}</Label>
+            {algorithm === 'grpo' && <VisualTasks attach={data=>{
+              setDatasetPath(data.train)
+              setReward('exact_match')
+              setCompletionTokens(Math.max(256,completionTokens))
+              changeEvaluation({val_data_path:data.validation, policy_turns:3, policy_eval_limit:data.eval_count,
+                policy_curriculum:true, policy_eval_threshold:0.5})
+            }}/>}
+            {algorithm === 'grpo' && <AgentFields vision settings={evaluation} change={changeEvaluation}/>}
             <PolicySelect kind="vlm" label="VLM GRPO algorithm" value={algorithm} onChange={setAlgorithm}/>
             {policy?.retry
               ? <NGUPanel settings={preferences} change={changePreferences} groupSize={groupSize} maxTokens={completionTokens} />
@@ -169,7 +179,7 @@ export function VLMConfigSidebar({
             <Label className="text-xs">Ответов на один prompt</Label>
             <Input aria-label="VLM GRPO group size" type="number" min={2} max={64} value={groupSize}
               onChange={event => setGroupSize(Number(event.target.value))} />
-            {mode === 'rollout' && <ScoringBatch value={scoringBatch} onChange={setScoringBatch} />}
+            {mode === 'rollout' && !evaluation.policy_auto_scoring && <ScoringBatch value={scoringBatch} onChange={setScoringBatch} />}
             <Label className="text-xs">Максимум токенов ответа</Label>
             <Input aria-label="VLM GRPO completion tokens" type="number" min={1} value={completionTokens}
               onChange={event => setCompletionTokens(Number(event.target.value))} />

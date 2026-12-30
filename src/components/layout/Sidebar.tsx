@@ -1,13 +1,14 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Scan, GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity, Sparkles, Cable, TestTube2, Gauge, GitCompareArrows, FolderArchive, Database, ListChecks, ScanSearch } from 'lucide-react'
+import { Workflow, Scan, GraduationCap, Eye, Blocks, BookOpen, FlaskConical, Bot, Settings, Activity, Sparkles, Cable, TestTube2, Gauge, GitCompareArrows, FolderArchive, Database, ListChecks, ScanSearch } from 'lucide-react'
 import { useDockerStore } from '@/stores/dockerStore'
 import { BrandMark } from './BrandMark'
 
 const groups = [
   { en: 'Train & explore', ru: 'Обучение и эксперименты', items: [
     { path: '/', icon: GraduationCap, labelKey: 'nav.training' },
+    { path: '/agent-training', icon: Workflow, labelKey: 'nav.agentTraining' },
     { path: '/vlm', icon: Eye, labelKey: 'nav.vlm' },
     { path: '/vla', icon: Bot, labelKey: 'nav.vla' },
     { path: '/diffusion', icon: Sparkles, labelKey: 'nav.diffusion' },

@@ -1,3 +1,4 @@
+import { PolicyInspector } from '@/features/training/PolicyInspector'
 import { SeriesBuilder } from '@/features/training/SeriesBuilder'
 import { usePolicyCatalog } from '@/features/training/preferences'
 import { PolicyReport } from '@/features/training/PolicyEvaluation'
@@ -175,6 +176,7 @@ export function VLMLaunchTab({ config, apply }: {
           <RunResearchSignals signals={metrics?.research_signals} />
           {metrics?.adalora_active_rank!=null&&<p className="text-sm">AdaLoRA · r̄ {metrics.adalora_active_rank.toFixed(2)}</p>}
           <PolicyReport metrics={metrics} />
+          {observedId && data?.runs.find(r=>r.run_id===observedId)?.stage==='vlm_grpo' && (findPolicy(metrics?.native_algorithm ?? activeRun?.config?.grpo_algorithm)?.mode??'rollout')==='rollout' && <PolicyInspector key={observedId} runId={observedId} live={!!runId}/>}
           <NGUMetrics data={metrics?.ngu} />
           <TrainingProfiler profile={metrics?.training_profile} showLimit={config.stage === 'vlm_grpo' && (findPolicy(metrics?.native_algorithm)?.mode ?? 'rollout') === 'rollout'} />
           {metrics?.training_warning && <p role="status" className="text-xs text-warning">{metrics.training_warning}</p>}

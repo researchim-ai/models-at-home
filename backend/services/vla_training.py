@@ -52,6 +52,9 @@ def signature(config):
         'max_pixels',
     )
     payload = {key: config.get(key) for key in keys}
+    if config.get('online_env'):
+        for key in ('online_env','online_after','online_horizon','online_group','online_eval','online_sigma'):
+            payload[key] = config[key]
     if config.get('vision_component'):
         payload['vision_component'] = config['vision_component']
     if config.get('offline_method', 'bc') != 'bc':
@@ -108,6 +111,15 @@ def action_loss(predictions, targets, mask, config):
 
 
 def train(config, metrics):
+    if config.get('online_env'):
+        from contextlib import closing
+        from backend.services.vla_online import simulator
+        with closing(simulator(config)) as env:
+            return _train(config,metrics,env)
+    return _train(config,metrics,None)
+
+
+def _train(config, metrics, env):
     import numpy as np
     import torch
 
@@ -205,6 +217,8 @@ def train(config, metrics):
         scaler.load_state_dict(state['scaler'])
         stats = state['statistics']
         step, cursor, order = state['step'], state['cursor'], state['order']
+        if env is not None:
+            metrics.update(online_evaluation=state.get('online_evaluation',[]))
         generator.set_state(state['generator'])
         random.setstate(state['python_rng'])
         torch.set_rng_state(state['torch_rng'])
@@ -247,6 +261,7 @@ def train(config, metrics):
                     'order': order,
                     'generator': generator.get_state(),
                     'statistics': stats,
+                    **({'online_evaluation': metrics.metrics.get('online_evaluation',[])} if env is not None else {}),
                     'optimizer': optimizer.state_dict(),
                     **({'offline': offline.state_dict()} if offline is not None else {}),
                     'scheduler': scheduler.state_dict(),
@@ -270,50 +285,59 @@ def train(config, metrics):
     )
     from backend.services.trainers.profile import TrainingProfile
     profile = TrainingProfile(device)
+    if env is not None:
+        from backend.services import vla_online
+        if step >= config['online_after']:
+            vla_online.evaluate(env,model,config,stats,device,step,metrics)
     while step < config['max_steps']:
         profile.phase('prepare')
         model.train()
         if observer:
             observer.begin(step + 1)
         optimizer.zero_grad(set_to_none=True)
-        # Only stage row references. Decode images one microbatch at a time.
-        microbatches = []
-        for _ in range(config['gradient_accumulation']):
-            rows = []
-            for _ in range(config['batch_size']):
-                if cursor >= len(order):
-                    order = torch.randperm(len(data), generator=generator).tolist()
-                    cursor = 0
-                rows.append(data.rows[order[cursor]])
-                cursor += 1
-            microbatches.append(rows)
-        weights = update_weights(microbatches, external)
-        total_loss = 0.0
-        components = 0.0
-        for rows, weight in zip(microbatches, weights, strict=True):
-            profile.phase('prepare')
-            inputs, states, targets, mask = prepare(rows)
+        online = env is not None and step >= config['online_after']
+        if online:
             profile.phase('gradients')
-            with amp():
-                if offline is not None:
-                    loss, parts = offline.loss(model, inputs, states, targets, rows, prepare)
-                    components = components + torch.stack(parts).detach() * weight
-                elif external:
-                    loss, _ = model.loss(inputs)
-                else:
-                    predictions = model(inputs, states)
-                    loss = action_loss(predictions, targets, mask, config)
-                weighted_loss = loss * weight
-                if config.get('architecture') == 'blueprint_vla':
-                    from homellm.models.blocks.recurrent import auxiliary_losses
+            total_loss = vla_online.update(env,model,config,stats,device,step,metrics)
+        else:
+            # Only stage row references. Decode images one microbatch at a time.
+            microbatches = []
+            for _ in range(config['gradient_accumulation']):
+                rows = []
+                for _ in range(config['batch_size']):
+                    if cursor >= len(order):
+                        order = torch.randperm(len(data), generator=generator).tolist()
+                        cursor = 0
+                    rows.append(data.rows[order[cursor]])
+                    cursor += 1
+                microbatches.append(rows)
+            weights = update_weights(microbatches, external)
+            total_loss = 0.0
+            components = 0.0
+            for rows, weight in zip(microbatches, weights, strict=True):
+                profile.phase('prepare')
+                inputs, states, targets, mask = prepare(rows)
+                profile.phase('gradients')
+                with amp():
+                    if offline is not None:
+                        loss, parts = offline.loss(model, inputs, states, targets, rows, prepare)
+                        components = components + torch.stack(parts).detach() * weight
+                    elif external:
+                        loss, _ = model.loss(inputs)
+                    else:
+                        predictions = model(inputs, states)
+                        loss = action_loss(predictions, targets, mask, config)
+                    weighted_loss = loss * weight
+                    if config.get('architecture') == 'blueprint_vla':
+                        from homellm.models.blocks.recurrent import auxiliary_losses
 
-                    aux = auxiliary_losses(model.research_core.graph)
-                    if aux:
-                        weighted_loss = weighted_loss + 0.01 * torch.stack(aux).sum() / len(microbatches)
-            if not torch.isfinite(weighted_loss):
-                raise ValueError('Action loss is not finite')
-            scaler.scale(weighted_loss).backward()
-            total_loss += weighted_loss.detach()
+                        aux = auxiliary_losses(model.research_core.graph)
+                        if aux:
+                            weighted_loss = weighted_loss + 0.01 * torch.stack(aux).sum() / len(microbatches)
+                if not torch.isfinite(weighted_loss):
+                    raise ValueError('Action loss is not finite')
+                scaler.scale(weighted_loss).backward()
+                total_loss += weighted_loss.detach()
         profile.phase('optimizer')
         scaler.unscale_(optimizer)
         norm = torch.nn.utils.clip_grad_norm_(parameters, 1.0)
@@ -323,6 +347,9 @@ def train(config, metrics):
             signals = observer.collect()
             if signals:
                 metrics.update(research_signals=signals)
+        if online and norm.item() == 0:
+            # Tied groups must not move via residual Adam moments or weight decay.
+            optimizer.zero_grad(set_to_none=True)
         scaler.step(optimizer)
         if offline is not None:
             offline.sync()
@@ -335,7 +362,10 @@ def train(config, metrics):
         total_loss = float(total_loss)
         metrics.log_step(step, total_loss, optimizer.param_groups[0]['lr'])
         metrics.metrics.setdefault('grad_norm_history', []).append(float(norm))
-        metrics.update(action_loss=total_loss, optimizer_step=step)
+        metrics.update(action_loss=total_loss, optimizer_step=step, action_phase='grpo' if online else config.get('offline_method','bc'))
+        if env is not None and (step==config['online_after'] or
+                online and (step%config['eval_every']==0 or step==config['max_steps'])):
+            vla_online.evaluate(env,model,config,stats,device,step,metrics)
         if validation and (step % config['eval_every'] == 0 or step == config['max_steps']):
             model.eval()
             losses, valid_count, total_error, class_correct = 0.0, 0.0, 0.0, 0.0

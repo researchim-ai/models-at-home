@@ -1,3 +1,5 @@
+import { usePolicyCatalog } from '@/features/training/preferences'
+import { PolicyInspector } from '@/features/training/PolicyInspector'
 import { OptimizerComparison } from '@/features/training/OptimizerComparison'
 import { AdapterComparison } from '@/features/training/AdapterComparison'
 import { PolicyComparison } from '@/features/training/PolicyComparison'
@@ -9,6 +11,7 @@ import type { TrainingRun } from '@/api/types'
 
 export function VLMHistoryTab() {
   const { t } = useTranslation()
+  const findPolicy = usePolicyCatalog()
   const { data, isLoading } = useVLMRuns()
   const runs = data?.runs ?? []
 
@@ -42,6 +45,7 @@ export function VLMHistoryTab() {
               {run.current_step}/{run.total_steps}
             </span>
           </CardContent>
+          {run.stage==='vlm_grpo' && (findPolicy(run.config?.grpo_algorithm)?.mode??'rollout')==='rollout' && <PolicyInspector runId={run.run_id} live={!!run.process_running}/>}
         </Card>
       ))}
     </div>

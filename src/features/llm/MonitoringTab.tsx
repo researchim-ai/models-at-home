@@ -1,3 +1,4 @@
+import { PolicyInspector } from '@/features/training/PolicyInspector'
 import { usePolicyCatalog } from '@/features/training/preferences'
 import { PolicyReport } from '@/features/training/PolicyEvaluation'
 import { NGUMetrics } from '@/features/training/NGUPanel'
@@ -291,6 +292,7 @@ export function MonitoringTab() {
       </p>}
       {currentMetrics?.adalora_active_rank!=null&&<p className="text-sm">AdaLoRA · {i18n.language.startsWith('ru')?'Средний активный ранг':'Mean active rank'} {currentMetrics.adalora_active_rank.toFixed(2)}</p>}
       <PolicyReport metrics={currentMetrics} />
+          {isGrpo && <PolicyInspector key={activeRunId} runId={activeRunId} live/>}
       <NGUMetrics data={currentMetrics?.ngu} />
       <TrainingProfiler profile={currentMetrics?.training_profile} showLimit={mode === 'rollout'} />
       {/* Loss / reward chart */}

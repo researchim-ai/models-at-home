@@ -77,6 +77,13 @@ def _run(c,output,progress,cancelled,writer):
     if issues:raise ValueError('; '.join(issues))
     progress({'status':'running','phase':'loading_model','total_tasks':len(c['tasks']),'completed_tasks':0})
     model,tokenizer,device=model_io.load(c)
+    # lm-eval passes a total max_length for each padded batch. A checkpoint's
+    # max_new_tokens takes precedence over that value in Transformers (e.g. Qwen).
+    # This model belongs to the worker. Keep the checkpoint on disk untouched.
+    if getattr(model, 'generation_config', None) is not None:
+        model.generation_config.max_new_tokens = None
+        model.generation_config.min_new_tokens = None
+        model.generation_config.min_length = 0
     if c['apply_chat_template'] and not getattr(tokenizer,'chat_template',None):raise ValueError('This tokenizer has no chat template. Select raw benchmark prompts or use a compatible model.')
     context=c['context_tokens'];native_context=getattr(model.config,'max_position_embeddings',getattr(model.config,'n_positions',context))
     if isinstance(native_context,int) and context>native_context:raise ValueError(f'Context limit {context} exceeds model context {native_context}')
@@ -127,6 +134,7 @@ def _run(c,output,progress,cancelled,writer):
     with (output/'records.jsonl').open('w',encoding='utf-8') as records:
         for task in c['tasks']:
             if cancelled():break
+            previous_overflows = counters['context_overflows']
             current[0]=task;task_start=time.monotonic();progress({'status':'running','phase':'preparing_task','current_task':task,'completed_tasks':done[0],'total_tasks':len(c['tasks']),'completed_requests':completed_requests[0]})
             try:
                 entry=manager.task_index.get(task)
@@ -165,7 +173,9 @@ def _run(c,output,progress,cancelled,writer):
                         value=item.get('doc_hash') or hashlib.sha256(json.dumps(clean(item.get('doc',{'prompt':item.get('prompt')})),sort_keys=True).encode()).hexdigest()
                         item_hashes[leaf+':'+str(item.get('doc_id'))]=value
                 items_sha=hashlib.sha256(json.dumps(item_hashes,sort_keys=True).encode()).hexdigest() if item_hashes else None
-                rows=normalize(raw,task);result['rows'].extend(rows)
+                rows=normalize(raw,task)
+                if not rows:
+                    raise ValueError('The benchmark returned no finite scores. Check the dataset and scoring configuration.')
                 sample_count=0
                 for leaf,samples in raw.get('samples',{}).items():
                     for sample in samples:
@@ -184,8 +194,9 @@ def _run(c,output,progress,cancelled,writer):
                         sample_count+=1
                 details={key:raw.get(key,{}) for key in ('results','groups','versions','n-shot','n-samples','higher_is_better','configs')}
                 atomic_json(output/(task+'-harness.json'),clean(details))
+                result['rows'].extend(rows)
                 result['tasks'].append({'id':task,'status':'completed','seconds':time.monotonic()-task_start,'versions':clean(raw.get('versions',{})),
-                    'fewshot':raw.get('n-shot',{}),'sample_counts':raw.get('n-samples',{}),'evaluation_items_sha256':items_sha,'generation_kwargs':gen_kwargs,'context_overflows':counters['context_overflows'], 'config_sha256':hashlib.sha256(json.dumps(clean(raw.get('configs',{})),sort_keys=True).encode()).hexdigest()})
+                    'fewshot':raw.get('n-shot',{}),'sample_counts':raw.get('n-samples',{}),'evaluation_items_sha256':items_sha,'generation_kwargs':gen_kwargs,'context_overflows':counters['context_overflows'] - previous_overflows, 'config_sha256':hashlib.sha256(json.dumps(clean(raw.get('configs',{})),sort_keys=True).encode()).hexdigest()})
             except InterruptedError:
                 telemetry.restore()
                 result['status']='stopped';result['elapsed_seconds']=time.monotonic()-start

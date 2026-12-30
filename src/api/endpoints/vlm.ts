@@ -1,6 +1,8 @@
 import { request } from '../transport'
 
 export const vlmApi = {
+  visualTasks: (seed:number) => request<{train:string;validation:string;count:number;eval_count:number}>(
+    '/vlm/visual-tasks',{method:'POST',body:JSON.stringify({seed})}),
   preflightVLM: (config: Record<string, unknown>) => request<import('../types').VLMPreflightReport>('/vlm/preflight', {
     method: 'POST', body: JSON.stringify(config),
   }),

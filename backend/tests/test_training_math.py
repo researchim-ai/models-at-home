@@ -239,6 +239,13 @@ def test_scoring_retries_only_oom_and_remembers_smaller_batches():
     actions = list(torch.arange(8).view(8, 1))
     inputs = {'input_ids': torch.tensor([[2]])}
     args = (inputs, actions, list('abcdefgh'), torch.arange(8), torch.arange(8), 3)
+    trainer.config['policy_deterministic'] = True
+    trainer._restore_scoring({'scoring_limit': 2})
+    with pytest.raises(torch.cuda.OutOfMemoryError):
+        trainer._score_group(*args)
+    assert sizes == [4] and trainer.scoring_limit == 4
+    sizes.clear()
+    trainer.config['policy_deterministic'] = False
     items = trainer._score_group(*args)
     assert [item.action_log_probs.item() for item in items] == list(range(8))
     assert sizes == [4, 2, 2, 2, 2] and trainer.scoring_limit == 2
@@ -251,3 +258,24 @@ def test_scoring_retries_only_oom_and_remembers_smaller_batches():
     trainer._score_batch = fail
     with pytest.raises(torch.cuda.OutOfMemoryError):
         trainer._score_group(*args)
+
+
+@pytest.mark.parametrize('stage,settings,expected', [
+    ('vlm_grpo',dict(policy_auto_scoring=True),'1'),
+    ('vlm_grpo',dict(grpo_scoring_batch_size=2),'1'),
+    ('vlm_grpo',dict(grpo_scoring_batch_size=1),None),
+    ('vlm_sft',dict(policy_auto_scoring=True),None),
+    ('grpo',dict(policy_auto_scoring=True),None),
+])
+def test_unsloth_scoring_compilation_is_selected_before_import(monkeypatch,stage,settings,expected):
+    from backend.services.accelerators import runtime
+
+    env = {}
+    seen = []
+    monkeypatch.setattr(runtime, 'os', SimpleNamespace(environ=env))
+    monkeypatch.setattr(runtime, 'import_module', lambda name: seen.append((name, env.get('UNSLOTH_COMPILE_DISABLE'))))
+    runtime.prepare_worker(dict(stage=stage, training_backend='unsloth', **settings))
+    assert seen == [('unsloth', expected)]
+    env['UNSLOTH_COMPILE_DISABLE'] = '0'
+    runtime.prepare_worker(dict(stage=stage, training_backend='unsloth', **settings))
+    assert seen[-1] == ('unsloth', '0')

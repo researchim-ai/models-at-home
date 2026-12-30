@@ -103,6 +103,9 @@ class NativeVLMTrainer(PolicyUpdate):
         self.scaler = torch.amp.GradScaler('cuda', enabled=config['mixed_precision'] == 'fp16')
         self.signature = self._signature()
         self._restore()
+        if config.get('policy_curriculum'):
+            # Validate labels before any validation or rollout and reuse restored counters.
+            _ = self.curriculum
         self._training_mode()
         metrics.update(
             native_loss_class=type(self.loss_fn).__module__ + '.' + type(self.loss_fn).__name__,
@@ -161,6 +164,12 @@ class NativeVLMTrainer(PolicyUpdate):
         for key in ('preference_beta', 'preference_margin'):
             if self.config.get(key) is not None:
                 payload[key] = self.config[key]
+        if self.config.get('policy_turns', 1) > 1:
+            payload['policy_turns'] = self.config['policy_turns']
+        if self.config.get('policy_curriculum'):
+            payload['policy_curriculum'] = True
+        if self.config.get('policy_auto_scoring'):
+            payload['policy_auto_scoring'] = True
         if self.config.get('grpo_scoring_batch_size', 1) != 1:
             payload['grpo_scoring_batch_size'] = self.config['grpo_scoring_batch_size']
         for key in (
@@ -236,6 +245,10 @@ class NativeVLMTrainer(PolicyUpdate):
         index = self._next_index() if validation is None else None
         example = self.data[index] if validation is None else validation
         prompt, answer = prompt_and_answer(example)
+        turns = self.config.get('policy_turns', 1)
+        if turns > 1:
+            from backend.services.trainers.interaction import initial_messages, interact, interaction_rewards
+            prompt = initial_messages(example, turns, prompt)
         images = [load_image(ref) for ref in example['image_refs']]
         if not images or any(image is None for image in images):
             raise ValueError('GRPO image could not be loaded')
@@ -271,21 +284,40 @@ class NativeVLMTrainer(PolicyUpdate):
                 pad_token_id=self.processor.tokenizer.pad_token_id,
                 use_cache=True,
             )
+            completions = split_completions(
+                sequences, prompt_length, self.model.generation_config.eos_token_id
+            )
+            visual = None
+            if turns > 1:
+                if example['metadata'].get('state_images'):
+                    from backend.services.trainers.frames import VisualTurns
+                    visual = VisualTurns(self, example['metadata']['state_images'], len(completions))
+                texts, masks, lengths, traces = interact(
+                    self, inputs, completions, example, validation,
+                    tokenizer=self.processor.tokenizer, suppressed=suppressed, visual=visual,
+                )
+            else:
+                masks = traces = None
+                lengths = list(map(len, completions))
+                texts = self.processor.batch_decode(completions, skip_special_tokens=True)
         if validation is None:
             self.profile.phase('reward')
             self._training_mode()
         self.model.eval()  # no checkpoint graph needed for frozen rollout probabilities
-        completions = split_completions(
-            sequences, prompt_length, self.model.generation_config.eos_token_id
-        )
-        texts = self.processor.batch_decode(completions, skip_special_tokens=True)
         scores = self.reward(texts, [answer] * len(texts))
         rewards = torch.tensor(scores, dtype=torch.float32, device=self.model.device)
+        if traces is not None:
+            rewards = interaction_rewards(self, example, texts, traces, rewards, validation)
         if validation is not None:
-            return rewards.item(), len(completions[0])
-        return self._record_group(
-            inputs, completions, texts, rewards, index=index, prompt=prompt, refs=example['image_refs']
-        )
+            return rewards.item(), lengths[0]
+        self.turn_frames = visual.histories if visual is not None else None
+        self.turn_masks, self.turn_lengths, self.turn_calls = masks, lengths, traces
+        try:
+            return self._record_group(
+                inputs, completions, texts, rewards, index=index, prompt=prompt, refs=example['image_refs']
+            )
+        finally:
+            self.turn_masks = self.turn_lengths = self.turn_calls = self.turn_frames = None
 
     def _teacher(self, experience, completion):
         from homellm.training.vlm_data import load_image
@@ -325,6 +357,7 @@ class NativeVLMTrainer(PolicyUpdate):
                     'policy_stats': self.policy_stats,
                     **({'ngu_queue': self.ngu_queue} if self.objective.id == 'ngu' else {}),
                     'scoring_limit': self.scoring_limit,
+                    'scoring_state': self._scoring_state(),
                     'teacher_forwards': self.teacher_forwards,
                     'optimizer': self.optimizer.state_dict(),
                     'scheduler': self.scheduler.state_dict(),
@@ -366,7 +399,10 @@ class NativeVLMTrainer(PolicyUpdate):
             from peft import set_peft_model_state_dict
             from peft.utils.save_and_load import load_peft_weights
 
-            set_peft_model_state_dict(self.model, load_peft_weights(str(checkpoint)))
+            result = set_peft_model_state_dict(self.model, load_peft_weights(str(checkpoint)))
+            missing = [key for key in result.missing_keys if 'lora_' in key or 'modules_to_save' in key]
+            if result.unexpected_keys or missing:
+                raise ValueError(f'Adapter checkpoint keys differ: missing={missing}, unexpected={result.unexpected_keys}')
         else:
             from safetensors.torch import load_file
 
@@ -393,7 +429,7 @@ class NativeVLMTrainer(PolicyUpdate):
         self._restore_policy_stats(state)
         if self.objective.id == 'ngu':
             self.ngu_queue = state['ngu_queue']
-        self._scoring_limit = state.get('scoring_limit', self.scoring_limit)
+        self._restore_scoring(state)
         self.teacher_forwards = state.get('teacher_forwards', 0)
         random.setstate(state['python_rng'])
         self.torch.set_rng_state(state['torch_rng'])

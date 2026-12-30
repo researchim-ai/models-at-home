@@ -154,3 +154,23 @@ def test_task_breakdown_reuses_holdout_answers(tmp_path):
     point = trainer.policy_stats['history'][0]
     assert point['tokens'] == 6
     assert point['tasks'] == [dict(name=name, count=1, passed=0, reward=.25) for name in ('math','code')]
+
+
+def test_validation_pairs_survive_resume_and_discard_raw_content(tmp_path):
+    path = tmp_path / 'val.jsonl'
+    path.write_text('{"prompt":"private prompt","answer":"secret","task_name":"Task"}\n')
+    trainer = Probe(path)
+    trainer._evaluate(force=True)
+    stats = trainer.policy_stats
+    assert stats['baseline_cases'] == [{'passed':False,'reward':.25,'task':'Task','tokens':3}]
+    resumed = Probe(path)
+    resumed._restore_policy_stats({'policy_stats':stats})
+    resumed.step=2
+    resumed._evaluate(force=True)
+    assert resumed.policy_stats['latest_cases'][0]['passed'] is True
+    assert not resumed.policy_stats['baseline_cases'][0]['passed']
+    assert 'private prompt' not in str(stats) and 'secret' not in str(stats)
+    del stats['baseline_cases']
+    resumed.step=4
+    resumed._evaluate(force=True)
+    assert 'baseline_cases' not in stats

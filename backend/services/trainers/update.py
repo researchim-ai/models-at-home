@@ -7,6 +7,7 @@ from .policy import scoring_batches, scoring_inputs, selected_log_probs, sequenc
 from .evaluation import PolicyEvaluation
 from .preference import PreferenceUpdate
 from .profile import TrainingProfile
+from . import inspector
 
 
 def reduction_weights(items, token_level):
@@ -64,10 +65,19 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
         from backend.services.posttraining.algorithms.ngu import RetryQueue
         return RetryQueue()
 
+    @cached_property
+    def curriculum(self):
+        from .curriculum import Curriculum
+        return Curriculum(self.data, getattr(self, 'order', range(len(self.data))), self.policy_stats)
+
     def _next_index(self, order=None):
         job = getattr(self, 'ngu_job', None)
         if job is not None:
             return job.index
+        if getattr(self, 'config', {}).get('policy_curriculum'):
+            index = self.curriculum.next(self.cursor)
+            self.cursor += 1
+            return index
         pos = self.cursor % len(self.data)
         self.cursor += 1
         return order[pos] if order is not None else pos
@@ -103,6 +113,8 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
             raise ValueError('Reward is not finite')
         if getattr(self, 'config', {}).get('stage') in ('grpo', 'vlm_grpo'):
             self._record_cost(scores, completions)
+        if getattr(self, 'config', {}).get('policy_curriculum'):
+            self.curriculum.observe(index, scores.tolist(), self.config['policy_eval_threshold'])
         pairs = list(zip(scores.tolist(), texts, strict=True))
         label = 'VLM native rollout' if refs is not None else prompt[-1]['content']
         for reward, text in pairs:
@@ -148,6 +160,32 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
     def scoring_limit(self):
         return getattr(self, '_scoring_limit', self.config.get('grpo_scoring_batch_size', 1))
 
+    def _scoring_state(self):
+        return {
+            key: getattr(self, key)
+            for key in ('_bytes_per_token', '_auto_ceiling', '_auto_retries')
+            if hasattr(self, key)
+        }
+
+    def _restore_scoring(self, state):
+        if self.config.get('policy_deterministic'):
+            # Ignore a dynamic width recorded by older versions of the trainer.
+            self._scoring_limit = self.config.get('grpo_scoring_batch_size', 1)
+            return
+        self._scoring_limit = state.get('scoring_limit', self.scoring_limit)
+        if self.config.get('policy_auto_scoring'):
+            for key in ('_bytes_per_token', '_auto_ceiling', '_auto_retries'):
+                if key in state.get('scoring_state', {}):
+                    setattr(self, key, state['scoring_state'][key])
+
+    @staticmethod
+    def _safe_width(free, total, bytes_per_token, tokens, previous, ceiling):
+        # Keep at least 1 GiB or 15% for other allocations. Grow at most 2x.
+        available = max(0, free - max(1024**3, total * 15 // 100))
+        if not bytes_per_token:
+            return 1
+        return max(1, min(ceiling, previous * 2, available // (bytes_per_token * tokens)))
+
     def _score_group(self, inputs, completions, texts, scores, advantages, uid):
         """Score frozen policy and reference in bounded batches, preserving sample order."""
         from homellm.training.rl.experience import Experience
@@ -156,18 +194,56 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
         prompt_length = inputs['input_ids'].size(1)
         items = [None] * len(completions)
         limit = self.scoring_limit
-        for indices in scoring_batches(inputs, completions, limit):
+        device = inputs['input_ids'].device
+        # Changing the scoring batch changes reduction order even with deterministic kernels.
+        strict = self.config.get('policy_deterministic', False)
+        auto = not strict and self.config.get('policy_auto_scoring') and device.type == 'cuda'
+        frames = getattr(self, 'turn_frames', None)
+        width = 1 if frames else (4 if auto else limit)
+        for indices in scoring_batches(inputs, completions, width):
             while indices:
+                if auto:
+                    free, total = torch.cuda.mem_get_info(device)
+                    tokens = prompt_length + len(completions[indices[0]])
+                    limit = self._safe_width(
+                        free,
+                        total,
+                        getattr(self, '_bytes_per_token', 0),
+                        tokens,
+                        limit,
+                        getattr(self, '_auto_ceiling', 4),
+                    )
+                    before = torch.cuda.memory_stats(device)['allocated_bytes.all.allocated']
                 chunk = indices[:limit]
                 length = len(completions[chunk[0]])
                 try:
-                    sequences, old, ref = self._score_batch(inputs, [completions[i] for i in chunk])
+                    actions = [completions[i] for i in chunk]
+                    if frames:
+                        sequences, old, ref = self._score_batch(inputs, actions, frames[chunk[0]])
+                    else:
+                        sequences, old, ref = self._score_batch(inputs, actions)
                 except torch.cuda.OutOfMemoryError:
-                    if len(chunk) == 1:
+                    if strict or len(chunk) == 1:
                         raise
                     # Retry only this chunk after the failed call's tensors are released.
                     limit = self._scoring_limit = len(chunk) // 2
+                    if auto:
+                        self._auto_ceiling = limit
+                        self._auto_retries = getattr(self, '_auto_retries', 0) + 1
                     continue
+                if auto:
+                    # Cumulative bytes allocated during the pass bound transient activation use.
+                    delta = torch.cuda.memory_stats(device)['allocated_bytes.all.allocated'] - before
+                    self._bytes_per_token = max(
+                        getattr(self, '_bytes_per_token', 0), delta // (tokens * len(chunk)), 1
+                    )
+                    self._scoring_limit = limit
+                    self.metrics.metrics['policy_autotune'] = dict(
+                        limit=limit,
+                        last_batch=len(chunk),
+                        free_mib=free // 2**20,
+                        retries=getattr(self, '_auto_retries', 0),
+                    )
                 for row, i in enumerate(chunk):
                     items[i] = Experience(
                         sequences=sequences[row],
@@ -176,16 +252,44 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
                         log_probs_ref=ref[row] if ref is not None else None,
                         returns=scores[i].view(1),
                         advantages=advantages[i].view(1),
-                        action_mask=(self.turn_masks[i] if getattr(self, 'turn_masks', None) else torch.ones(length)),
+                        action_mask=(
+                            self.turn_masks[i]
+                            if getattr(self, 'turn_masks', None)
+                            else torch.ones(length)
+                        ),
                         attention_mask=torch.ones(prompt_length + length),
                         prompt_id=uid,
                         completion_text=texts[i],
                     )
                 indices = indices[len(chunk) :]
+        if frames:
+            for item, history in zip(items, frames, strict=True):
+                item.vision_frames = history
+        if inspector.enabled(self):
+            inspector.group_info(
+                items,
+                scores,
+                getattr(self, '_sampler_version', self.step),
+                getattr(self, '_sampler_logps', None),
+            )
+            if getattr(self, 'turn_calls', None):
+                for item, calls in zip(items, self.turn_calls, strict=True):
+                    item.rollout_info['calls'] = calls[:8]
+                    item.rollout_info['more_calls'] = len(calls) > 8
+        if (
+            self.config.get('policy_rollout_gpu') is not None
+            and self.config.get('policy_rollout_mode', 'sync') != 'sync'
+        ):
+            from .prefetch import correct_rollouts
+
+            correct_rollouts(self, items)
         return items
 
-    def _score_batch(self, inputs, actions):
+    def _score_batch(self, inputs, actions, frames=None):
         full = scoring_inputs(inputs, actions)
+        if frames:
+            from .frames import with_frames
+            full = with_frames(full, frames)
         length = len(actions[0])
         old = self._log_probs(self.model, full, length)
         ref = self._reference_log_probs(full, length)
@@ -219,6 +323,7 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
             self.loss_fn, 'supports_compact_metrics', False
         )
         options = {'compact_metrics': True} if compact else {}
+        trace = inspector.Inspector(self) if inspector.enabled(self) else None
         losses, kls, distills = [], [], []
         # Cache only the current prompt; multiple images from different groups
         # must not accumulate on the accelerator.
@@ -235,6 +340,9 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
             sequence = batch.sequences.unsqueeze(0)
             completion = sequence[:, experience.prompt_length :]
             inputs = sequence_inputs(prompt_inputs, sequence)
+            if getattr(experience, 'vision_frames', None):
+                from .frames import with_frames
+                inputs = with_frames(inputs, experience.vision_frames)
             # Every model forward, including teacher/reference, carries the vision tensors.
             batch.action_log_probs = batch.action_log_probs.unsqueeze(0)
             batch.log_probs_ref = (
@@ -261,18 +369,31 @@ class PolicyUpdate(PreferenceUpdate, PolicyEvaluation):
             if not torch.isfinite(loss):
                 raise ValueError('Native policy loss is not finite')
             self.scaler.scale(loss * weight).backward()
+            if trace is not None:
+                try:
+                    trace.observe(experience, batch, logps, loss, weight, sidecar)
+                except (RuntimeError, ValueError, TypeError, KeyError, AttributeError) as error:
+                    inspector.disable(self, error)
+                    trace = None
             losses.append(loss.detach() * weight)
             kls.append(values.get('kl_mean', 0) * weight)
             distills.append(values.get('sdpo_distill_loss', 0) * weight)
         norm = self._optimizer_step()
         if norm is None:
             return None
+        if trace is not None:
+            try:
+                trace.save(self)
+            except (OSError, RuntimeError, TypeError, ValueError) as error:
+                inspector.disable(self, error)
         return float(sum(losses)), float(sum(kls)), float(norm), float(sum(distills))
 
     def _optimizer_step(self):
         torch = self.torch
         self.profile.phase('optimizer')
         self.scaler.unscale_(self.optimizer)
+        if getattr(self, 'replicas', None) is not None:
+            self.replicas.reduce(self)
         norm = torch.nn.utils.clip_grad_norm_(
             [p for p in self.model.parameters() if p.requires_grad],
             float(self.config.get('max_grad_norm', 1.0)) or float('inf'),

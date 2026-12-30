@@ -1,0 +1,386 @@
+{
+  "date": "2026-12-30",
+  "command": ".venv/bin/python scripts/smoke-agent-pipeline.py <local-model-directory> <options>",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "gpus": [
+    "RTX 3090 Ti",
+    "RTX 3090"
+  ],
+  "scenarios": [
+    "warehouse",
+    "inventory",
+    "calculator",
+    "linked",
+    "invoice",
+    "dispatch",
+    "pickup",
+    "tracking"
+  ],
+  "train_per_scenario": 8,
+  "validation_per_scenario": 1,
+  "sft_steps": 64,
+  "sft_backend": "models-at-home",
+  "grpo_rounds": 3,
+  "transfer_count": 9,
+  "transfer_protocol": "tool-transfer-v1",
+  "validation_columns": [
+    "step",
+    "passed",
+    "count"
+  ],
+  "notes": [
+    "All runs used temporary workspaces and cached datasets. Each run trained a new SFT model. Transfer is measured after SFT and again after GRPO. Public benchmarks use the merged final model only.",
+    "Integration checks with small sample limits. Scores should not be used to rank models, methods or backends.",
+    "Runs were made during development. The final sampler keeps coverage slots when inserting a retry. The extra three-benchmark run exercised that change."
+  ],
+  "runs": [
+    {
+      "options": "--gpu 1",
+      "grpo_backend": "models-at-home",
+      "seed": 42,
+      "gpu": 1,
+      "interval": 6,
+      "fade": true,
+      "replay": true,
+      "training": {
+        "validation": [
+          [
+            0,
+            8,
+            8
+          ],
+          [
+            6,
+            8,
+            8
+          ],
+          [
+            12,
+            8,
+            8
+          ],
+          [
+            18,
+            8,
+            8
+          ]
+        ],
+        "transfer": {
+          "before": 5,
+          "after": 5
+        },
+        "hidden": [
+          32,
+          64
+        ],
+        "retries": 4
+      },
+      "benchmarks": [
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc_norm,none",
+          "value": 0.375,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc_norm,none",
+          "value": 0.5,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "options": "--gpu 1 --no-practice",
+      "grpo_backend": "models-at-home",
+      "seed": 42,
+      "gpu": 1,
+      "interval": 6,
+      "fade": false,
+      "replay": false,
+      "training": {
+        "validation": [
+          [
+            0,
+            8,
+            8
+          ],
+          [
+            6,
+            8,
+            8
+          ],
+          [
+            12,
+            8,
+            8
+          ],
+          [
+            18,
+            8,
+            8
+          ]
+        ],
+        "transfer": {
+          "before": 5,
+          "after": 5
+        },
+        "hidden": [
+          0,
+          0
+        ],
+        "retries": 0
+      },
+      "benchmarks": [
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc_norm,none",
+          "value": 0.375,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc_norm,none",
+          "value": 0.5,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "options": "--gpu 1 --backend unsloth --interval 4 --seed 123",
+      "grpo_backend": "unsloth",
+      "seed": 123,
+      "gpu": 1,
+      "interval": 4,
+      "fade": true,
+      "replay": true,
+      "training": {
+        "validation": [
+          [
+            0,
+            8,
+            8
+          ],
+          [
+            4,
+            8,
+            8
+          ],
+          [
+            8,
+            8,
+            8
+          ],
+          [
+            12,
+            8,
+            8
+          ]
+        ],
+        "transfer": {
+          "before": 4,
+          "after": 4
+        },
+        "hidden": [
+          32,
+          64
+        ],
+        "retries": 2
+      },
+      "benchmarks": [
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc_norm,none",
+          "value": 0.375,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc_norm,none",
+          "value": 0.5,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "options": "--gpu 0 --interval 3 --tasks arc_easy winogrande gsm8k --limit 2",
+      "grpo_backend": "models-at-home",
+      "seed": 42,
+      "gpu": 0,
+      "interval": 3,
+      "fade": true,
+      "replay": true,
+      "training": {
+        "validation": [
+          [
+            0,
+            8,
+            8
+          ],
+          [
+            3,
+            8,
+            8
+          ],
+          [
+            6,
+            8,
+            8
+          ],
+          [
+            9,
+            8,
+            8
+          ]
+        ],
+        "transfer": {
+          "before": 5,
+          "after": 5
+        },
+        "hidden": [
+          32,
+          64
+        ],
+        "retries": 2
+      },
+      "benchmarks": [
+        {
+          "benchmark": "arc_easy",
+          "metric": "acc,none",
+          "value": 1.0,
+          "samples": 2
+        },
+        {
+          "benchmark": "arc_easy",
+          "metric": "acc_norm,none",
+          "value": 1.0,
+          "samples": 2
+        },
+        {
+          "benchmark": "winogrande",
+          "metric": "acc,none",
+          "value": 0.5,
+          "samples": 2
+        },
+        {
+          "benchmark": "gsm8k",
+          "metric": "exact_match,strict-match",
+          "value": 0.0,
+          "samples": 2
+        },
+        {
+          "benchmark": "gsm8k",
+          "metric": "exact_match,flexible-extract",
+          "value": 0.5,
+          "samples": 2
+        }
+      ]
+    },
+    {
+      "options": "--gpu 0 --no-practice",
+      "grpo_backend": "models-at-home",
+      "seed": 42,
+      "gpu": 0,
+      "interval": 6,
+      "fade": false,
+      "replay": false,
+      "training": {
+        "validation": [
+          [
+            0,
+            8,
+            8
+          ],
+          [
+            6,
+            8,
+            8
+          ],
+          [
+            12,
+            8,
+            8
+          ],
+          [
+            18,
+            8,
+            8
+          ]
+        ],
+        "transfer": {
+          "before": 4,
+          "after": 4
+        },
+        "hidden": [
+          0,
+          0
+        ],
+        "retries": 0
+      },
+      "benchmarks": [
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "arc_challenge",
+          "metric": "acc_norm,none",
+          "value": 0.375,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc,none",
+          "value": 0.25,
+          "samples": 8
+        },
+        {
+          "benchmark": "hellaswag",
+          "metric": "acc_norm,none",
+          "value": 0.5,
+          "samples": 8
+        }
+      ],
+      "note": "Earlier development run. New prompts after round one used default wording. Use the GPU 1 control for comparison."
+    }
+  ]
+}

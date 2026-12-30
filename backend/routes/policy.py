@@ -27,6 +27,9 @@ class PolicySettings(NGUSettings):
     loraplus_ratio: float = Field(default=16., gt=1, le=128, allow_inf_nan=False)
 
     policy_params: dict[str, Annotated[float, Field(allow_inf_nan=False, strict=True)]] = Field(default_factory=dict, max_length=64)
+    policy_record_observations: bool = False
+    policy_curriculum: bool = False
+    policy_auto_scoring: bool = False
     policy_token_budget: int = Field(default=0, ge=0, le=10**12)
     policy_save_best: bool = False
     policy_patience: int = Field(default=0, ge=0, le=10000)
@@ -97,6 +100,8 @@ def validate_native_policy(config: dict) -> None:
         from backend.services.rewards.blend import validate_blend
         validate_blend('llm' if config['stage'] == 'grpo' else 'vlm', config['grpo_reward_fn'], secondary)
     policy = objective(config.get('grpo_algorithm', 'grpo'))
+    if config.get('policy_curriculum') and policy.id != 'grpo':
+        raise ValueError('Adaptive task sampling requires native GRPO')
     policy.resolve(config.get('policy_params', {}))
     if policy.retry and config['ngu_token_budget'] < config['grpo_group_size']:
         raise ValueError('NGU token budget needs at least one token per response in a group')

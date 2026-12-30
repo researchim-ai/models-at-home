@@ -191,11 +191,39 @@ export const useTrainingStore = create<TrainingState>((set) => ({
       if (config.parallel_mode === 'multi_gpu' || (config.fp16_pure && config.mixed_precision === 'fp16')) {
         config.policy_turns = undefined
       }
-      if ((partial.grpo_algorithm && partial.grpo_algorithm !== s.config.grpo_algorithm) || config.training_backend !== 'models-at-home' ||
+      if (config.stage !== 'grpo' || config.grpo_algorithm !== 'grpo' || config.parallel_mode === 'multi_gpu' ||
+          (config.fp16_pure && config.mixed_precision === 'fp16')) {
+        config.policy_curriculum = undefined
+        config.policy_record_observations = undefined
+      }
+      if (config.stage !== 'grpo' || config.grpo_algorithm !== 'grpo' || config.training_backend !== 'models-at-home' ||
           config.tuning_method !== 'lora' || config.fp16_pure || (config.lora_r ?? 0) > 64 ||
-          (config.policy_turns ?? 1) > 1 || config.policy_token_budget || config.mixed_precision === 'no' ||
+          (config.policy_rollout_gpu != null && (config.gpu_ids?.length !== 1 || config.gpu_ids.includes(config.policy_rollout_gpu))) ||
+          (config.peft_variant && config.peft_variant !== 'lora') ||
+          config.policy_token_budget || config.mixed_precision === 'no' ||
           (config.parallel_mode ?? 'single') !== 'single') {
         config.policy_rollout_gpu = undefined
+      }
+      const changedSplit = (['dataset_path','data_path','grpo_dataset_path','val_data_path'] as const)
+        .some(key=>key in partial && partial[key]!==s.config[key])
+      if (config.stage !== 'grpo' || !['grpo','ngu'].includes(config.grpo_algorithm ?? 'grpo') ||
+          (config.policy_turns ?? 1) < 4 || (config.grpo_max_new_tokens ?? 0) < 128 ||
+          config.grpo_reward_fn !== 'exact_match' || config.grpo_reward_recipe || config.grpo_secondary_reward ||
+          config.grpo_reward_rules?.length || (changedSplit && !partial.policy_transfer_count))
+        config.policy_transfer_count = undefined
+      if (!config.policy_curriculum || (config.policy_turns ?? 1) <= 1 || !config.val_data_path ||
+          (changedSplit && !partial.policy_round_steps))
+        config.policy_round_steps = undefined
+      if (!config.policy_round_steps || (changedSplit && !partial.policy_round_steps)) {
+        config.policy_error_replay = undefined
+        config.policy_fade_demos = undefined
+      }
+      if ((config.policy_turns ?? 1) <= 1) config.policy_record_observations = undefined
+      if (config.policy_rollout_gpu == null) config.policy_rollout_mode = undefined
+      if (config.stage !== 'grpo' || config.grpo_algorithm !== 'grpo' || config.training_backend !== 'models-at-home' ||
+          config.fp16_pure || (config.parallel_mode ?? 'single') !== 'single' ||
+          (config.policy_rollout_gpu != null && config.policy_rollout_engine !== 'transformers')) {
+        config.policy_deterministic = undefined
       }
       return {config}
     }),
@@ -206,12 +234,19 @@ export const useTrainingStore = create<TrainingState>((set) => ({
       const next = { ...s.config, ...preset, model_type: stage === 'pretrain' ? 'home' : 'hf' }
       next.peft_variant = undefined
       next.policy_params = undefined
+      next.policy_transfer_count = undefined
+      next.policy_round_steps = undefined
+      next.policy_fade_demos = undefined
+      next.policy_error_replay = undefined
       next.policy_rollout_gpu = undefined
+      next.policy_deterministic = undefined
       if (next.optimizer && !availableOptimizer(next.optimizer, next)) next.optimizer = 'adamw'
       if (stage !== 'grpo') {
         next.val_data_path = undefined
         next.policy_save_best = undefined
         next.policy_turns = undefined
+        next.policy_curriculum = undefined
+        next.policy_record_observations = undefined
         next.policy_patience = undefined
         next.policy_token_budget = undefined
         next.grpo_reward_recipe = undefined

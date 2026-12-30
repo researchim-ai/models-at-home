@@ -8,7 +8,7 @@ from typing import Literal
 
 from backend.services.posttraining import objective
 
-from .runtime import CHECK, DRIVER, IMPORTS, PREFERENCE_CHECK, REWARD_CHECK, RUN, SETUP
+from .runtime import CHECK, DRIVER, IMPORTS, INSPECT, PREFERENCE_CHECK, REWARD_CHECK, RUN, SETUP
 from .bundle import sources
 from .validation import validate
 
@@ -58,6 +58,8 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
         cells.append(entry)
 
     offline = kind == 'vla' and cfg.get('offline_method', 'bc') != 'bc'
+    if cfg.get('online_env'):
+        title = 'VLA · BC → GRPO · ' + cfg['online_env']
     if offline:
         title = 'VLA · Offline RL · ' + cfg['offline_method'].upper()
     if cfg.get('peft_variant'):
@@ -104,6 +106,10 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     if cfg.get('optimizer') in optimizers:
         name, url, guide = optimizers[cfg['optimizer']]
         cell(f'### [{name}]({url})\n\n' + '\n\n'.join(guide.localized('ru').values()), True)
+    if cfg.get('online_env','').startswith('Fetch'):
+        packages += ['gymnasium-robotics','mujoco']
+    if cfg.get('policy_rollout_gpu') is not None:
+        packages.append(cfg.get('policy_rollout_engine','vllm'))
     if cfg.get('training_backend') == 'unsloth':
         packages += ['unsloth', 'unsloth-zoo']
     if cfg.get('architecture') in ('act', 'smolvla', 'pi0'):
@@ -135,11 +141,48 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
              'При eval_steps = 0 сравниваются начало и конец обучения. В остальных случаях '
              'проверка повторяется через указанное число шагов. Доля ответов выше порога зависит '
              'от функции награды и не всегда равна точности.', True)
+    if cfg.get('online_env'):
+        cell('### Online VLA · BC → GRPO\nПосле online_after шагов на демонстрациях политика пробует '
+             'действия из одинаковых начальных состояний. Оценка группы включает сокращение расстояния до цели. '
+             'В online_evaluation сохраняются только награда симулятора и успешность на отдельных стартах. '
+             'Для Fetch установите gymnasium-robotics и mujoco.', True)
+    if policy and cfg.get('policy_transfer_count'):
+        cell('### Перенос навыка\nДо первого обновления и после последнего шага модель решает одни и те же '
+             f"задачи без демонстраций, по {cfg['policy_transfer_count']} каждого типа. "
+             'Проверяем поиск с расчётом, доступ по ключу и вычисление индекса. Важны порядок команд и точный ответ. '
+             'Результаты не влияют на выбор весов и сохраняются в policy_stats.transfer.pairs.', True)
+    if policy and cfg.get('policy_round_steps'):
+        cell('### Автоматические раунды\nНа границе раунда выполняется проверка на исходной выборке. '
+             'Затем генератор меняет тренировочные задачи и добавляет к приоритету половину '
+             'сглаженной доли ошибок на обучении за предыдущий раунд. Веса и оптимизатор сохраняются.', True)
+    if policy and cfg.get('policy_fade_demos'):
+        cell('### Убираем примеры решения\nС каждым раундом растёт доля тренировочных задач без демонстрации. '
+             'В последнем раунде модель видит только условие и наблюдения. Проверочная выборка не меняется.', True)
+    if policy and cfg.get('policy_error_replay'):
+        cell('### Повтор ошибок\nПосле раунда выбираем задания с наибольшей долей ошибок в последней группе. '
+             'Сохраняем исходные параметры задачи, меняем формулировку и даём новую попытку. '
+             'Ответы неудачных попыток и оценка на проверочных данных в обучение не попадают.', True)
+    if policy and cfg.get('policy_curriculum'):
+        cell('### Адаптивная выборка задач\nДля каждого task_name студия оценивает долю успешных ответов p '
+             'с экспоненциальным сглаживанием. Приоритет равен 4p(1−p) + 1/(1+число выборов). '
+             'Каждый четвёртый выбор после первого обхода сохраняет охват всех типов задач. '
+             'Проверочные примеры не меняют приоритеты.', True)
+    if policy and cfg.get('policy_deterministic'):
+        cell('### Воспроизводимость\nВключён строгий режим PyTorch с SDPA и фиксированным батчем оценки. Запускайте с теми же весами, данными, '
+             'версиями библиотек и GPU. Если для операции нет детерминированного варианта, обучение остановится. '
+             'При восстановлении оставьте policy_deterministic включённым.', True)
+    if policy and cfg.get('policy_auto_scoring') and not cfg.get('policy_deterministic'):
+        cell('### Размер батча оценки\nНа CUDA калибруем по выделенной памяти, до четырёх ответов одной длины. '
+             'После нехватки памяти лимит уменьшается. Размер батча обучения не меняется.',True)
     if policy and cfg.get('policy_rollout_gpu') is not None:
-        cell('### Экспериментальный vLLM\nТребуются Linux, vllm и две GPU. Проверьте gpu_ids и '
+        cell('### Экспериментальная генерация\nТребуются Linux, выбранный движок (Transformers, vLLM или SGLang) и две GPU. Проверьте gpu_ids и '
              'policy_rollout_gpu. В collect_groups следующий запрос запускается до оценки текущего. '
-             'Каждый батч использует отдельный снимок LoRA. Для обычной генерации задайте '
+             'Режимы corrected и async используют min(cap, exp(log π_train − log π_sampler)) для каждого токена. В async допускается отставание на один шаг. Для обычной генерации задайте '
              'policy_rollout_gpu = None в config.', True)
+    if policy and kind == 'vlm' and cfg.get('policy_turns',1) > 1:
+        cell('### Визуальные переходы\nВ строках с state_images путь к новому кадру задаётся для состояния ACT. '
+             'Перенесите каталог изображений вместе с JSONL. При смене кадра его токены входят в контекст, '
+             'но маскируются в loss. Для этого нужны сетка изображений и токены границ Qwen.', True)
     if policy and cfg.get('policy_turns', 1) > 1:
         cell('### ACT · среда с состоянием\nКоманда ACT выбирает переход из actions текущего состояния. '
              'Задайте environment с полями start, goal и states. Наблюдения хранятся в observation. '
@@ -227,12 +270,22 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     else:
         cell('## 5. Обучение\nПоменяйте False на True и выполните ячейку один раз. '
          'Следите за шагами и loss. Путь к результатам печатается при запуске.', True)
-    cell('START_TRAINING = False\nif START_TRAINING:\n    result = pipeline("train")')
+    inspect = policy and policy.mode == 'rollout' and cfg.get('llm_grpo_worker_version') != 0
+    if inspect:
+        cell('### Разбор шага посттренинга\nПосле обучения вызовите `inspect_update(result, step=1)` '
+             'для сохранённого шага. Без номера откроется последний. Policy показывает, сколько обновлений '
+             'уже прошло до генерации ответа. Группа может попасть в несколько шагов. '
+             'В `update["rows"]` доступны первые токены и их логарифмы вероятностей. '
+             'Сравните `old` и `current` только в позициях с `mask=True`. '
+             'Вклад в loss уже учитывает вес ответа. Для больших батчей показаны первые 16 ответов.', True)
+        cell(INSPECT)
+    cell('START_TRAINING = False\nif START_TRAINING:\n    result = pipeline("train")'
+         + ('\n    update = inspect_update(result)' if inspect else ''))
     if kind == 'diffusion' and info['kind'] == 'image':
         cell('## 6. Результат\nПосле обучения откройте сгенерированный пример. Веса и чекпоинты находятся в папке out.', True)
         cell("if START_TRAINING:\n    from IPython.display import Image, display\n    display(Image(filename=str(result / 'preview/generated.png')))")
     notebook = dict(nbformat=4, nbformat_minor=5, cells=cells, metadata={
         'kernelspec': {'name':'python3', 'display_name':'Python 3', 'language':'python'},
-        'studio': {'title':title, 'section':'Pipelines', 'kind':kind, 'stage':stage, 'objective':cfg['method'] if kind in ('selection','distillation') else cfg['model_id'] if kind == 'diffusion' else policy.id if policy else (cfg.get('offline_method') if cfg.get('offline_method') != 'bc' else None),
+        'studio': {'title':title, 'section':'Pipelines', 'kind':kind, 'stage':stage, 'objective':cfg['method'] if kind in ('selection','distillation') else cfg['model_id'] if kind == 'diffusion' else policy.id if policy else 'grpo' if cfg.get('online_env') else (cfg.get('offline_method') if cfg.get('offline_method') != 'bc' else None),
                    'sha256':{k:hashlib.sha256(v.encode()).hexdigest() for k,v in files.items()}}})
     return notebook

@@ -1,6 +1,7 @@
 
 
 export const initial = {
+  online_env:'', online_after:30, online_horizon:16, online_group:4, online_eval:4, online_sigma:0.2, seed:42,
   offline_method:'bc', discount:.99, target_tau:.005, iql_expectile:.7, adv_temperature:1, cql_alpha:1,
   freeze_vision_tower:true,policy_camera_key:'',policy_revision:'',policy_train_expert_only:true,act_pretrained_backbone:false,act_dim_model:256,act_encoder_layers:4,
   research_diagnostics:false,model_blueprint_spec:null as Record<string,unknown>|null,source_blueprint_spec:null as Record<string,unknown>|null,model_blueprint:'',vision_image_size:32,vision_patch_size:8,

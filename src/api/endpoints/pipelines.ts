@@ -122,6 +122,10 @@ export const pipelinesApi = {
       method: 'POST', body: JSON.stringify(example),
     }),
   trainingRewards: (kind: 'llm' | 'vlm') => request<RewardOption[]>('/training/rewards/' + kind),
+  compareAdvantages: (methods:string[],rewards:number[]) =>
+    request<Array<{id:string;advantages:number[]}>>('/training/playground', {
+      method:'POST', body:JSON.stringify({methods,rewards,lengths:rewards.map(()=>1),advantages_only:true}),
+    }),
   playground: (input:PlaygroundInput) => request<PlaygroundResult[]>('/training/playground', {
     method:'POST', body:JSON.stringify(input),
   }),

@@ -134,3 +134,32 @@ def test_raw_artifact_is_limited_to_catalog_and_benchmark_jobs(client,workspace)
     atomic_json(path/'artifacts/arc_easy-harness.json',{'results':{'arc_easy':{'acc,none':.5}}})
     assert client.get('/api/lab/benchmarking/lab_raw/raw/arc_easy').status_code==200
     assert client.get('/api/lab/benchmarking/lab_raw/raw/private').status_code==400
+
+
+def test_access_is_checked_once_per_gated_dataset_and_other_tasks_are_preserved(monkeypatch):
+    from huggingface_hub import HfApi, constants
+    from huggingface_hub.errors import GatedRepoError
+    calls = []
+
+    def denied(self, repo_id, *, repo_type):
+        calls.append((repo_id, repo_type))
+        import httpx
+        raise GatedRepoError('Access denied', response=httpx.Response(403, request=httpx.Request('GET', 'https://huggingface.co')))
+
+    monkeypatch.setattr(HfApi, 'auth_check', denied)
+    monkeypatch.setattr(constants, 'HF_HUB_OFFLINE', False)
+    monkeypatch.delenv('HF_DATASETS_OFFLINE', raising=False)
+    gpqa = ['gpqa_diamond_cot_zeroshot', 'gpqa_diamond_zeroshot']
+    assert runtime.restricted_tasks(['arc_easy']) == []
+    gated = [*gpqa, 'lingoly_context', 'lingoly_nocontext']
+    assert runtime.restricted_tasks(['arc_easy', *gated]) == gated
+    monkeypatch.setattr(constants, 'HF_HUB_OFFLINE', True)
+    assert runtime.restricted_tasks(gpqa) == []
+    assert calls == [('Idavidrein/gpqa', 'dataset'), ('ambean/lingOly', 'dataset')]
+
+
+def test_worker_gpu_measurement_overrides_physical_gpu_zero(monkeypatch):
+    monkeypatch.setattr(runtime.queue, 'resources', lambda: {'free_ram_gib': 36, 'gpus': [{'id':0, 'free_gib':1}]})
+    assert runtime.free_memory('cuda', 21.25) == 21.25
+    assert runtime.free_memory('cuda', 0) == 0
+    assert runtime.free_memory('cpu', 21) == 36

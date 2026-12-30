@@ -1,0 +1,911 @@
+{
+  "date": "2026-12-26",
+  "purpose": "Studio integration checks only. Subsets, short outputs and explicit context truncation are unsuitable for model ranking.",
+  "harness": "lm-eval 0.4.13",
+  "hardware": [
+    "RTX 3090 Ti",
+    "RTX 3090"
+  ],
+  "seed": 42,
+  "batch_size": 1,
+  "num_fewshot": 0,
+  "coverage": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "limit_per_leaf": 1,
+    "max_new_tokens": 16,
+    "chat_template": false,
+    "scored": 82,
+    "restricted": 4,
+    "tasks": {
+      "mah_aime26": {
+        "status": "scored",
+        "metric": "exact_match,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "math500_math_verify": {
+        "status": "scored",
+        "metric": "math_verify,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "gpqa_diamond_cot_zeroshot": {
+        "status": "access_denied",
+        "dataset": "Idavidrein/gpqa"
+      },
+      "gpqa_diamond_zeroshot": {
+        "status": "access_denied",
+        "dataset": "Idavidrein/gpqa"
+      },
+      "ifbench": {
+        "status": "scored",
+        "metric": "prompt_level_loose_acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "livecodebench_v6": {
+        "status": "scored",
+        "metric": "pass@1,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "evalplus_humaneval": {
+        "status": "scored",
+        "metric": "pass@1_plus,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "evalplus_mbpp": {
+        "status": "scored",
+        "metric": "pass@1_plus,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "longbench2": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.2,
+        "graded_events": 20,
+        "context_tokens": 8192,
+        "run_id": "lab_20261226_160354_3262d44d",
+        "compact_grades": 5,
+        "truncated_requests": 80
+      },
+      "mmlu_prox_ru": {
+        "status": "scored",
+        "metric": "exact_match,custom-extract",
+        "value": 0.0,
+        "graded_events": 14,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "leaderboard_musr": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.6666666666666666,
+        "graded_events": 3,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "aime25": {
+        "status": "scored",
+        "metric": "exact_match,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "aime24": {
+        "status": "scored",
+        "metric": "exact_match,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "arc_easy": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "arc_challenge": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "hellaswag": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "winogrande": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "piqa": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "boolq": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "mmlu": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.5087719298245614,
+        "graded_events": 57,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155209_f4e0e909"
+      },
+      "mmlu_pro": {
+        "status": "scored",
+        "metric": "exact_match,custom-extract",
+        "value": 0.0,
+        "graded_events": 14,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155209_f4e0e909",
+        "max_observed_output_tokens": 16
+      },
+      "truthfulqa_mc2": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.007503851453559243,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "gsm8k": {
+        "status": "scored",
+        "metric": "exact_match,strict-match",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh": {
+        "status": "scored",
+        "metric": "exact_match,get-answer",
+        "value": 0.0,
+        "graded_events": 27,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "ifeval": {
+        "status": "scored",
+        "metric": "inst_level_strict_acc,none",
+        "value": 0.3333333333333333,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "belebele_rus_Cyrl": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "lambada_openai": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "sciq": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "logiqa": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "logiqa2": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "anli_r1": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "anli_r2": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "anli_r3": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "copa": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "social_iqa": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "wsc273": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "mathqa": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "asdiv": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "triviaqa": {
+        "status": "scored",
+        "metric": "exact_match,remove_whitespace",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155209_f4e0e909",
+        "max_observed_output_tokens": 14
+      },
+      "drop": {
+        "status": "scored",
+        "metric": "f1,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 3
+      },
+      "tydiqa_goldp_ru": {
+        "status": "scored",
+        "metric": "f1,none",
+        "value": 0.6666666666666666,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 13
+      },
+      "tydiqa_goldp_en": {
+        "status": "scored",
+        "metric": "f1,none",
+        "value": 0.25,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126",
+        "max_observed_output_tokens": 16
+      },
+      "truthfulqa_mc1": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "toxigen": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "bbq": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_42541126"
+      },
+      "wikitext": {
+        "status": "scored",
+        "metric": "word_perplexity,none",
+        "value": 11.956131963542372,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc"
+      },
+      "belebele_eng_Latn": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "belebele_deu_Latn": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "belebele_fra_Latn": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "belebele_spa_Latn": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "belebele_zho_Hans": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 1.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "belebele_arb_Arab": {
+        "status": "scored",
+        "metric": "acc,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155635_b0aab7b9"
+      },
+      "bbh_cot_zeroshot_boolean_expressions": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_causal_judgement": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_date_understanding": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_disambiguation_qa": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_dyck_languages": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_formal_fallacies": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_geometric_shapes": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_hyperbaton": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 1.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_logical_deduction_three_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_logical_deduction_five_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_logical_deduction_seven_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_movie_recommendation": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_multistep_arithmetic_two": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_navigate": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_object_counting": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_penguins_in_a_table": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_reasoning_about_colored_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_ruin_names": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_salient_translation_error_detection": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_snarks": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_sports_understanding": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_temporal_sequences": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_tracking_shuffled_objects_three_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_tracking_shuffled_objects_five_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_tracking_shuffled_objects_seven_objects": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_web_of_lies": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "bbh_cot_zeroshot_word_sorting": {
+        "status": "scored",
+        "metric": "exact_match,flexible-extract",
+        "value": 0.0,
+        "graded_events": 2,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "lingoly_context": {
+        "status": "access_denied",
+        "dataset": "ambean/lingOly"
+      },
+      "lingoly_nocontext": {
+        "status": "access_denied",
+        "dataset": "ambean/lingOly"
+      },
+      "bbeh_mini": {
+        "status": "scored",
+        "metric": "task_macro_accuracy,none",
+        "value": 0.0,
+        "graded_events": 23,
+        "context_tokens": 8192,
+        "run_id": "lab_20261226_160354_3262d44d",
+        "max_observed_output_tokens": 16
+      },
+      "bbeh_full": {
+        "status": "scored",
+        "metric": "task_macro_accuracy,none",
+        "value": 0.0,
+        "graded_events": 23,
+        "context_tokens": 8192,
+        "run_id": "lab_20261226_160354_3262d44d",
+        "max_observed_output_tokens": 16
+      },
+      "hmmt_feb_2026_math_verify": {
+        "status": "scored",
+        "metric": "math_verify,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "smallmath_2026_math_verify": {
+        "status": "scored",
+        "metric": "math_verify,none",
+        "value": 0.0,
+        "graded_events": 6,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      },
+      "apex_2025_math_verify": {
+        "status": "scored",
+        "metric": "math_verify,none",
+        "value": 0.0,
+        "graded_events": 1,
+        "context_tokens": 2048,
+        "run_id": "lab_20261226_155149_ca371afc",
+        "max_observed_output_tokens": 16
+      }
+    }
+  },
+  "additional_check": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "limit_per_leaf": 3,
+    "max_new_tokens": 256,
+    "chat_template": true,
+    "overflow_policy": "error",
+    "tasks": {
+      "arc_easy": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.6666666666666666,
+        "graded_events": 3,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_155932_dc7ee886"
+      },
+      "arc_challenge": {
+        "status": "scored",
+        "metric": "acc_norm,none",
+        "value": 0.3333333333333333,
+        "graded_events": 3,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_155932_dc7ee886"
+      },
+      "gsm8k": {
+        "status": "scored",
+        "metric": "exact_match,strict-match",
+        "value": 0.0,
+        "graded_events": 6,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_155932_dc7ee886",
+        "max_observed_output_tokens": 256
+      },
+      "ifbench": {
+        "status": "scored",
+        "metric": "prompt_level_loose_acc,none",
+        "value": 0.0,
+        "graded_events": 3,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_155932_dc7ee886",
+        "max_observed_output_tokens": 256
+      },
+      "mah_aime26": {
+        "status": "scored",
+        "metric": "exact_match,none",
+        "value": 0.0,
+        "graded_events": 3,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_155932_dc7ee886",
+        "max_observed_output_tokens": 256
+      },
+      "math500_math_verify": {
+        "status": "scored",
+        "metric": "math_verify,none",
+        "value": 0.3333333333333333,
+        "graded_events": 3,
+        "context_tokens": 4096,
+        "run_id": "lab_20261226_160105_b476fdf5",
+        "max_observed_output_tokens": 256
+      }
+    }
+  },
+  "agent_checks": [
+    {
+      "benchmark": "tau_bench_20",
+      "run_id": "lab_20261226_155815_1af79322",
+      "model": "Qwen2.5-1.5B-Instruct",
+      "steps": 2,
+      "trace_events": 4,
+      "status": "completed",
+      "user_model": "Qwen2.5-3B-Instruct",
+      "metrics": {
+        "trials": 1,
+        "valid_trials": 1,
+        "mean_reward": 0.0
+      }
+    },
+    {
+      "benchmark": "terminal_bench_41",
+      "run_id": "lab_20261226_155815_416d5413",
+      "model": "Qwen2.5-1.5B-Instruct",
+      "steps": 2,
+      "trace_events": 4,
+      "status": "error",
+      "task_ids": [
+        "terminal-bench/math-eval-grader"
+      ],
+      "error": "Agent benchmark command exceeded its wall-time limit",
+      "note": "Cold Docker startup timed out on a task requesting H100. This is not a scored model failure."
+    },
+    {
+      "benchmark": "arc_agi_3",
+      "run_id": "lab_20261226_155815_66cdb353",
+      "model": "Qwen2.5-1.5B-Instruct",
+      "steps": 2,
+      "trace_events": 4,
+      "status": "completed",
+      "metrics": {
+        "games": 1,
+        "actions": 2,
+        "sdk_score": 0.0,
+        "levels_completed": 0,
+        "levels_total": 7
+      }
+    },
+    {
+      "benchmark": "swe_pro_v2",
+      "run_id": "lab_20261226_155815_f95d81ee",
+      "model": "Qwen2.5-1.5B-Instruct",
+      "steps": 2,
+      "trace_events": 12,
+      "status": "completed",
+      "task_ids": [
+        "instance_NodeBB__NodeBB-00c70ce7b0541cfc94afe567921d7668cdc8f4ac-vnan"
+      ],
+      "metrics": {
+        "trials": 1,
+        "valid_trials": 1,
+        "infrastructure_errors": 0,
+        "resolution_rate": 0.0
+      }
+    },
+    {
+      "benchmark": "terminal_bench_41",
+      "run_id": "lab_20261226_160420_1b3a7a55",
+      "model": "Qwen2.5-1.5B-Instruct",
+      "steps": 2,
+      "trace_events": 6,
+      "status": "completed",
+      "task_ids": [
+        "terminal-bench/session-window-debug"
+      ],
+      "metrics": {
+        "trials": 1,
+        "valid_trials": 1,
+        "infrastructure_errors": 0,
+        "resolution_rate": 0.0
+      },
+      "endpoint_generation_cap": 160,
+      "note": "The two limited replies failed JSON parsing. The verifier still scored the trial. A second run used a larger model and output budget."
+    },
+    {
+      "benchmark": "terminal_bench_41",
+      "run_id": "lab_20261226_160547_bb7fc87e",
+      "model": "Qwen2.5-3B-Instruct",
+      "steps": 2,
+      "trace_events": 7,
+      "status": "completed",
+      "task_ids": [
+        "terminal-bench/session-window-debug"
+      ],
+      "metrics": {
+        "trials": 1,
+        "valid_trials": 1,
+        "infrastructure_errors": 0,
+        "resolution_rate": 0.0
+      },
+      "endpoint_generation_cap": 1024
+    }
+  ],
+  "agent_scope": "Local OpenAI-compatible test endpoint with real Qwen weights. One task or public game per check, at most two steps. The extra mini-swe-agent dependency was loaded from a temporary package directory.",
+  "checks": {
+    "backend_selected": 89,
+    "frontend": 241,
+    "frontend_skipped": 1,
+    "typescript": "passed"
+  }
+}

@@ -8,6 +8,7 @@ const routeTitles: Record<string, string> = {
   '/self-supervised': 'nav.selfSupervised',
   '/benchmarking':'nav.benchmarking',
   '/evaluation':'nav.evaluation', '/experiments':'nav.experiments', '/models':'nav.modelLibrary', '/data':'nav.dataStudio', '/jobs':'nav.jobs', '/interpretability':'nav.interpretability',
+  '/agent-training': 'nav.agentTraining',
   '/environments': 'nav.environments', '/diffusion': 'nav.diffusion', '/': 'nav.training', '/vlm': 'nav.vlm', '/world-models': 'nav.worldModels', '/vla': 'nav.vla',
   '/builder': 'nav.builder', '/study': 'nav.study', '/notebooks': 'nav.notebooks', '/agent': 'nav.agent', '/settings': 'nav.settings',
 }

@@ -36,6 +36,75 @@ RUNS_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR = PROJECT_ROOT / "out"
 
 
+@router.get('/rollout-engines')
+def rollout_engines():
+    from backend.services.trainers.prefetch import rollout_engines as inspect_engines
+    try:
+        return inspect_engines()
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
+
+
+class OnlinePart(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scenario: str
+    count: int = Field(ge=1, le=10000)
+    validation: int = Field(ge=1, le=512)
+
+
+class OnlineRequest(BaseModel):
+    demonstrations: bool = False
+    scenario: str | None = None
+    mix: list[OnlinePart] | None = Field(default=None, min_length=2, max_length=32)
+    seed: int = Field(default=42, ge=0, le=2**31-1)
+    count: int = Field(default=128, ge=1, le=10000)
+    validation: int = Field(default=8, ge=1, le=512)
+
+
+class OnlinePlay(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scenario: str = Field(max_length=48)
+    seed: int = Field(default=42, ge=0, le=2**31-1)
+    actions: list[str] = Field(default_factory=list, max_length=32)
+
+
+@router.post('/online-environments/play')
+def online_play(req: OnlinePlay):
+    from backend.services.environments.online import play
+
+    try:
+        return play(req.scenario, req.seed, req.actions)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get('/online-environments')
+def online_catalog():
+    from backend.services.environments.online import SCENARIOS
+    return [dict(id=k, name=v.name, advanced=v.advanced, tools=v.tools, turns=v.turns, preview=v.task(42)['prompt'])
+            for k,v in SCENARIOS.items()]
+
+
+@router.post('/online-environments')
+def online_prepare(req: OnlineRequest):
+    from backend.services.environments.online import prepare, prepare_mix
+    try:
+        if req.mix is not None:
+            if req.scenario is not None or req.model_fields_set.intersection({'count', 'validation'}):
+                raise ValueError('Specify counts per scenario only when using a mix')
+            result = prepare_mix(PROJECT_ROOT, [part.model_dump() for part in req.mix], req.seed)
+        else:
+            if not req.scenario:
+                raise ValueError('Select a scenario or a mix')
+            result = prepare(PROJECT_ROOT, req.scenario, req.seed, req.count, req.validation)
+        if req.demonstrations:
+            from backend.services.environments.demonstrations import export_train
+            result['demonstrations'] = export_train(result['train'])
+        return result
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
+
+
 class TrainingRequest(PolicySettings):
     model_config = ConfigDict(allow_inf_nan=False)
 
@@ -119,7 +188,15 @@ class TrainingRequest(PolicySettings):
     # GRPO
     preference_beta: float | None = Field(default=None, gt=0, le=100)
     preference_margin: float | None = Field(default=None, ge=0, le=100)
+    policy_deterministic: bool = False
+    policy_rollout_engine: Literal['vllm','sglang','transformers'] = 'vllm'
+    policy_rollout_mode: Literal['sync','corrected','async'] = 'sync'
+    policy_rollout_cap: float = Field(default=2.,ge=1.,le=10.)
     policy_rollout_gpu: int | None = Field(default=None, ge=0)
+    policy_fade_demos: bool = False
+    policy_error_replay: bool = False
+    policy_transfer_count: int = Field(default=0, ge=0, le=24, strict=True)
+    policy_round_steps: int = Field(default=0, ge=0, le=1000000)
     policy_turns: int = Field(default=1, ge=1, le=32)
     grpo_algorithm: ObjectiveId = 'grpo'
     grpo_scoring_batch_size: int = Field(default=1, ge=1, le=4)
@@ -480,6 +557,37 @@ def continue_training(run_id: str, options: ResumeRequest | None = None):
     return start_training(req)
 
 
+@router.get("/runs/{run_id}/policy-steps")
+def policy_step(run_id: str, step: int | None = None):
+    """Only numeric, locally produced, size-bounded step snapshots are readable."""
+    from backend.services.trainers.inspector import KEEP, snapshots
+    run = safe_id(RUNS_DIR, run_id)
+    if not run.is_dir():
+        raise HTTPException(404, "Run not found")
+    folder = run / "policy_steps"
+    if folder.is_symlink():
+        raise HTTPException(400, "Invalid policy directory")
+    steps = snapshots(folder)[:KEEP]
+    if step is None and steps:
+        step = steps[0]
+    if step not in steps:
+        return {"steps": steps, "snapshot": None}
+    path = folder / f"{step}.json"
+    try:
+        with path.open('rb') as handle:
+            raw = handle.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise HTTPException(413, "Policy snapshot too large")
+        data = json.loads(raw)
+        if not isinstance(data, dict) or data.get('step') != step or data.get('schema') != 1:
+            raise ValueError()
+    except FileNotFoundError:
+        return {"steps": steps, "snapshot": None}
+    except (ValueError, OSError):
+        raise HTTPException(422, "Invalid policy snapshot")
+    return {"steps": steps, "snapshot": data}
+
+
 @router.get("/runs/{run_id}/grpo-samples")
 def grpo_samples(run_id: str, limit: int = 20):
     """Return recent GRPO sample generations from .runs/{id}/samples/ or samples.jsonl."""
@@ -567,11 +675,32 @@ def _normalize_and_validate_training_config(config: dict) -> None:
             config['model_blueprint'] = path
             spec = json.loads(Path(path).read_text())
         spec = validate(spec)
+        # Native graphs return their own loss, including any MoE auxiliary term.
+        # The fused CE trainer expects hidden_states, which graph models do not expose.
+        config['liger_fused_ce'] = False
         if config['seq_len'] > spec['max_position_embeddings']:
             raise ValueError('seq_len exceeds the blueprint context length')
         config['model_blueprint_spec'] = spec
         config['hidden_size'] = spec['hidden_size']
         config['vocab_size'] = spec['vocab_size']
+    if config.get('policy_transfer_count'):
+        from backend.services.trainers.transfer import validate_transfer
+        validate_transfer(config)
+    if config.get('policy_round_steps') or config.get('policy_fade_demos') or config.get('policy_error_replay'):
+        from backend.services.trainers.rounds import validate_plan
+        validate_plan(config)
+    if config.get('policy_curriculum') and (
+        stage != 'grpo' or config.get('parallel_mode', 'single') != 'single' or
+        (config.get('fp16_pure') and config.get('mixed_precision') == 'fp16')
+    ):
+        raise ValueError('Adaptive task sampling requires native GRPO')
+    if config.get('policy_deterministic') and (
+        stage != 'grpo' or config.get('grpo_algorithm') != 'grpo'
+        or config.get('training_backend') != 'models-at-home'
+        or config.get('parallel_mode', 'single') != 'single' or config.get('fp16_pure')
+        or (config.get('policy_rollout_gpu') is not None and config.get('policy_rollout_engine') != 'transformers')
+    ):
+        raise ValueError('Deterministic mode requires native LLM GRPO with local or Transformers generation')
     if config.get('policy_rollout_gpu') is not None:
         from backend.services.trainers.prefetch import validate_rollout
         validate_rollout(config)
@@ -677,6 +806,15 @@ def _normalize_and_validate_training_config(config: dict) -> None:
         resolved = _resolve_existing_path(dataset_path, label="dataset_path")
         config["data_path"] = resolved
         config["dataset_path"] = resolved
+    if stage == 'pretrain' and config.get('model_type') == 'blueprint' and config.get('val_data_path'):
+        if not dataset_path:
+            raise ValueError('Choose a training dataset')
+        holdout = Path(_resolve_existing_path(config['val_data_path'], label='validation dataset'))
+        if not holdout.is_file() or holdout.samefile(config['data_path']):
+            raise ValueError('Choose a separate validation file')
+        if config['parallel_mode'] != 'single':
+            raise ValueError('Blueprint file validation requires a single device')
+        config['val_data_path'] = str(holdout)
 
     # React often writes model_path; legacy fine-tune/RL workers expect base_model_path.
     model_path = config.get("base_model_path") or config.get("model_path")

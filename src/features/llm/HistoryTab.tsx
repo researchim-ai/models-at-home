@@ -1,3 +1,4 @@
+import { PolicyInspector } from '@/features/training/PolicyInspector'
 import { OptimizerComparison } from '@/features/training/OptimizerComparison'
 import { AdapterComparison } from '@/features/training/AdapterComparison'
 import { PolicyComparison } from '@/features/training/PolicyComparison'
@@ -143,6 +144,7 @@ function HistoryRunCard({ run, onNavigate }: { run: TrainingRun; onNavigate: (ta
             </div>
           </div>
         )}
+      {generated && findPolicy(run.config?.grpo_algorithm)?.mode!=='online' && <PolicyInspector runId={run.run_id} live={!!run.process_running}/>}
       </CardContent>
     </Card>
   )

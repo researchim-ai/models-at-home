@@ -108,6 +108,17 @@ export interface TrainingConfig extends AdapterSettings, OptimizerSettings {
   val_data_path?: string
   policy_token_budget?: number
   policy_save_best?: boolean
+  policy_error_replay?: boolean
+  policy_fade_demos?: boolean
+  policy_transfer_count?: number
+  policy_round_steps?: number
+  policy_curriculum?: boolean
+  policy_record_observations?: boolean
+  policy_auto_scoring?: boolean
+  policy_deterministic?: boolean
+  policy_rollout_engine?: 'transformers'|'vllm'|'sglang'
+  policy_rollout_mode?: 'sync'|'corrected'|'async'
+  policy_rollout_cap?: number
   policy_rollout_gpu?: number
   policy_params?: Record<string,number>
   policy_turns?: number
@@ -202,6 +213,16 @@ export interface TrainingProfile {
 }
 
 export type RewardTerms = Record<string,{n:number; mean:number; absolute:number; nonzero:number}>
+export interface ValidationCase {
+  task: string
+  reward: number
+  passed: boolean
+  tokens: number
+  tools?: string[]
+  answered?: boolean
+  eligible?: boolean
+}
+
 export interface EvaluationPoint {
   tasks?: {name:string;count:number;passed:number;reward:number}[]
   training_tokens?: number
@@ -209,11 +230,27 @@ export interface EvaluationPoint {
   tokens: number; seconds: number; reward: number
 }
 
+export type TransferCase = {passed:boolean; eligible:boolean; answered:boolean; tokens:number; tools:string[]}
+export type TransferReport = {
+  version:string; step:number
+  pairs:Array<{task:string; before:TransferCase; after:TransferCase}>
+}
+
 export interface MetricsSnapshot {
+  policy_transfer_done?: number
+  policy_transfer_total?: number
+  policy_transfer_phase?: 'baseline' | 'final' | null
+  policy_correction?: {lag:number;cap:number;clipped:number;mean:number}
+  policy_autotune?: {limit:number; last_batch:number; free_mib:number; retries:number}
   stop_reason?: string
   policy_evaluating?: boolean
   policy_eval_step?: number
   policy_stats?: {
+    transfer?: TransferReport
+    baseline_cases?: ValidationCase[]; latest_cases?: ValidationCase[]
+    practice?: {draws:number;upcoming:number[]}
+    rounds?: Array<{hide_count?:number;replay?:Record<string,unknown>;step:number; seed:number; count:number; boost:Record<string,number>; totals:Record<string,[number,number]>}>
+    curriculum?: Record<string, {draws:number;groups:number;mixed:number;responses:number;passed:number;ema:number;split?:{seed:number;validation:number}}>
     episodes?: number; goals?: number
     tools?: Record<string,{calls:number;hits:number}>
     history?: EvaluationPoint[]; best?: EvaluationPoint
@@ -236,6 +273,8 @@ export interface MetricsSnapshot {
   step_seconds?: number
   estimated_remaining_seconds?: number
   action_loss?: number
+  online_evaluation?: {step:number;count:number;success:number;mean_return:number}[]
+  online_group_report?: {tied:boolean;step:number;seed:number;returns:number[];scores:number[];advantages:number[];successes:number;trace:{action:number|number[];reward:number}[]}
   offline_method?: string
   critic_loss?: number
   actor_loss?: number

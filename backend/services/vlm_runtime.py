@@ -87,6 +87,25 @@ def training_record(record, config):
     return prepare_example(record, objective(config.get('grpo_algorithm', 'grpo')).mode)
 
 
+def policy_metadata(record, config):
+    keys = ('task_name','lookup','policy_tools','required_tools','required_calls','environment',
+            'observation_format','policy_turn_limit')
+    metadata = {k:record[k] for k in keys if k in record}
+    if config.get('stage') == 'vlm_grpo' and 'state_images' in record:
+        if config.get('policy_turns',1)<2 or config.get('grpo_algorithm','grpo')!='grpo':
+            raise ValueError('State images require multi-turn VLM GRPO')
+        metadata['state_images'] = record['state_images']
+    if config.get('stage') == 'vlm_grpo':
+        from backend.services.environments.online import needs_interaction
+        from backend.services.trainers.interaction import lookup_table
+        turns = config.get('policy_turns', 1)
+        if turns > 1:
+            lookup_table({'metadata': metadata}, turns)
+        elif needs_interaction(metadata):
+            raise ValueError('Interactive VLM tasks require multiple policy turns')
+    return metadata
+
+
 def runtime_types(config=None):
     config = config or {}
     import torch
@@ -114,7 +133,7 @@ def runtime_types(config=None):
                         if not refs or not messages:
                             raise ValueError('Missing image references or conversation')
                         self.examples.append({'messages': messages, 'targets': targets, 'image_refs': refs,
-                            'target_text': _extract_target_text(record, messages), 'metadata': {'task_name': record.get('task_name')}})
+                            'target_text': _extract_target_text(record, messages), 'metadata': policy_metadata(record, config)})
                         if self.record_limit is not None and len(self.examples) >= self.record_limit:
                             break
                     except Exception as exc:
@@ -123,6 +142,10 @@ def runtime_types(config=None):
         def __getitem__(self, index):
             value = dict(super().__getitem__(index))
             base = Path(config['data_base_dir']) if config.get('data_base_dir') and str(self.file_path) == config.get('data_path') else self.base_dir
+            if value.get('metadata', {}).get('state_images') is not None:
+                from backend.services.trainers.frames import resolve_frames
+                value['metadata'] = dict(value['metadata'])
+                resolve_frames(value['metadata'], base)
             value['image_refs'] = [str((base / ref).resolve()) if not ref.startswith(('http://', 'https://', 'file://'))
                                    and not Path(ref).is_absolute() else ref for ref in value['image_refs']]
             return value

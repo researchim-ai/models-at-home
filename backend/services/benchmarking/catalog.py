@@ -49,6 +49,7 @@ for task in TASKS.values():
 TASKS['math500_math_verify'].update(source='https://github.com/huggingface/Math-Verify',dataset_source='https://huggingface.co/datasets/HuggingFaceH4/MATH-500',zero_shot_only=True)
 TASKS['mah_aime26']['dataset_source']='https://huggingface.co/datasets/math-ai/aime26'
 for key in ('gpqa_diamond_cot_zeroshot','gpqa_diamond_zeroshot'):
+    TASKS[key]['gated_repo']='Idavidrein/gpqa'
     TASKS[key]['access_note']='Gated HF dataset: accept Idavidrein/gpqa access conditions and configure HF_TOKEN.'
 PRESETS[:0]=[
  {'id':'modern','name_ru':'Современный основной','name_en':'Modern core','tasks':['aime25','mah_aime26','math500_math_verify','gpqa_diamond_cot_zeroshot','ifbench']},
@@ -98,7 +99,10 @@ PRESETS.extend([
 # actual accuracy variants separately, so a delta cannot be mistaken for accuracy.
 _ling=TASKS.pop('lingoly')
 for key,label in [('lingoly_context','with context'),('lingoly_nocontext','without context')]:
-    TASKS[key]={**_ling,'id':key,'name':'LingOly · '+label,'grouped':False,'primary_metric':'exact_match,none'}
+    TASKS[key]={**_ling,'id':key,'name':'LingOly · '+label,'grouped':False,'primary_metric':'exact_match,none',
+                'gated_repo':'ambean/lingOly',
+                'access_note':'Requires access to ambean/lingOly on Hugging Face and an HF token.',
+                'access_note_ru':'Нужен доступ к ambean/lingOly на Hugging Face и HF_TOKEN.'}
 
 for key,name,category,metric,engine,grouped,year,source,ru,en in _RECENT:
     TASKS[key]={'id':key,'name':name,'category':category,'primary_metric':metric,'engine':engine,'grouped':grouped,'generation':True,'fewshot':0,'zero_shot_only':True,'era':'modern','published_year':year,'source':source,'dataset_source':'https://huggingface.co/datasets/BBEH/bbeh' if engine=='bbeh' else source,'recommended_generation_tokens':8192 if engine=='bbeh' else 32768,'description_ru':ru,'description_en':en,'access_note':'Long inputs; context overflow is an error unless truncation is explicitly allowed.','access_note_ru':'Длинные входы: переполнение контекста останавливает задачу, если усечение не разрешено явно.'}

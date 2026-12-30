@@ -46,7 +46,7 @@ def test_model_metadata_excludes_nested_weights_and_rejects_vlm(tmp_path,monkeyp
     import huggingface_hub
     path=tmp_path/'config.json';atomic_json(path,{'model_type':'qwen3','max_position_embeddings':8192})
     files=[SimpleNamespace(rfilename=name,size=100) for name in ['config.json','model.safetensors','tokenizer.json','other/model.safetensors','model.onnx']]
-    monkeypatch.setattr(huggingface_hub,'HfApi',lambda:SimpleNamespace(model_info=lambda *a,**k:SimpleNamespace(sha='commit',siblings=files)))
+    monkeypatch.setattr(huggingface_hub.HfApi,'model_info',lambda *a,**k:SimpleNamespace(sha='commit',siblings=files))
     monkeypatch.setattr(huggingface_hub,'hf_hub_download',lambda *a,**k:str(path))
     meta=models.inspect('org/model');assert meta['files']==['config.json','model.safetensors','tokenizer.json']
     assert meta['weight_bytes']==100 and meta['revision']=='commit'
@@ -83,6 +83,9 @@ def test_real_hf_generation_retains_live_output_grades_and_native_performance(tm
     from lm_eval.api.task import ConfigurableTask
     from datasets import Dataset,DatasetDict
     model=checkpoint(tmp_path/'model');out=tmp_path/'artifacts';out.mkdir()
+    # Checkpoint defaults must not override lm-eval's per-request budget.
+    generation = model / 'generation_config.json'
+    atomic_json(generation, {**json.loads(generation.read_text()), 'max_new_tokens': 2048})
     def load(self,*a,**k):
         docs=Dataset.from_list([{'question':'What is 2 plus 2?','answer':'#### 4'}]);self.dataset=DatasetDict(train=docs,test=docs)
     monkeypatch.setattr(ConfigurableTask,'download',load)
@@ -94,6 +97,8 @@ def test_real_hf_generation_retains_live_output_grades_and_native_performance(tm
     assert result['performance']['ttft_samples']==1
     assert page['live']['generated_tokens']>0
     native=next(traces.record(out,r['offset']) for r in page['rows'] if r['event']=='generated')
+    assert 0 < native['output_tokens'] <= c['max_new_tokens']
+    assert json.loads(generation.read_text())['max_new_tokens'] == 2048
     assert native['model_input_tokens']>0 and native['model_input'] and native['native_output']
     for row in page['rows']:
         if row['event']=='generation_started':assert '#### 4' not in row['prompt']
@@ -148,7 +153,14 @@ def test_legacy_dataset_adapters_preserve_upstream_prompt_and_pin_data_only():
     from lm_eval.tasks import TaskManager
     from datasets import Dataset
     manager=TaskManager()
-    for task in ['logiqa','belebele_eng_Latn','belebele_rus_Cyrl']:
+    languages = [task for task in catalog.TASKS if task.startswith('belebele_')]
+    assert len(languages) == 7
+    for task in languages:
+        c = data_sources.definition(task, manager)
+        assert c['task'] == task and c['dataset_path'] == 'json'
+        url = c['dataset_kwargs']['data_files']['test']
+        assert url.endswith(f"@{data_sources.BELEBELE_SHA}/data/{task.removeprefix('belebele_')}.jsonl")
+    for task in data_sources.PARQUET:
         c=data_sources.definition(task,manager)
         assert c['task']==task and c['dataset_path']=='parquet'
         assert all('@' in url and url.endswith('*.parquet') for url in c['dataset_kwargs']['data_files'].values())
@@ -157,3 +169,16 @@ def test_legacy_dataset_adapters_preserve_upstream_prompt_and_pin_data_only():
     d=Dataset.from_list([{'text':' passage ','question':' Q? ','options':[' a ',' b '],'type':{'logic':True},'answer':1}])
     row=c['process_docs'](d)[0]
     assert row['text']=='passage' and row['question']=='Q?' and row['options']==['a','b'] and row['answer']==1
+
+
+def test_long_document_grade_keeps_scores_and_does_not_mutate_export(tmp_path):
+    passage = 'x' * (2**20)
+    sample = {'doc': passage, 'arguments': [passage] * 4, 'acc': 1, 'filtered_resps': [.3, .4]}
+    writer = traces.Writer(tmp_path)
+    writer.write({'event':'graded', 'benchmark':'longbench2', 'sample':sample})
+    writer.close()
+    stored = traces.record(tmp_path, 0)['sample']
+    assert stored['omitted_trace_fields'] == ['arguments']
+    assert stored['doc'] == passage and stored['acc'] == 1
+    assert stored['filtered_resps'] == [.3, .4]
+    assert len(sample['arguments']) == 4 and 'omitted_trace_fields' not in sample

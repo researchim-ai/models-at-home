@@ -76,6 +76,8 @@ const agentRuns = {
 }
 
 function payloadFor(url: string): unknown {
+  if (url.endsWith('/training/online-environments')) return [{id:'warehouse', name:'Warehouse',turns:4,tools:['ACT'],preview:'Open locker'}]
+  if (url.endsWith('/training/online-environments/play')) return {prompt:'Open locker',initial:'At dock',turns:4,tools:['ACT'],steps:[],done:false,passed:false}
   if (url.includes('/environments/data/catalog')) return {datasets:[],generators:[],frameworks:[],reasoning_gym_available:false}
 
   if(url.includes('/training/objectives')) return ['grpo','sdpo','rank_grpo','dpo','simpo','seq_kd','online_dpo'].map(id=>{
@@ -178,6 +180,7 @@ function renderAt(path: string) {
 const routes = [
   { path: '/environments', name: 'Environments', content: /Training environments & data/ },
   { path: '/', name: 'TrainingStudio', content: /readiness/i },
+  { path: '/agent-training', name: 'AgentTraining', content: /Try an episode/ },
   { path: '/vlm', name: 'VLMStudio', content: /VLM Stage/ },
   { path: '/vla', name: 'VLAStudio', content: /Turn demonstrations into action policies/ },
   { path: '/builder', name: 'ModelBuilder', content: /Saved Blueprints/ },
@@ -485,6 +488,33 @@ describe('page smoke tests', () => {
       expect(screen.getByLabelText('ACT checkpoint (пусто — с нуля)')).toHaveValue('')
       expect(screen.getByText(/ACT не использует текст/)).toBeInTheDocument()
     } finally {queryClient.clear()}
+  })
+
+  it('connects a simulator dataset and checks the online VLA setup before launch',async()=>{
+    let checked: Record<string,unknown> | undefined
+    vi.mocked(fetch).mockImplementation(async (input,options)=>{
+      const url=String(input)
+      if(url.includes('/vla/online-demonstrations?environment=grid'))return makeResponse({
+        dataset_path:'/sim/train.jsonl',val_data_path:'/sim/val.jsonl',action_dim:4,state_dim:4,
+        domain:'simulation',action_type:'discrete',action_horizon:1,online_env:'grid',seed:42,
+      })
+      if(url.endsWith('/vla/preflight')){
+        checked=JSON.parse(String(options?.body))
+        return makeResponse({ready:true,checks:[],sample:null})
+      }
+      return makeResponse(payloadFor(url))
+    })
+    const {queryClient}=renderAt('/vla')
+    try{
+      fireEvent.click(await screen.findByRole('tab',{name:'Среды и датасеты'}))
+      fireEvent.click(await screen.findByText('Собрать данные и настроить GRPO'))
+      await screen.findByText('grid · Online GRPO')
+      fireEvent.click(screen.getByRole('button',{name:'Check settings'}))
+      await waitFor(()=>expect(checked).toMatchObject({online_env:'grid',online_after:30,action_type:'discrete',
+        dataset_path:'/sim/train.jsonl',val_data_path:'/sim/val.jsonl',mixed_precision:'no',max_steps:300}))
+      fireEvent.click(screen.getByText('Оставить только демонстрации'))
+      expect(screen.queryByText('grid · Online GRPO')).not.toBeInTheDocument()
+    }finally{queryClient.clear()}
   })
 
   it('supports VLA domain presets and rejects stale action preflight results', async () => {

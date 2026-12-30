@@ -1,3 +1,5 @@
+import { TransferResults } from './TransferResults'
+import { ValidationComparison } from './ValidationComparison'
 import { useTranslation } from 'react-i18next'
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts'
 import { Input } from '@/components/ui/input'
@@ -6,6 +8,11 @@ import type { MetricsSnapshot, RewardTerms } from '@/api/types'
 
 export type EvaluationSettings = {
   val_data_path?: string
+  policy_curriculum?: boolean
+  policy_record_observations?: boolean
+  policy_turns?: number
+  policy_auto_scoring?: boolean
+  policy_deterministic?: boolean
   policy_token_budget?: number
   policy_save_best?: boolean
   policy_patience?: number
@@ -30,6 +37,13 @@ export function EvaluationFields({settings, change, ngu, trainingPath}: {
       }}/>
   </label>
   return <section className="space-y-2 rounded-lg border bg-muted/20 p-3 text-xs">
+    {settings.policy_deterministic ? <p>{ru
+      ? 'Для воспроизводимости используются PyTorch SDPA и фиксированный размер батча оценки. Автоподбор по VRAM приостановлен.'
+      : 'Strict mode uses PyTorch SDPA and a fixed scoring batch. VRAM auto scoring is paused.'}</p>
+      : <label className="flex items-start gap-2">
+      <input type="checkbox" checked={!!settings.policy_auto_scoring} onChange={e=>change({policy_auto_scoring:e.target.checked})}/>
+      {ru?'Автоподбор по VRAM. На CUDA заменяет ручной размер батча оценки, от 1 до 4 ответов одной длины.':'Auto scoring by free VRAM. Overrides manual scoring on CUDA for 1–4 equal-length responses.'}
+    </label>}
     {number('policy_token_budget', ru?'Лимит токенов на весь запуск':'Run token budget', 0, 0, 1e12)}
     <p className="text-muted-foreground">{ru?'0 — без ограничения. Включает повторы, исключает проверку.':'0 means unlimited. Includes retries, excludes evaluation.'}</p>
     <label className="block space-y-1">
@@ -94,18 +108,50 @@ function Terms({terms, validation, ru}: {terms:RewardTerms; validation:boolean; 
 export function PolicyReport({metrics}: {metrics?: MetricsSnapshot | null}) {
   const ru = useTranslation().i18n.language.startsWith('ru')
   const stats = metrics?.policy_stats
-  if (!stats && !metrics?.policy_evaluating) return null
+  if (!stats && !metrics?.policy_evaluating && !metrics?.policy_transfer_phase) return null
   const history = stats?.history ?? []
   const latest = history.at(-1)
   const best = stats?.best
   const percentage = (n: number, total: number) => (100*n/total).toFixed(1)+'%'
   return <section className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+    {metrics?.policy_transfer_phase && <p role="status">{metrics.policy_transfer_phase === 'baseline'
+      ? (ru ? 'Проверяем перенос навыка до обучения…' : 'Testing transfer before training…')
+      : (ru ? 'Проверяем перенос навыка после обучения…' : 'Testing transfer after training…')}
+      {metrics.policy_transfer_total != null && <> · {metrics.policy_transfer_done ?? 0}/{metrics.policy_transfer_total}</>}
+    </p>}
+    {stats?.transfer && <TransferResults report={stats.transfer}/>}
+    {metrics?.policy_correction && <p>{ru?'Отставание политики':'Policy lag'} {metrics.policy_correction.lag} · {ru?'средний вес':'mean weight'} {metrics.policy_correction.mean.toFixed(3)} · {ru?'ограничено':'capped'} {(100*metrics.policy_correction.clipped).toFixed(1)}%</p>}
+    {metrics?.policy_autotune && <p>{ru?'Автоподбор · ответов за проход':'Auto scoring · responses per pass'} {metrics.policy_autotune.last_batch} · {ru?'свободно':'free'} {metrics.policy_autotune.free_mib} MiB · OOM × {metrics.policy_autotune.retries}</p>}
     {metrics?.stop_reason === 'early_stopping' && <p role="status">{ru?'Ранняя остановка. Проверок без улучшения':'Early stop. Checks without improvement'} · {stats?.stalled}</p>}
     {metrics?.stop_reason === 'token_budget' && <p role="status">{ru?'Бюджет генерации исчерпан':'Generation budget exhausted'}</p>}
     {stats?.episodes!=null && <p>{ru?'Цель достигнута и дан ответ':'Goal reached with an answer'} · {stats.goals} / {stats.episodes}</p>}
     {stats?.tools && Object.entries(stats.tools).map(([name,value])=>
       <p key={name}>{name} · {ru?'успешные вызовы':'successful calls'} {value.hits} / {value.calls}</p>)}
     {!stats?.tools && stats?.lookups != null && <p>{ru?'LOOKUP · найдено ключей':'LOOKUP · keys found'} {stats.hits ?? 0} / {stats.lookups}</p>}
+    {stats?.practice && <p>{ru?'Повторных попыток после ошибок':'Retries after mistakes'} · {stats.practice.draws}</p>}
+    {!!stats?.rounds?.length && <details className="rounded-lg border p-3 text-xs">
+      <summary className="cursor-pointer font-medium">{ru?'Обновления тренировочных задач':'Training task refreshes'} · {stats.rounds.length}</summary>
+      <p className="my-2 text-muted-foreground">{ru?'Прибавка к приоритету по ошибкам предыдущего раунда. Проверочные задачи остаются прежними.':'Priority bonus from training errors in the previous round. Validation tasks stay fixed.'}</p>
+      <ol className="divide-y">{stats.rounds.map(r=><li className="py-2 space-y-1" key={r.step}>
+        <strong>{ru?'Шаг':'Step'} {r.step} · {r.count} {ru?'задач':'tasks'} · seed {r.seed}</strong>
+        {r.hide_count != null && <p>{ru?'Без примера решения':'Without a demonstration'} · {r.hide_count}/{r.count}</p>}
+        {r.replay && <p>{ru?'Задач для повторной попытки':'Tasks scheduled for retry'} · {Object.keys(r.replay).length}</p>}
+        <p className="font-mono break-words">{Object.entries(r.boost).map(([name,value])=>name+' +'+value.toFixed(3)).join(' · ')}</p>
+      </li>)}</ol>
+    </details>}
+    {stats?.curriculum && <div className="overflow-auto">
+      <table className="w-full text-left tabular-nums text-xs">
+        <caption className="text-left font-medium py-2">{ru?'Адаптивная выборка · обучение':'Adaptive sampling · training'}</caption>
+        <thead><tr><th>{ru?'Задача':'Task'}</th><th>{ru?'Успехи':'Passed'}</th>
+          <th>{ru?'Группы с разными наградами':'Mixed reward groups'}</th><th>EMA</th></tr></thead>
+        <tbody>{Object.entries(stats.curriculum).map(([name,s])=><tr key={name} className="border-t">
+          <td className="py-2">{name}</td><td>{s.passed} / {s.responses}</td>
+          <td className={s.groups && !s.mixed ? 'text-amber-700 dark:text-amber-300':''}>{s.mixed} / {s.groups}</td>
+          <td>{s.groups ? Math.round(100*s.ema)+'%' : '—'}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="text-xs text-muted-foreground">{ru?'Если все награды в группе равны, GRPO не получает сигнала о предпочтении. EMA показывает сглаженную долю успехов.':'Tied rewards give GRPO no preference signal. EMA tracks the smoothed success rate.'}</p>
+    </div>}
     {stats?.best_path && <label className="block text-xs">{ru?'Лучшие веса':'Best weights'}<Input readOnly value={stats.best_path}/></label>}
     {stats?.train_terms && <Terms terms={stats.train_terms} validation={false} ru={ru}/>}
     {stats?.eval_terms && <Terms terms={stats.eval_terms} validation ru={ru}/>}
@@ -120,7 +166,7 @@ export function PolicyReport({metrics}: {metrics?: MetricsSnapshot | null}) {
       </dl>
       {latest.tasks && <div className="max-h-60 overflow-auto">
         <table className="w-full text-left tabular-nums text-xs">
-          <thead><tr><th>task_name</th><th>{ru?'Награда':'Reward'}</th><th>Δ</th><th>≥ {latest.threshold}</th></tr></thead>
+          <thead><tr><th>{ru?'Задача':'Task'}</th><th>{ru?'Награда':'Reward'}</th><th>Δ</th><th>≥ {latest.threshold}</th></tr></thead>
           <tbody>{latest.tasks.map(task=>{
             const start = history[0].tasks?.find(t=>t.name===task.name)
             return <tr key={task.name} className="border-t border-border">
@@ -130,6 +176,8 @@ export function PolicyReport({metrics}: {metrics?: MetricsSnapshot | null}) {
           })}</tbody>
         </table>
       </div>}
+      {history.length > 1 && <ValidationComparison before={stats?.baseline_cases}
+        after={stats?.latest_cases} threshold={latest.threshold}/>}
       {history.length > 1 && <div className="h-36">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={history}><XAxis dataKey="step" type="number" domain={['dataMin','dataMax']} allowDecimals={false}/>

@@ -1,3 +1,4 @@
+import { OnlineEnvironment } from './OnlineEnvironment'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
@@ -59,6 +60,8 @@ export function DataTab() {
 
   return (
     <div className="space-y-6">
+      {stage==='grpo'&&['grpo','ngu'].includes(config.grpo_algorithm??'grpo')&&(config.parallel_mode??'single')==='single'&&
+        !(config.mixed_precision==='fp16'&&config.fp16_pure)&&<OnlineEnvironment/>}
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">{t('data.download_hf')}</CardTitle>

@@ -31,6 +31,9 @@
 | --- | --- | --- |
 | Загрузить собственную архитектуру LLM | [models/registry.py](../backend/services/models/registry.py) и [text_adapter.py](../backend/services/models/text_adapter.py) | Загрузка с нуля и из сохранённых весов. Для нового типа также проверьте схему запроса, конструктор и список моделей в UI. |
 | Выбрать процесс обучения | [pipelines/stages.py](../backend/services/pipelines/stages.py) | У каждой стадии из схемы есть исполняемый файл. В ноутбук попадает тот же модуль. |
+| Изменить выбор задач и автоматические раунды | [curriculum.py](../backend/services/trainers/curriculum.py) и [rounds.py](../backend/services/trainers/rounds.py) | Приоритеты из тренировочных групп, смена задач, восстановление раунда. |
+| Добавить визуальную среду | [visual.py](../backend/services/environments/visual.py) и [frames.py](../backend/services/trainers/frames.py) | Генерация данных и добавление кадров в отдельные траектории. |
+| Изменить синхронизацию GRPO | [replicas.py](../backend/services/trainers/replicas.py) и [distributed-grpo.py](../scripts/distributed-grpo.py) | Распределение запросов и объединение градиентов перед ограничением нормы. |
 | Изменить общую математику GRPO | [trainers/policy.py](../backend/services/trainers/policy.py) и [update.py](../backend/services/trainers/update.py) | Обновление весов, маска ответа, KL, SDPO, повтор шага после переполнения FP16. |
 | Изменить генерацию ответов | [Текст](../backend/services/llm_native_trainer.py) и [изображения](../backend/services/vlm_native_trainer.py) | Оба тренера используют PolicyUpdate. Каждый отвечает за собственный ввод, сбор ответов и сохранение состояния. |
 | Подготовить данные для наград | [datasets](../backend/services/datasets) | Эталонный ответ отделён от промпта. Текстовый загрузчик отклоняет записи с изображениями. |

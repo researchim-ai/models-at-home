@@ -4,7 +4,8 @@ LOGIQA2_COMMIT='955e1d3df6c59d9bfb44d9913da1e1a27ec14e18'
 PARQUET={
  'logiqa':('EleutherAI/logiqa','fcd80241270118cd52c96dc517dc38804025f3f5','logiqa',('train','validation','test')),
 }
-BELEBELE_SHA='de9b7396d20722ae9f141b0807fde1499363b6ff'
+# Pin the original dataset, not the periodically replaced auto-conversion branch.
+BELEBELE_SHA='c8e56b6fb6e58e7000e648ffb8828375ac7c059b'
 
 
 def logiqa2_docs(dataset):
@@ -22,8 +23,12 @@ def definition(task,manager):
     if task=='logiqa2':
         base=f'https://raw.githubusercontent.com/csitfun/LogiQA2.0/{LOGIQA2_COMMIT}/logiqa/DATA/LOGIQA'
         config.update(dataset_path='json',dataset_name=None,dataset_kwargs={'data_files':{s:f'{base}/{filename}.txt' for s,filename in [('train','train'),('validation','dev'),('test','test')]}},process_docs=logiqa2_docs)
+    elif task.startswith('belebele_'):
+        language = config['dataset_name']
+        url = f'hf://datasets/facebook/belebele@{BELEBELE_SHA}/data/{language}.jsonl'
+        config.update(dataset_path='json', dataset_name=None, dataset_kwargs={'data_files': {'test': url}})
     else:
-        repo,sha,subset,splits=PARQUET[task] if task in PARQUET else ('facebook/belebele',BELEBELE_SHA,config['dataset_name'],('test',))
+        repo,sha,subset,splits=PARQUET[task]
         files={split:f'hf://datasets/{repo}@{sha}/{subset}/{split}/*.parquet' for split in splits}
         config.update(dataset_path='parquet',dataset_name=None,dataset_kwargs={'data_files':files})
     return config

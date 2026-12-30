@@ -6,6 +6,9 @@ export interface RobotDemo {
 }
 
 export const vlaApi = {
+  vlaOnlineDemo: (environment:string, seed:number) =>
+    request<RobotDemo['config'] & {domain:string; online_env:string; seed:number}>(
+      '/vla/online-demonstrations?' + new URLSearchParams({environment, seed:String(seed)}), {method:'POST'}),
   buildRobotDemo: (data:{source:string; horizon:number; instruction:string; successful_only:boolean}) =>
     request<RobotDemo>('/vla/demonstrations', {method:'POST', body:JSON.stringify(data)}),
   vlaExamples: () => request<{ examples: { domain: string; dataset_path: string; val_data_path: string; synthetic: boolean }[] }>('/vla/examples'),

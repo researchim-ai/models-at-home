@@ -66,3 +66,80 @@ def test_agent_queue_uses_same_validated_contract():
  from backend.services.lab.queue import validate
  c=validate('agent_benchmark',config());assert c['benchmark']=='arc_agi_3'
  with pytest.raises(ValueError):validate('agent_benchmark',{**config(),'shell_command':'oops'})
+
+
+def test_unscored_agent_suite_is_not_reported_as_completed(tmp_path, monkeypatch):
+    monkeypatch.setattr(runtime, 'status', lambda *args: {'ready': True})
+    monkeypatch.setattr(runtime, 'command', lambda *args: None)
+    config = {'benchmark':'terminal_bench_41', 'workspace_root':str(tmp_path), 'timeout_seconds':300}
+    path = tmp_path / 'result.json'
+    atomic_json(path, {'status':'completed', 'metrics':{'valid_trials':0}, 'trials':[{'valid':False}]})
+    with pytest.raises(ValueError, match='No valid trials'):
+        runtime.run(config, tmp_path, lambda _: None, lambda: False)
+    assert json.loads(path.read_text())['status'] == 'error'
+    atomic_json(path, {'status':'completed', 'metrics':{'valid_trials':1, 'resolution_rate':0.0}})
+    assert runtime.run(config, tmp_path, lambda _: None, lambda: False)['status'] == 'completed'
+
+
+def test_terminal_manifest_filters_before_limit_and_normalizes_short_names(monkeypatch):
+    from backend.services.agent_benchmarking.requirements import terminal_ids, terminal_checks, RESOURCES
+    assert len(RESOURCES) == 66
+    assert sum(bool(row[3]) for row in RESOURCES.values()) == 3
+    c = lab.AgentBenchmarkRequest(**config(benchmark='terminal_bench_41',
+        task_ids=['session-window-debug', 'vllm-deepseek-streaming'])).model_dump()
+    assert c['task_ids'][0] == 'terminal-bench/session-window-debug'
+    assert terminal_ids(c) == ['terminal-bench/vllm-deepseek-streaming']
+    monkeypatch.setattr(runtime.subprocess, 'run', lambda *a, **kw: pytest.fail('CPU tasks must not probe GPU'))
+    assert all(r['ready'] for r in terminal_checks(c, 20))
+    assert not all(r['ready'] for r in terminal_checks({**c, 'memory_gib': 1}, 20))
+    for ids in [['does-not-exist'], ['session-window-debug', 'terminal-bench/session-window-debug']]:
+        with pytest.raises(ValidationError):
+            lab.AgentBenchmarkRequest(**config(benchmark='terminal_bench_41', task_ids=ids))
+
+
+def test_explicit_h100_tasks_check_model_and_toolkit(monkeypatch):
+    from backend.services.agent_benchmarking.requirements import terminal_checks
+    from types import SimpleNamespace
+    c = dict(task_ids=['terminal-bench/math-eval-grader'], limit=1, cpus=8, memory_gib=16)
+    for gpu, docker, ready in [('RTX 3090', 'nvidia', False), ('H100', 'runc', False), ('H100', 'nvidia', True)]:
+        monkeypatch.setattr(runtime.subprocess, 'run', lambda args, **kw:
+                            SimpleNamespace(stdout=docker if args[0]=='docker' else gpu))
+        assert all(r['ready'] for r in terminal_checks(c, 40)) is ready
+
+
+def test_terminal_install_has_no_swe_dependency(tmp_path, monkeypatch):
+    from backend.services.agent_benchmarking import requirements
+    from backend.services import runtime_environment
+    calls = []
+    monkeypatch.setattr(runtime, 'checkout', lambda *a: pytest.fail('unexpected checkout'))
+    monkeypatch.setattr(runtime, 'command', lambda args, *a: calls.append(args))
+    monkeypatch.setattr(runtime, 'package_issues', lambda identifier: [])
+    monkeypatch.setattr(runtime_environment, 'pip_install_command', lambda packages: packages)
+    monkeypatch.setattr(runtime_environment, 'package_install_lock', __import__('contextlib').nullcontext)
+    monkeypatch.setattr(runtime.subprocess, 'check_output', lambda *a, **kw:'[3,12]')
+    runtime.install(dict(benchmark='terminal_bench_41',workspace_root=tmp_path),
+                    tmp_path/'result.json', lambda _: None, lambda: False)
+    assert calls[0] == ['harbor==0.27.0']
+    assert 'minisweagent' not in calls[-1][-1]
+    assert not runtime.status(tmp_path, 'swe_pro_v2')['ready']
+    monkeypatch.setattr(requirements.metadata, 'version', lambda _: '0.26')
+    assert requirements.package_issues('terminal_bench_41')
+
+
+def test_scope_accounts_for_selectors_without_limit():
+    from backend.services.agent_benchmarking.requirements import subset
+    c = dict(benchmark='swe_pro_v2', swe_subset='full', limit=None, task_ids=[])
+    assert not subset(c)
+    assert subset({**c, 'swe_subset':'hard51'})
+    assert subset({**c, 'task_ids':['a']})
+    assert subset({**c, 'benchmark':'arc_agi_3'})
+
+
+def test_swe_regrade_cannot_turn_a_container_crash_into_a_wrong_answer():
+    original = [{'task_id':'a', 'valid':False, 'infrastructure_error':'Docker failure'}]
+    replay = [{'task_id':'a', 'valid':True, 'reward':0.0}]
+    result, = worker.checked_regrade(original, replay)
+    assert not result['valid'] and result['reward'] is None
+    assert worker.checked_regrade(replay, replay) == replay
+    with pytest.raises(ValueError, match='task sets differ'):
+        worker.checked_regrade(original, replay * 2)

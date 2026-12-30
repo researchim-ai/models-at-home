@@ -21,6 +21,19 @@ class Writer:
     def write(self,event):
         if not self.enabled:return
         raw=(json.dumps(event,ensure_ascii=False,allow_nan=False)+'\n').encode()
+        # LongBench can repeat a multi-megabyte passage once per answer choice.
+        # Keep the grade, document and model replies. The full sample is exported
+        # separately in records.jsonl, subject to its own storage budget.
+        if len(raw)>MAX_RECORD and event.get('event')=='graded' and isinstance(event.get('sample'),dict):
+            sample = dict(event['sample'])
+            for key in ('arguments', 'doc'):
+                if key not in sample:
+                    continue
+                sample.pop(key)
+                sample.setdefault('omitted_trace_fields', []).append(key)
+                raw = (json.dumps({**event, 'sample': sample},ensure_ascii=False,allow_nan=False)+'\n').encode()
+                if len(raw)<=MAX_RECORD:
+                    break
         if len(raw)>MAX_RECORD or self.size+len(raw)>self.budget:
             self.truncated=True;return
         self.handle.write(raw.decode());self.count+=1;self.size+=len(raw)

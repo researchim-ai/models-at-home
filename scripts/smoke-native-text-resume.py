@@ -15,11 +15,15 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--backend',choices=['transformers','unsloth'],default='transformers')
     parser.add_argument('--method',choices=['full','lora','qlora'],default='lora')
+    parser.add_argument('--rollout-gpu',type=int,help='Test a separate GPU with one-step asynchronous LoRA updates')
+    parser.add_argument('--rollout-engine',choices=['transformers','sglang','vllm'],default='transformers')
+    parser.add_argument('--auto-scoring',action='store_true')
     parser.add_argument('--scoring-batch', type=int, choices=range(1, 5), default=1)
     parser.add_argument('--policy-params', type=json.loads, default={}, help='Method parameters as a JSON object')
     parser.add_argument('--algorithm',choices=tuple(REGISTRY),default='grpo')
     parser.add_argument('--gpu-id',type=int,default=1)
     parser.add_argument('--cpu',action='store_true')
+    parser.add_argument('--verify-inspector', action='store_true', help='Compare weights with diagnostics disabled')
     parser.add_argument('--series-benchmark',action='store_true',help='Run the CPU series + ARC check instead of the resume proof')
     parser.add_argument('--reward-lab',action='store_true',help='Use weighted Token F1, excess length and repetition')
     parser.add_argument('--precision',choices=['no','bf16','fp16'])
@@ -66,6 +70,7 @@ def main():
             tuning_method=args.method,use_lora=args.method!='full',lora_r=4,lora_alpha=8,lora_dropout=0.,
             lora_target_modules=['q_proj','v_proj'],mixed_precision=args.precision or ('no' if args.cpu else 'bf16'),
             gpu_ids=[] if args.cpu else [args.gpu_id],learning_rate=.001,max_steps=6,warmup_steps=0,
+            policy_auto_scoring=args.auto_scoring,
             grpo_scoring_batch_size=args.scoring_batch,
             grpo_algorithm=args.algorithm,policy_params=args.policy_params,grpo_prompt_batch_size=2,grpo_group_size=4,
             grpo_train_batch_size=3,gradient_accumulation=1,grpo_max_new_tokens=8,
@@ -73,6 +78,11 @@ def main():
             grpo_reward_rules=[{'reward_formula':'len({{response}}) / 100.0'}],
             sdpo_success_threshold=.001,save_every=1,log_every=1,merge_lora=False,
             seq_len=128,use_liger=False,use_flash_attention=False,grad_checkpoint=True)
+        if args.rollout_gpu is not None:
+            if args.cpu or args.algorithm!='grpo' or args.backend!='transformers' or args.method!='lora' or args.gpu_id==args.rollout_gpu:
+                parser.error('Separate GPU proof requires native LoRA GRPO and distinct devices')
+            config.update(policy_rollout_engine=args.rollout_engine,policy_rollout_gpu=args.rollout_gpu,
+                          policy_rollout_mode='async',grpo_prompt_batch_size=1,grpo_train_batch_size=4,grpo_temperature=1.)
         if mode != 'rollout':
             config.update(grpo_train_batch_size=1, grpo_max_prompts=100, grpo_reward_fn='exact_match', grpo_reward_rules=[])
         if args.reward_lab:
@@ -130,6 +140,32 @@ def main():
             return load_file(str(Path(run['config']['output_dir'])/'final_model'/filename))
         try:
             baseline=complete(start(config))
+            if args.rollout_gpu is not None:
+                stats=json.loads((root/'.runs'/baseline['run_id']/'metrics.json').read_text())
+                assert stats['policy_correction']['lag']==1 and stats['rollout_backend']==args.rollout_engine
+                print('PASS dual GPU',stats['policy_correction'],flush=True)
+            if args.auto_scoring and not args.cpu and mode=='rollout':
+                stats=json.loads((root/'.runs'/baseline['run_id']/'metrics.json').read_text())
+                assert 1<=stats['policy_autotune']['limit']<=4
+                print('PASS auto scoring',stats['policy_autotune'],flush=True)
+            if args.verify_inspector:
+                assert mode == 'rollout'
+                def snapshot(run,step):
+                    data=client.get('/api/training/runs/'+run['run_id']+'/policy-steps',params={'step':step}).json()
+                    record=data['snapshot']
+                    assert record['step']==step and record['tokens']>0 and record['rows']
+                    assert all(len(r['ids'])==len(r['current'])==len(r['mask']) for r in record['rows'])
+                    return record
+                snapshot(baseline,2)
+                os.environ['MAH_POLICY_INSPECTOR']='0'
+                try:
+                    control=complete(start(config))
+                finally:
+                    os.environ.pop('MAH_POLICY_INSPECTOR')
+                assert not (root/'.runs'/control['run_id']/'policy_steps').exists()
+                inspected,clean=weights(baseline),weights(control)
+                assert inspected.keys()==clean.keys() and all(torch.equal(t,clean[k]) for k,t in inspected.items())
+                print('PASS identical weights with and without inspector',flush=True)
             checkpoint=Path(baseline['config']['output_dir'])/'checkpoint-2'
             state=torch.load(checkpoint/'native_state.pt',weights_only=False,map_location='cpu')
             if args.algorithm == 'ngu':
@@ -137,6 +173,8 @@ def main():
                 print('NGU checkpoint', state['ngu_queue'].metrics(), flush=True)
             assert (args.algorithm == 'ngu' or mode != 'rollout' or state['pending']) and state['cursor']>0, 'Proof must exercise pending rollout restore'
             resumed=complete(start({**config,'resume_from_checkpoint':str(checkpoint)}))
+            if args.verify_inspector:
+                assert snapshot(baseline,3)==snapshot(resumed,3), 'Resumed inspection differs'
             expected,actual=weights(baseline),weights(resumed)
             assert expected.keys()==actual.keys()
             assert all(torch.equal(expected[key],actual[key]) for key in expected),'Resume weights differ from uninterrupted training'

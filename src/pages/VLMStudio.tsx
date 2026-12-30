@@ -76,7 +76,7 @@ export function VLMStudio() {
     max_steps: maxSteps,
     training_backend: backend,
     grpo_algorithm: algorithm,
-    ...(!offline && !handoff && stage === 'vlm_grpo' ? evaluation : {}),
+    ...(!offline && !handoff && stage === 'vlm_grpo' ? {...evaluation, ...(algorithm === 'grpo' ? {} : {policy_turns:1,policy_curriculum:false,policy_record_observations:false})} : {}),
     ...(stage === 'vlm_grpo' && !handoff ? preferences : {}),
     grpo_scoring_batch_size: scoringBatch,
     grpo_group_size: groupSize,

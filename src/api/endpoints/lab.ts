@@ -13,6 +13,7 @@ export const labApi = {
   labPurgeModel: (id:string,confirmation:string) => request('/lab/models/trash/'+encodeURIComponent(id)+'/purge',{method:'POST',body:JSON.stringify({confirmation})}),
   labExport: (id:string) => request<{run_id:string}>('/lab/models/'+encodeURIComponent(id)+'/export',{method:'POST'}),
   labQueueTemplate: (id:string) => request<{kind:string;payload:Record<string,unknown>;resource:'cpu'|'cuda'}>('/lab/queue/template/'+encodeURIComponent(id)),
+  agentPipeline: (config:object) => request<{pipeline_id:string;jobs:string[]}>('/lab/agent-pipeline',{method:'POST',body:JSON.stringify(config)}),
   labSeries: (config:object) => request<import('../lab-types').SeriesPlan>('/lab/series',{method:'POST',body:JSON.stringify(config)}),
   labSeriesReport: (id:string) => request<import('../lab-types').SeriesReport>('/lab/series/'+encodeURIComponent(id)),
   labQueue: () => request<import('../lab-types').LabQueue>('/lab/queue'),

@@ -43,6 +43,18 @@ if sys.argv[1] == "train":
     if metrics.get('policy_stats', {{}}).get('history'):
         print('Best weights:', metrics['policy_stats'].get('best_path'))
         print('Validation:', metrics['policy_stats']['history'][-1])
+    transfer = metrics.get('policy_stats', {{}}).get('transfer')
+    if transfer:
+        print(transfer['version'], 'step', transfer['step'])
+        for task in sorted(set(p['task'] for p in transfer['pairs'])):
+            pairs = [p for p in transfer['pairs'] if p['task'] == task]
+            print(task, 'before', sum(p['before']['passed'] for p in pairs),
+                  'after', sum(p['after']['passed'] for p in pairs), 'of', len(pairs))
+    if metrics.get('online_evaluation'):
+        print('Simulator evaluation:', metrics['online_evaluation'])
+    for key in ('policy_autotune','policy_correction'):
+        if metrics.get(key):
+            print(key, metrics[key])
     print({{k:v for k,v in metrics.items() if not isinstance(v, (list, dict))}})
     if metrics.get("status") != "completed":
         raise RuntimeError((run / "stderr.log").read_text(errors="replace")[-2000:] or str(metrics))
@@ -166,4 +178,23 @@ if sys.argv[1] == "check":
     print("Gradients by response:", current.grad.tolist())
     assert torch.isfinite(loss) and torch.isfinite(current.grad).all()
     assert not current.grad[~mask].any()
+'''
+
+INSPECT = '''def inspect_update(result, step=None):
+    """Read an existing update without importing a model or modifying the checkpoint."""
+    paths = result.glob("models-at-home/.runs/*/policy_steps/*.json")
+    updates = {int(p.stem): p for p in paths if p.stem.isdecimal() and not p.is_symlink()}
+    if not updates:
+        print("No recorded updates")
+        return None
+    step = max(updates) if step is None else step
+    if step not in updates:
+        raise ValueError(f"Available steps: {sorted(updates)}")
+    record = json.loads(updates[step].read_text(encoding="utf-8"))
+    print(f"Step {step} · {record['algorithm']} · {record['tokens']} action tokens")
+    print("Group    Policy   Reward    Advantage    Weighted loss")
+    for row in record["rows"]:
+        print(f"{row['group']:>5} {str(row['version']):>9} {row['reward']:>9.4f} "
+              f"{row['advantage']:>12.4f} {row['loss']:>16.5f}")
+    return record
 '''

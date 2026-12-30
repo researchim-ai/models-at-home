@@ -140,6 +140,8 @@ class RetryQueue:
         signal = anchored_advantages(binary, job.count)
         for item, value in zip(items, signal, strict=True):
             item.advantages = value.view(1)
+        from backend.services.trainers.inspector import combine_retries
+        combine_retries(items)
         trainer.buffer.append_group(items, uid)
         trainer.sidecars[uid] = dict(inputs={k: v.cpu() for k, v in inputs.items()},
                                      index=job.index, prompt=prompt, refs=refs,

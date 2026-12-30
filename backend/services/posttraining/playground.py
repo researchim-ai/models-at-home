@@ -10,6 +10,7 @@ Length = Annotated[int, Field(ge=1, le=64)]
 
 class Experiment(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    advantages_only: bool = False
     methods: list[str] = Field(min_length=1, max_length=4)
     rewards: list[Score] = Field(min_length=1, max_length=16)
     lengths: list[Length] = Field(min_length=1, max_length=16)
@@ -30,6 +31,8 @@ class Experiment(BaseModel):
         policies = [objective(name) for name in self.methods]
         if len(set(p.id for p in policies)) != len(policies) or len({p.mode for p in policies}) != 1:
             raise ValueError('Choose distinct methods with the same data mode')
+        if self.advantages_only and policies[0].mode != 'rollout':
+            raise ValueError('Group advantages require rollout algorithms')
         self.methods = [p.id for p in policies]
         if set(self.parameters) - set(self.methods):
             raise ValueError('Parameters must belong to selected methods')
@@ -81,6 +84,9 @@ def simulate(spec):
         advantage = policy.advantages(rewards, rl) if rollout else torch.zeros_like(rewards)
         if policy.retry and spec.expired:
             advantage = anchored_advantages(rewards >= spec.threshold, rows + spec.expired)
+        if spec.advantages_only:
+            results.append(dict(id=policy.id, advantages=advantage.tolist()))
+            continue
         batch = SimpleNamespace(action_log_probs=old[indices], log_probs_ref=reference[indices],
                                 advantages=advantage[indices, None], action_mask=mask[indices])
         extras = {}

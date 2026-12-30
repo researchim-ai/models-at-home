@@ -1,3 +1,4 @@
+import { AgentLab } from '@/features/training/AgentLab'
 import { SelectionTab } from '@/features/llm/SelectionTab'
 import type {SelectionConfig} from '@/api/endpoints/selection'
 import { DistillationTab, type Draft } from '@/features/llm/DistillationTab'
@@ -17,21 +18,30 @@ import { DataTab } from '@/features/llm/DataTab'
 import { ModelsTab } from '@/features/llm/ModelsTab'
 import { DocsTab } from '@/features/llm/DocsTab'
 
+export function AgentTraining() {
+  return <Studio agents/>
+}
+
 export function TrainingStudio() {
+  return <Studio agents={false}/>
+}
+
+function Studio({agents}: {agents:boolean}) {
   const { t, i18n } = useTranslation()
   const [draft,setDraft] = useState<Draft>({})
   const [selection,setSelection] = useState<Partial<SelectionConfig>>({})
   const current = useTrainingStore(s=>s.config.grpo_algorithm)
-  const [activeTab, setActiveTab] = useState('launch')
+  const [activeTab, setActiveTab] = useState(agents?'lab':'launch')
 
   return (
     <div className="studio-workspace flex h-full">
       {activeTab !== 'distillation' && activeTab !== 'selection' && <ConfigSidebar />}
       <div className="studio-workspace-main min-w-0 flex-1 p-6 overflow-auto">
-        <WorkspaceIntro space="training" />
-        {activeTab !== 'distillation' && activeTab !== 'selection' && <TextLesson/>}
+        {activeTab !== 'lab' && <WorkspaceIntro space="training" />}
+        {activeTab !== 'distillation' && activeTab !== 'selection' && activeTab !== 'lab' && <TextLesson/>}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="flex-wrap">
+            {agents && <TabsTrigger value="lab">{t('nav.agentTraining')}</TabsTrigger>}
             <TabsTrigger value="launch">{t('tabs.launch')}</TabsTrigger>
             <TabsTrigger value="selection">{i18n.language.startsWith('ru')?'Отбор данных':'Data selection'}</TabsTrigger>
             <TabsTrigger value="distillation">{i18n.language.startsWith('ru')?'Дистилляция':'Distillation'}</TabsTrigger>
@@ -45,6 +55,7 @@ export function TrainingStudio() {
           </TabsList>
           <TabsContent value="playground"><AlgorithmPlayground current={current}/></TabsContent>
 
+          {agents && <TabsContent value="lab"><AgentLab onNavigate={setActiveTab}/></TabsContent>}
           <TabsContent value="launch"><LaunchTab onNavigate={setActiveTab} /></TabsContent>
           <TabsContent value="selection"><SelectionTab draft={selection} setDraft={setSelection} launch={()=>setActiveTab('launch')}/></TabsContent>
           <TabsContent value="distillation"><DistillationTab draft={draft} setDraft={setDraft} monitor={()=>setActiveTab('monitoring')} /></TabsContent>
@@ -52,7 +63,7 @@ export function TrainingStudio() {
           <TabsContent value="chat"><ChatTab /></TabsContent>
           <TabsContent value="history"><HistoryTab onNavigate={setActiveTab} /></TabsContent>
           <TabsContent value="data"><DataTab /></TabsContent>
-          <TabsContent value="models"><ModelsTab onNavigate={setActiveTab} /></TabsContent>
+          <TabsContent value="models"><ModelsTab onNavigate={tab=>setActiveTab(agents && tab==='launch' ? 'lab' : tab)} /></TabsContent>
           <TabsContent value="docs"><DocsTab /></TabsContent>
         </Tabs>
       </div>

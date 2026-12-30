@@ -35,6 +35,9 @@ def preflight(config):
         if external:validate_rows(data,config)
         stats = extra_statistics(data,data.statistics(),config) if external else data.statistics()
         check('Demonstrations', 'pass', f'{len(data)} rows; all action/state dimensions and finite values checked')
+        if config.get('online_env'):
+            from backend.services.vla_online import probe
+            check('Online GRPO', 'pass', probe(config))
         if config.get('offline_method', 'bc') != 'bc':
             rewards = [row['reward'] for row in data.rows]
             check(config['offline_method'].upper(), 'warning' if min(rewards)==max(rewards) else 'pass',
@@ -179,7 +182,7 @@ def predict(payload):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--mode', choices=['train', 'preflight', 'predict'], required=True)
+    parser.add_argument('--mode', choices=['train', 'preflight', 'predict', 'demonstrations'], required=True)
     parser.add_argument('--config')
     parser.add_argument('--metrics')
     args = parser.parse_args()
@@ -199,7 +202,11 @@ if __name__ == '__main__':
                     backend = json.loads((Path(payload['model_path']) / 'policy.json').read_text())['config'].get('training_backend')
                 if backend == 'unsloth':
                     import unsloth
-                result = preflight(payload) if args.mode == 'preflight' else predict(payload)
+                if args.mode=='demonstrations':
+                    from backend.services.vla_online import demonstrations
+                    result = demonstrations(payload['root'],payload['environment'],payload['seed'])
+                else:
+                    result = preflight(payload) if args.mode == 'preflight' else predict(payload)
             print(json.dumps(result, allow_nan=False))
     except Exception as exc:
         if args.metrics:

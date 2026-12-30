@@ -32,7 +32,12 @@ def test_collector_timeout_stops_its_owned_process_group(tmp_path):
     with pytest.raises(ValueError,match='time limit'):prepare(c,tmp_path/'out',tmp_path/'metrics.json')
     pid=int((tmp_path/'out/collector-output/child.pid').read_text())
     deadline=time.monotonic()+2
-    while psutil.pid_exists(pid) and time.monotonic()<deadline:
-        if psutil.Process(pid).status()==psutil.STATUS_ZOMBIE:break
+    while True:
+        try:
+            if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+                return
+        except psutil.NoSuchProcess:
+            return  # The child can exit between constructing Process and reading its status.
+        if time.monotonic() >= deadline:
+            pytest.fail(f'Collector child {pid} is still running after the timeout')
         time.sleep(.05)
-    assert not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE

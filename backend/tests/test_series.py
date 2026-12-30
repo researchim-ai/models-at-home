@@ -137,3 +137,84 @@ def test_compare_offline_methods(tmp_path):
         algorithms=algorithms,learning_rates=[.001],seeds=[1],preview=False)
     series.plan(tmp_path,req)
     assert [r['payload']['offline_method'] for r in queue.state(tmp_path)['entries']] == algorithms
+
+
+def graph_request(root):
+    from copy import deepcopy
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parents[2] / 'examples/model-builder/looped-transformer.json'
+    graph = json.loads(example.read_text())
+    short = deepcopy(graph)
+    loop = next(b for b in short['blocks'] if b['type'] == 'loop')
+    loop['params'].update(iterations=2, eval_iterations=2)
+    train, valid = root / 'train.txt', root / 'valid.txt'
+    train.write_text('training')
+    valid.write_text('validation')
+    return SeriesRequest(
+        kind='llm', resource='cpu', algorithms=['blueprint'], seeds=[1, 2],
+        learning_rates=[.001], architectures=[dict(name='Short', blueprint=short)],
+        payload=dict(stage='pretrain', model_type='blueprint', model_blueprint_spec=graph,
+                     tokenizer_path='shared', dataset_path=str(train), val_data_path=str(valid),
+                     seq_len=32, mixed_precision='no'),
+    )
+
+
+def test_graph_pairing_and_report(tmp_path):
+    req = graph_request(tmp_path)
+    preview = series.plan(tmp_path, req)
+    req.preview = False
+    result = series.plan(tmp_path, req)
+    assert result['variants'] == preview['variants']
+    assert result['jobs'] == 4
+    state = queue.state(tmp_path)
+    assert [r['variant']['seed'] for r in state['entries']] == [1, 1, 2, 2]
+    for i, entry in enumerate(state['entries']):
+        assert entry['variant']['baseline'] == (i % 2 == 0)
+        assert not entry['payload']['model_blueprint']
+        assert entry['series_files'] == state['entries'][0]['series_files']
+        entry.update(status='completed', run_id=f'run{i}')
+        path = tmp_path / '.runs' / entry['run_id']
+        path.mkdir(parents=True)
+        metrics = dict(current_val_loss=[2., 1.5, 1., 1.2][i], val_steps_history=[2 if i < 3 else 3])
+        (path / 'metrics.json').write_text(json.dumps(metrics))
+    queue.write(tmp_path, state)
+    report = series.report(tmp_path, result['series_id'])
+    assert len(report['architectures']) == 2
+    assert [r.get('loss_delta') for r in report['rows']] == [None, -.5, None, None]
+    assert report['files']['val_data_path']['path'] == str(tmp_path / 'valid.txt')
+
+
+@pytest.mark.parametrize('bad', ['duplicate', 'same_file', 'context', 'subset', 'size'])
+def test_bad_graph_series_never_enqueued(tmp_path, bad):
+    req = graph_request(tmp_path)
+    req.preview = False
+    if bad == 'duplicate':
+        req.architectures[0].blueprint = req.payload['model_blueprint_spec']
+    elif bad == 'same_file':
+        req.payload['val_data_path'] = req.payload['dataset_path']
+    elif bad == 'context':
+        req.architectures[0].blueprint['max_position_embeddings'] = 16
+    elif bad == 'subset':
+        req.sample_size = 1
+    else:
+        req.seeds = list(range(17))
+    with pytest.raises(ValueError):
+        series.plan(tmp_path, req)
+    assert not queue.state(tmp_path)['entries']
+
+
+def test_graph_changed_dataset_blocks_dispatch(tmp_path, monkeypatch):
+    req = graph_request(tmp_path)
+    req.preview = False
+    series.plan(tmp_path, req)
+    state = queue.state(tmp_path)
+    state['enabled'] = True
+    queue.write(tmp_path, state)
+    (tmp_path / 'valid.txt').write_text('new content')
+    monkeypatch.setattr(queue, 'admission', lambda *args: (True, ''))
+    monkeypatch.setattr(queue, 'adapter', lambda kind: (None, None))
+    queue.tick(tmp_path)
+    entry = queue.state(tmp_path)['entries'][0]
+    assert entry['status'] == 'error'
+    assert 'data changed' in entry['reason']

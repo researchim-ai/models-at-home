@@ -4,6 +4,7 @@ from pathlib import Path
 from backend.paths import atomic_json
 from backend.services.benchmarking.traces import Writer
 from .runtime import SPECS,source,command
+from .requirements import subset, terminal_ids
 
 stopped=False
 
@@ -60,13 +61,29 @@ def trial_rows(raw):
   rows.append({'task_id':r['task_name'],'reward':reward if valid else None,'infrastructure_error':clean(error) if error else None,'valid':valid})
  return rows
 
+def checked_regrade(agent_rows, replay_rows):
+    agents = {row['task_id']:row for row in agent_rows}
+    if (len(agents) != len(agent_rows) or len(agents) != len(replay_rows)
+            or set(agents) != {row['task_id'] for row in replay_rows}):
+        raise ValueError('Agent and regrade task sets differ; score is not authoritative')
+    results = []
+    for row in replay_rows:
+        original = agents[row['task_id']]
+        if not original['valid'] and original.get('infrastructure_error'):
+            row = {**row, 'valid':False, 'reward':None,
+                   'infrastructure_error':{'agent':original['infrastructure_error']}}
+        results.append(row)
+    return results
+
+
 async def harbor_run(c,out,writer):
  from harbor.job import Job
  from harbor.models.job.config import JobConfig
  raw=out/'harness';raw.mkdir(exist_ok=True);seen={}
  env={'OPENAI_API_BASE':c['policy_url'],'OPENAI_API_KEY':os.getenv('MAH_AGENT_POLICY_TOKEN','local-no-key')}
  os.environ.update(env)
- dataset={'name':'terminal-bench/terminal-bench','version':'4.1.0','n_tasks':c['limit'],'task_names':c['task_ids'] or None}
+ if c['benchmark']=='terminal_bench_41':
+  dataset={'name':'terminal-bench/terminal-bench','version':SPECS[c['benchmark']]['version'],'task_names':terminal_ids(c)}
  agent={'name':'terminus-2','model_name':'openai/'+c['policy_model'],'base_url':c['policy_url'],'kwargs':{'max_turns':c['max_steps']},'override_timeout_sec':c['task_timeout_seconds']}
  if c['benchmark']=='swe_pro_v2':
   src=source(c['workspace_root'],'swe');sys.path.insert(0,str(src/'v2/tooling'))
@@ -98,10 +115,12 @@ async def harbor_run(c,out,writer):
   config.update(job_name='regrade',agents=[{'import_path':'patch_replay:PatchReplayAgent','model_name':'replay','skip_model_parsing':True,'kwargs':{'source_job':str(raw/'agent')}}])
   event(writer,c,'trial',sample={'phase':'fresh_sandbox_regrade'})
   await phase(config);rows=trial_rows(raw/'regrade')
-  if {r['task_id'] for r in agent_rows}!={r['task_id'] for r in rows}:raise ValueError('Agent and regrade task sets differ; score is not authoritative')
+  rows=checked_regrade(agent_rows,rows)
+ elif sorted(r['task_id'] for r in rows)!=sorted(dataset['task_names']):
+  raise ValueError('Terminal-Bench trial results differ from the tasks selected at preflight')
  if not rows:raise ValueError('Official Harbor harness wrote no trial results')
  valid=[r['reward'] for r in rows if r['valid']]
- return {'harness_manifests':manifests(raw),'official_stats':clean(json.loads((raw/('regrade' if c['benchmark']=='swe_pro_v2' else 'agent')/'result.json').read_text())).get('stats',{}),'protocol':'Harbor terminus-2' if c['benchmark']=='terminal_bench_41' else 'SWE Pro V2 official HostMiniSwe + fresh PatchReplay','trials':rows,'agent_trials':agent_rows,'metrics':{'trials':len(rows),'valid_trials':len(valid),'infrastructure_errors':len(rows)-len(valid),'resolution_rate':sum(valid)/len(valid) if valid else None},'partial':c['limit'] is not None or bool(c['task_ids']) or len(valid)!=len(rows),'cost_note':'Native harness cost may be zero when local model pricing is unavailable; that is not a measured zero compute cost.','score_note':'Infrastructure failures are unscored. Resolution rate denominator is valid trials; do not compare partial or changed budgets with the official leaderboard.'}
+ return {'harness_manifests':manifests(raw),'official_stats':clean(json.loads((raw/('regrade' if c['benchmark']=='swe_pro_v2' else 'agent')/'result.json').read_text())).get('stats',{}),'protocol':'Harbor terminus-2' if c['benchmark']=='terminal_bench_41' else 'SWE Pro V2 official HostMiniSwe + fresh PatchReplay','trials':rows,'agent_trials':agent_rows,'metrics':{'trials':len(rows),'valid_trials':len(valid),'infrastructure_errors':len(rows)-len(valid),'resolution_rate':sum(valid)/len(valid) if valid else None},'partial':subset(c) or len(valid)!=len(rows),'cost_note':'Native harness cost may be zero when local model pricing is unavailable; that is not a measured zero compute cost.','score_note':'Infrastructure failures are unscored. Resolution rate denominator is valid trials; do not compare partial or changed budgets with the official leaderboard.'}
 
 def tau_run(c,out,writer):
  from .runtime import TAU_SHA
@@ -152,7 +171,7 @@ def tau_run(c,out,writer):
    event(writer,c,'graded',doc_id=value.get('task_id'),sample=value,outcome='pass' if reward==1 else 'fail' if reward is not None else 'error')
  if not rows:raise ValueError('Official tau results contain no simulations')
  valid=[r['reward'] for r in rows if isinstance(r['reward'],(int,float))]
- return {'official_info':official_info,'protocol':'tau-bench 2.0 frozen text manifest','source_commit':TAU_SHA,'trials':rows,'metrics':{'trials':len(rows),'valid_trials':len(valid),'mean_reward':sum(valid)/len(valid) if valid else None},'partial':c['limit'] is not None or c['tau_domain']!='all' or c['language']!='all','score_note':'One trial per task, not pass^k; separate agent and simulated-user models are recorded. Voice is not evaluated.'}
+ return {'official_info':official_info,'protocol':'tau-bench 2.0 frozen text manifest','source_commit':TAU_SHA,'trials':rows,'metrics':{'trials':len(rows),'valid_trials':len(valid),'mean_reward':sum(valid)/len(valid) if valid else None},'partial':subset(c) or len(valid)!=len(rows),'score_note':'One trial per task, not pass^k; separate agent and simulated-user models are recorded. Voice is not evaluated.'}
 
 def arc_run(c,out,writer):
  import arc_agi

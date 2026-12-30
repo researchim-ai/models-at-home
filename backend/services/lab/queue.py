@@ -67,10 +67,14 @@ def enqueue(root,kind,payload,name,priority,memory_gib,resource):
     return row
 
 
-def enqueue_many(root,rows):
+def enqueue_many(root,rows,*,activate=False):
     with lock(root):
         value=state(root)
         if len(value['entries'])+len(rows)>1000:raise ValueError('Queue history has reached 1,000 entries; archive completed entries first')
+        if activate and not value['enabled']:
+            if any(r['status'] in {'queued','dispatching','running'} for r in value['entries']):
+                raise ValueError('The queue is paused with pending work. Resume it in Queue before starting a pipeline.')
+            value['enabled']=True
         value['entries'].extend(rows);write(root,value)
 
 
@@ -135,6 +139,11 @@ def tick(root,closing=lambda:False):
     try:
         cls,start=adapter(claimed['kind']);gpu_ids=claimed['payload'].get('gpu_ids') or [claimed.get('gpu_id',0)]
         if closing():raise ValueError('Backend is shutting down before dispatch')
+        if claimed.get('series_files'):
+            from .series import data_snapshot
+            paths = {key: info['path'] for key, info in claimed['series_files'].items()}
+            if data_snapshot(paths) != claimed['series_files']:
+                raise ValueError('Architecture series data changed since submission. Review files and create a new series.')
         with processes.worker_environment({'CUDA_VISIBLE_DEVICES':'' if claimed['resource']=='cpu' else str(gpu_ids[0])}):
             response=start(cls.model_validate(claimed['payload']))
         identifier=response.get('run_id')
@@ -208,7 +217,7 @@ def change(root,identifier,operation,priority=None):
         elif operation=='archive':
             if row['status'] in ('queued','running','dispatching'):raise ValueError('Stop the task before archiving its queue entry')
             if any(r.get('depends_on')==identifier for r in value['entries']):
-                raise ValueError('Archive dependent benchmarks first')
+                raise ValueError('Archive dependent tasks first')
             archive=folder(root)/'queue-archive.jsonl'
             with archive.open('a',encoding='utf-8') as handle:handle.write(json.dumps(row,ensure_ascii=False)+'\n')
             value['entries'].remove(row)

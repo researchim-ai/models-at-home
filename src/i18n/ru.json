@@ -311,6 +311,7 @@
   "stage.vlm_grpo": "VLM GRPO",
   "nav.worldModels": "World Models",
   "nav.vla": "VLA",
+  "nav.agentTraining": "Обучение агентов",
   "nav.environments": "Среды и данные",
   "nav.diffusion": "Diffusion",
   "nav.selfSupervised": "Self-Supervised",

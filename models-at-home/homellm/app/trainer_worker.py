@@ -360,6 +360,9 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
     
     try:
         # Определяем адаптер для работы с моделью
+        if config.get("model_type") == "blueprint" and config.get("stage") == "pretrain":
+            from accelerate.utils import set_seed
+            set_seed(int(config.get("seed", 42)))
         adapter = resolve_adapter(config)
         logger.info(f"Using adapter: {adapter.__class__.__name__}")
         
@@ -394,8 +397,8 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         eval_every = int(config.get("eval_every", 0) or 0)
         eval_batches = int(config.get("eval_batches", 20) or 20)
         
-        # Держим holdout только если реально используем eval
-        holdout_ratio = val_ratio if (val_ratio > 0.0 and eval_every > 0) else 0.0
+        validation_file = config.get("val_data_path") if stage == "pretrain" and config.get("model_type") == "blueprint" else None
+        holdout_ratio = val_ratio if (not validation_file and val_ratio > 0.0 and eval_every > 0) else 0.0
         
         # Dataset Selection based on Stage
         # ВАЖНО: Шардирование делает accelerate.prepare() через DataLoaderShard/Dispatcher
@@ -511,7 +514,7 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
         # Создаем validation loader если нужно
         val_loader = None
         
-        if holdout_ratio > 0.0:
+        if validation_file or holdout_ratio > 0.0:
             # ВАЖНО: Шардирование делает accelerate.prepare() через DataLoaderShard/Dispatcher
             # Датасет только делает train/val split, но НЕ шардирует между процессами (shard=False)
             if stage == "sft":
@@ -538,12 +541,12 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                 # Используем уже импортированный StreamingTextDataset
                 effective_shard_mode = "dataset" if sharding_mode == "auto" else sharding_mode
                 val_dataset = StreamingTextDataset(
-                    config["data_path"],
+                    validation_file or config["data_path"],
                     tokenizer,
                     seq_len=config["seq_len"],
                     num_replicas=accelerator.num_processes,  # ✅ Явное шардирование
                     rank=accelerator.process_index,  # ✅ Явное шардирование
-                    split="val",
+                    split="train" if validation_file else "val",
                     val_ratio=holdout_ratio,
                     shard=(effective_shard_mode == "dataset"),
                     strict_resume=False,  # val не резюмим строго
@@ -1698,8 +1701,13 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
                     # Validation
                     # ВАЖНО: evaluate() вызывается на всех процессах, т.к. val_loader зашардирован
                     # Каждый процесс видит свою часть val данных, reduce() усредняет результаты
-                    if val_loader is not None and eval_every > 0 and (global_step % eval_every == 0):
+                    if val_loader is not None and (
+                        (eval_every > 0 and global_step % eval_every == 0)
+                        or (validation_file and global_step >= max_train_steps)
+                    ):
                         val_loss = evaluate(val_loader)  # Вызывается на всех процессах
+                        if validation_file and val_loss is None:
+                            raise ValueError("Validation file contains no usable token batches")
                         if accelerator.is_main_process and val_loss is not None:
                             metrics.log_eval(global_step, float(val_loss))
                             logger.info(f"Validation at step {global_step}: val_loss={val_loss:.4f}")

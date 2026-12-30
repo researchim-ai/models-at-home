@@ -31,6 +31,7 @@ function lazyWithReload<T extends ComponentType<unknown>>(
 const Benchmarking = lazy(() => import('@/pages/Benchmarking').then(m => ({default:m.Benchmarking})))
 const ResearchWorkspace = lazy(() => import('@/pages/ResearchWorkspace').then(m => ({default:m.ResearchWorkspace})))
 const Environments = lazyWithReload(() => import('@/pages/Environments').then(m => ({ default: m.Environments })))
+const AgentTraining = lazyWithReload(() => import('@/pages/TrainingStudio').then(m => ({ default: m.AgentTraining })))
 const TrainingStudio = lazyWithReload(() => import('@/pages/TrainingStudio').then((m) => ({ default: m.TrainingStudio })))
 const SelfSupervised = lazyWithReload(() => import('@/pages/SelfSupervised'))
 const DiffusionStudio = lazyWithReload(() => import('@/pages/DiffusionStudio').then(m => ({ default: m.DiffusionStudio })))
@@ -56,6 +57,7 @@ export default function App() {
     <BackendBoot>
       <Routes>
         <Route element={<Layout />}>
+          <Route path="/agent-training" element={<Suspense fallback={<PageFallback />}><AgentTraining /></Suspense>} />
           <Route path="/" element={<Suspense fallback={<PageFallback />}><TrainingStudio /></Suspense>} />
           <Route path="/benchmarking" element={<Suspense fallback={<PageFallback/>}><Benchmarking/></Suspense>}/>
           {(['evaluation','experiments','models','data','jobs','interpretability'] as const).map(view=><Route key={view} path={'/'+view} element={<Suspense fallback={<PageFallback/>}><ResearchWorkspace view={view}/></Suspense>}/>)}

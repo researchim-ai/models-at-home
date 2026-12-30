@@ -48,6 +48,10 @@ def selected_modules(kind, cfg):
         modules += ['backend.services.blueprint_model', 'homellm.models.blocks.recurrent']
     if kind == 'vla':
         modules += ['backend.services.vla_data', 'backend.services.vla_model']
+        if cfg.get('online_env'):
+            modules += ['backend.services.vla_online','backend.services.environments.__init__',
+                        *['backend.services.environments.simulation.'+name for name in
+                          ('__init__','contract','grid','gymnasium','fetch')]]
         if cfg.get('offline_method', 'bc') != 'bc':
             modules.append('backend.services.vla_offline')
         if cfg['architecture'] in ('act', 'smolvla', 'pi0'):
@@ -79,13 +83,19 @@ def selected_modules(kind, cfg):
                 if cfg['grpo_algorithm'] == 'online_dpo':
                     modules.append('backend.services.posttraining.algorithms.dpo')
             modules += [objective_module(cfg['grpo_algorithm']), 'backend.services.trainers.policy',
-                        'backend.services.trainers.evaluation', 'backend.services.trainers.preference', 'backend.services.trainers.profile', 'backend.services.trainers.update']
+                        'backend.services.trainers.evaluation', 'backend.services.trainers.preference', 'backend.services.trainers.profile', 'backend.services.trainers.inspector', 'backend.services.trainers.update']
+            modules += ['backend.services.trainers.curriculum', 'backend.services.environments.online',
+                        'backend.services.trainers.interaction']
             if kind == 'llm':
                 if cfg.get('policy_rollout_gpu') is not None:
-                    modules += ['homellm.training.rl.vllm_worker']
-                modules += ['backend.services.trainers.prefetch', 'backend.services.trainers.interaction', 'backend.services.datasets.text', 'backend.services.rewards.text', spec.implementation]
+                    modules.append({
+                        'vllm':'homellm.training.rl.vllm_worker',
+                        'sglang':'homellm.training.rl.sglang_worker',
+                        'transformers':'homellm.training.rl.transformers_worker',
+                    }[cfg.get('policy_rollout_engine','vllm')])
+                modules += ['backend.services.trainers.transfer', 'backend.services.trainers.rounds', 'backend.services.trainers.prefetch', 'backend.services.datasets.text', 'backend.services.rewards.text', spec.implementation]
             else:
-                modules += ['backend.services.datasets.vision', 'backend.services.rewards.vision',
+                modules += ['backend.services.trainers.frames', 'backend.services.datasets.vision', 'backend.services.rewards.vision',
                             spec.implementation, 'backend.services.vlm_native_trainer']
         return modules + [worker]
     if kind == 'vlm':

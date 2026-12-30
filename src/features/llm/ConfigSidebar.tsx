@@ -1,5 +1,7 @@
+import { RolloutPanel } from './RolloutPanel'
 import { OptimizerControls } from '@/features/training/OptimizerControls'
 import { AdapterControls } from '@/features/training/AdapterControls'
+import { AgentFields } from '@/features/training/AgentFields'
 import { EvaluationFields } from '@/features/training/PolicyEvaluation'
 import { NGUPanel } from '@/features/training/NGUPanel'
 import { PreferencePanel } from '@/features/training/PreferencePanel'
@@ -30,6 +32,7 @@ export function ConfigSidebar() {
   const policy = findPolicy(config.grpo_algorithm)
   const mode = policy?.mode ?? 'rollout'
   const offline = mode === 'pairs' || mode === 'teacher'
+  const graphPretrain = stage==='pretrain' && config.model_type==='blueprint'
   const nativePolicy = stage === 'grpo' && (config.parallel_mode ?? 'single') === 'single' && !(config.fp16_pure && config.mixed_precision === 'fp16')
 
   const stageOptions = [
@@ -553,26 +556,21 @@ export function ConfigSidebar() {
               ? <NGUPanel settings={config} change={updateConfig} groupSize={config.grpo_group_size ?? 8}
                   maxTokens={config.grpo_max_new_tokens ?? 1024} />
               : <PreferencePanel policy={policy} settings={config} change={updateConfig} />}
-            {nativePolicy && policy?.prefetch && (gpuData?.gpus.length ?? 0) > 1 &&
-              <details className="space-y-2 rounded-md border p-3 text-xs">
-                <summary className="cursor-pointer">vLLM · {russian?'асинхронная генерация (эксперимент)':'async rollout (experimental)'}</summary>
-                <p>{russian
-                  ? 'Для Linux с установленным vLLM. Выберите Transformers, LoRA до 64, AMP и отключите LOOKUP и лимит токенов. На второй GPU должна помещаться базовая модель.'
-                  : 'Requires Linux with vLLM installed, Transformers, LoRA rank ≤64, AMP, no LOOKUP or token cap. The base model must fit on the second GPU.'}</p>
-                <Select aria-label="vLLM GPU" value={config.policy_rollout_gpu == null ? '' : config.gpu_ids?.[0] + '/' + config.policy_rollout_gpu}
-                  disabled={!!(config.peft_variant && config.peft_variant!=='lora') || config.training_backend !== 'models-at-home' || tuningMethod !== 'lora' ||
-                    !!config.fp16_pure || config.mixed_precision === 'no' || (config.lora_r ?? 0) > 64 ||
-                    (config.policy_turns ?? 1) > 1 || !!config.policy_token_budget}
-                  options={[{value:'',label:russian?'Отключено':'Off'}, ...(gpuData?.gpus ?? []).flatMap(train =>
-                    (gpuData?.gpus ?? []).filter(g=>g.id!==train.id).map(g=>({
-                      value:train.id+'/'+g.id, label:(russian?'Обучение':'Training')+' GPU '+train.id+' · vLLM GPU '+g.id,
-                    })))]}
-                  onChange={event=>{
-                    const [train,rollout] = event.target.value.split('/').map(Number)
-                    updateConfig(event.target.value ? {gpu_ids:[train],policy_rollout_gpu:rollout} : {policy_rollout_gpu:undefined})
-                  }}/>
-              </details>}
+            {nativePolicy && policy?.prefetch && ((gpuData?.gpus?.length ?? 0)>1 || config.policy_rollout_gpu!=null) &&
+              <RolloutPanel gpus={gpuData?.gpus??[]}/>}
+            {nativePolicy && config.grpo_algorithm === 'grpo' && config.training_backend === 'models-at-home' &&
+              !config.fp16_pure && (config.policy_rollout_gpu == null || config.policy_rollout_engine === 'transformers') &&
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" className="mt-0.5" checked={config.policy_deterministic ?? false}
+                  onChange={event => updateConfig({policy_deterministic: event.target.checked})}/>
+                <span>{russian ? 'Строгая воспроизводимость PyTorch' : 'Strict PyTorch determinism'}
+                  <span className="mt-1 block text-muted-foreground">{russian
+                    ? 'Для сравнения с запуском из чекпойнта на том же оборудовании. Может снизить скорость. Если операция не поддерживается, обучение остановится.'
+                    : 'Compare a resumed run on the same hardware. Training can slow down and stops on unsupported operations.'}</span>
+                </span>
+              </label>}
             {nativePolicy && policy?.lookup && <>
+              {config.grpo_algorithm === 'grpo' && <AgentFields settings={config} change={updateConfig}/>}
               <Slider label={russian ? 'Ходы с инструментами · 1 выключает' : 'Tool turns · 1 disables tools'}
                 value={config.policy_turns ?? 1} min={1} max={32} step={1}
                 onValueChange={policy_turns => updateConfig({policy_turns})}/>
@@ -594,7 +592,7 @@ export function ConfigSidebar() {
               onValueChange={(v) => updateConfig({ grpo_group_size: v })}
               min={nativePolicy ? 2 : 8} max={32} step={1}
             />
-            {mode === 'rollout' && nativePolicy && <ScoringBatch value={config.grpo_scoring_batch_size ?? 1}
+            {mode === 'rollout' && nativePolicy && (!config.policy_auto_scoring || config.policy_deterministic) && <ScoringBatch value={config.grpo_scoring_batch_size ?? 1}
               onChange={size => updateConfig({ grpo_scoring_batch_size: size })} />}
             {mode === 'rollout' && <Slider
               label="Prompt batch size"
@@ -710,12 +708,13 @@ export function ConfigSidebar() {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={!nativePolicy && (config.liger_fused_ce ?? true)}
-              disabled={nativePolicy || !(config.liger_kernel ?? true)}
+              checked={!graphPretrain && !nativePolicy && (config.liger_fused_ce ?? true)}
+              disabled={graphPretrain || nativePolicy || !(config.liger_kernel ?? true)}
               onChange={(e) => updateConfig({ liger_fused_ce: e.target.checked })}
               className="rounded disabled:opacity-40"
             />
             {t('precision.liger_fused_ce')}
+            {graphPretrain&&<span className="text-xs text-muted-foreground">{russian?'Граф рассчитывает собственный loss.':'The graph computes its own loss.'}</span>}
           </label>
         </div>
 

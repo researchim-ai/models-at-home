@@ -5,6 +5,12 @@ import os
 
 def prepare_worker(config, *, return_logits=False):
     if config.get('training_backend') == 'unsloth':
+        if config.get('stage')=='vlm_grpo' and (
+            config.get('policy_auto_scoring') or config.get('grpo_scoring_batch_size',1)>1
+        ):
+            # Unsloth 2026.11.12 + Qwen3-VL BF16: compiled batch scoring can differ after
+            # restart even with identical actions and RNG. Keep adapter and vision patches.
+            os.environ.setdefault('UNSLOTH_COMPILE_DISABLE','1')
         if return_logits:
             os.environ['UNSLOTH_RETURN_LOGITS'] = '1'
         import_module('unsloth')

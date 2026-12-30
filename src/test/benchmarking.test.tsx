@@ -55,3 +55,18 @@ it('keeps external frontier evaluations separate from selectable public benchmar
  expect(screen.queryByLabelText('Benchmark Terminal-Bench 4.1')).not.toBeInTheDocument()
  expect(screen.getByRole('link',{name:/Official source/})).toHaveAttribute('href','https://www.tbench.ai/')
 })
+
+it('removes gated benchmarks only on request and rechecks the remaining set', async()=>{
+  await prepare()
+  fireEvent.click(screen.getByLabelText('Benchmark MMLU'))
+  vi.mocked(api.benchmarkPreflight).mockResolvedValueOnce({...preflight, ready:false,
+    restricted_tasks:['mmlu'], protocol_issues:['Access denied']})
+  fireEvent.click(screen.getByRole('button',{name:'Check readiness'}))
+  fireEvent.click(await screen.findByRole('button',{name:/Remove tasks without access/}))
+  expect(screen.getByLabelText('Benchmark MMLU')).not.toBeChecked()
+  expect(screen.getByLabelText('Benchmark ARC Easy')).toBeChecked()
+  expect(screen.getByRole('button',{name:'Run benchmarks'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:'Check readiness'}))
+  await screen.findByText('Preliminary checks passed')
+  expect(api.benchmarkPreflight).toHaveBeenLastCalledWith(expect.objectContaining({tasks:['arc_easy']}))
+})

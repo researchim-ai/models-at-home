@@ -115,3 +115,25 @@ it('warns when comparison protocol or spent tokens differ', async () => {
   expect(screen.getByText(/Scores may not be comparable/)).toBeVisible()
   expect(screen.getByText(/Token counts differ/)).toBeVisible()
 })
+
+it('pairs validation rows only for a matching protocol and filters regressions', async () => {
+  await i18n.changeLanguage('en')
+  const history = [{step:3,count:2,passed:1,threshold:.5,tokens:2,seconds:1,reward:.5}]
+  const a = {protocol:'same',history,latest_cases:[
+    {task:'Warehouse',reward:1,passed:true,tokens:20},
+    {task:'Inventory',reward:0,passed:false,tokens:7},
+  ]}
+  const b = {protocol:'other',history,latest_cases:[
+    {task:'Warehouse',reward:0,passed:false,tokens:22,tools:['ACT-'],eligible:false,answered:true},
+    {task:'Inventory',reward:1,passed:true,tokens:30},
+  ]}
+  const view = render(<ComparisonResults a={a} b={b}/>)
+  expect(screen.queryByText(/By example/)).not.toBeInTheDocument()
+  view.rerender(<ComparisonResults a={a} b={{...b,protocol:'same'}}/>)
+  fireEvent.click(screen.getByText('By example · B only 1 · A only 1'))
+  fireEvent.change(await screen.findByLabelText('Outcome'),{target:{value:'lost'}})
+  expect(screen.getByText('#1 Warehouse')).toBeVisible()
+  expect(screen.queryByText('#2 Inventory')).not.toBeInTheDocument()
+  expect(screen.getByText(/ACT ×/)).toBeVisible()
+  expect(screen.getByText(/Required actions missing/)).toBeVisible()
+})

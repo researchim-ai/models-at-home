@@ -23,6 +23,7 @@ def main():
     parser.add_argument('--stage', choices=['vlm_sft', 'vlm_pretrain', 'vlm_grpo'], default='vlm_sft')
     parser.add_argument('--family', choices=['qwen3_vl', 'qwen3_5'], default='qwen3_vl')
     parser.add_argument('--backend', choices=['transformers', 'unsloth'], default='transformers')
+    parser.add_argument('--auto-scoring',action='store_true')
     parser.add_argument('--scoring-batch', type=int, choices=range(1, 5), default=1)
     parser.add_argument('--policy-params', type=json.loads, default={}, help='Method parameters as a JSON object')
     parser.add_argument('--algorithm', choices=tuple(REGISTRY), default='grpo')
@@ -35,11 +36,17 @@ def main():
     parser.add_argument('--precision', choices=['no', 'bf16', 'fp16'])
     parser.add_argument('--preflight-only', action='store_true')
     parser.add_argument('--verify-controls', action='store_true', help='Exercise best export and deterministic patience stop')
+    parser.add_argument('--state-frames', action='store_true', help='Force a branching ACT episode and verify a real visual optimizer step')
+    parser.add_argument('--agent', action='store_true', help='Exercise multi-turn VLM GRPO with optional LOOKUP and adaptive sampling')
     parser.add_argument('--holdout', action='store_true', help='Check one held-out greedy generation before and after each update')
     parser.add_argument('--verify-notebook', action='store_true', help='Also execute the exported policy notebook')
     parser.add_argument('--variant',choices=['lora','rslora','dora','loraplus','adalora'],default='lora')
     parser.add_argument('--all-linear',action='store_true',help='Use the default Studio target selection')
     args = parser.parse_args()
+    if args.state_frames:
+        if args.model_path or args.stage != 'vlm_grpo' or args.algorithm != 'grpo' or args.verify_notebook:
+            parser.error('--state-frames requires tiny native vlm_grpo/grpo')
+        args.agent = True
     if args.verify_controls:
         args.holdout = True
         if not args.stage.endswith('grpo') or getattr(args, 'verify_resume', False):
@@ -81,6 +88,8 @@ def main():
         template = template.replace('<image> ', '<|vision_start|><|image_pad|><|vision_end|> ')
         tokenizer.chat_template = template
         tokenizer = Qwen2TokenizerFast(tokenizer_object=tokenizer.backend_tokenizer, unk_token='[UNK]', pad_token='[PAD]', eos_token='[EOS]', bos_token='[BOS]', chat_template=template)
+        if args.state_frames:
+            tokenizer.add_tokens(['ACT open','red','blue','yellow','green','triangle','square','circle'])
         if REGISTRY[args.algorithm].mode in ('pairs', 'teacher'):
             # Keep toy words intact when reloading the processor as Qwen byte-level BPE.
             tokenizer.add_tokens(['red', 'square', 'blue'])
@@ -123,8 +132,20 @@ def main():
             targets = {'chosen': 'red', 'rejected': 'blue square'}
         elif mode == 'teacher':
             targets = {'teacher_response': 'red'}
-        data.write_text((json.dumps({'image': 'red.png', 'question': 'what color ?', **targets}) + '\n') * 8)
+        if args.agent:
+            if args.stage != 'vlm_grpo' or args.algorithm != 'grpo':
+                parser.error('--agent requires --stage vlm_grpo --algorithm grpo')
+            targets.update(policy_tools=['LOOKUP'],lookup={'color':'red'})
+            data.write_text(''.join(json.dumps(dict(image='red.png', question='what color ?',
+                task_name=task, **targets)) + '\n' for task in ['color-a','color-b']*4))
+        else:
+            data.write_text((json.dumps({'image': 'red.png', 'question': 'what color ?', **targets}) + '\n') * 8)
         client = TestClient(app)
+        if args.state_frames:
+            generated = client.post('/api/vlm/visual-tasks', json=dict(seed=42,count=8,validation=2))
+            assert generated.status_code==200,generated.text
+            data = Path(generated.json()['train'])
+            expected = json.loads(data.read_text().splitlines()[0])['answer']
         def completed(run_id):
             run = root / '.runs' / run_id
             deadline = time.monotonic() + 600
@@ -144,10 +165,16 @@ def main():
                 'warmup_steps': 0, 'seq_len': 512, 'save_every': 1, 'log_every': 1,
                 'mixed_precision': 'bf16' if args.backend == 'unsloth' or args.method == 'qlora' else 'no', 'gpu_ids': [args.gpu_id],
                 'training_backend': args.backend, 'grpo_algorithm': args.algorithm, 'policy_params': args.policy_params,
+                'policy_auto_scoring': args.auto_scoring,
                 'grpo_scoring_batch_size': args.scoring_batch,
                 'grpo_group_size': 8, 'grpo_max_new_tokens': 8, 'grpo_reward_fn': args.reward_fn, 'grpo_kl_weight': 0.04,
                 'optimizer': args.optimizer, 'galore_rank': 4, 'tuning_method': args.method, 'use_lora': args.method != 'full', 'lora_r': 2, 'lora_alpha': 4,
                 'lora_target_modules': ['q_proj', 'v_proj'], 'gradient_checkpointing': True, 'use_flash_attention': False}
+            if args.agent:
+                settings.update(policy_turns=3, policy_curriculum=True, policy_record_observations=True)
+            if args.state_frames:
+                settings.update(grpo_max_new_tokens=96,grpo_group_size=2,grpo_reward_fn='exact_match',
+                                val_data_path=generated.json()['validation'],policy_eval_limit=2)
             if args.all_linear:
                 settings['lora_target_modules']=[]
             settings.update(peft_variant=args.variant,adalora_target_r=1)
@@ -180,6 +207,39 @@ def main():
             assert preflight.json()['datasets'][0]['valid_rows'] == 8
             assert not list((root / '.runs').glob('*/config.json')), 'Preflight launched a training worker'
             print('PASS processor-only preflight: images, CUDA, masks and targets before training', flush=True)
+            if args.state_frames:
+                from backend.services.vlm_native_trainer import NativeVLMTrainer
+                from homellm.training.vlm_common import MetricsLogger
+                from unittest.mock import patch
+                cfg = vlm.VLMTrainingRequest(**settings).model_dump()
+                vlm._normalize_and_validate_vlm_config(cfg)
+                cfg.update(output_dir=str(root/'out'),ui_run_dir=str(root))
+                trainer = NativeVLMTrainer(cfg, MetricsLogger(root/'metrics.json'))
+                original = trainer.model.generate
+                tokens = trainer.processor.tokenizer
+                seen = []
+                class Force:
+                    def __call__(self, input_ids, scores):
+                        scores.fill_(-float('inf'))
+                        offset = input_ids.shape[1]-seen[-1][0]
+                        words = ['ACT open',expected] if len(seen)==1 else [expected]
+                        for i,word in enumerate(words):
+                            scores[i,tokens.eos_token_id if offset else tokens.convert_tokens_to_ids(word)] = 0
+                        return scores
+                def generate(**kwargs):
+                    seen.append((kwargs['input_ids'].size(1), len(kwargs['image_grid_thw'])))
+                    return original(**kwargs,logits_processor=[Force()])
+                with patch.object(trainer.model,'generate',generate):
+                    added, scores = trainer._collect()
+                assert added and scores.tolist()==[1,0], (scores,seen)
+                assert [n for _,n in seen]==[1,2], seen
+                good,bad = trainer.buffer.items
+                assert len(good.vision_frames)==1 and not bad.vision_frames
+                assert good.action_mask.sum()==4 and good.action_mask.numel()>20
+                loss,kl,norm,_ = trainer._update()
+                assert math.isfinite(loss) and norm>0
+                print('PASS two-frame VLM GRPO, constrained generation, images per turn, rewards, gradient',seen,scores,norm)
+                return
             if args.verify_notebook:
                 from smoke_pipeline_notebook import verify_notebook
                 settings.setdefault('grpo_algorithm', args.algorithm)
@@ -202,6 +262,14 @@ def main():
                 if args.reward_lab:
                     assert [t['id'] for t in first['config']['grpo_reward_recipe']['terms']] == ['contains', 'regex', 'repetition']
                 stats = json.loads((root / '.runs' / run_id / 'metrics.json').read_text())
+                if args.auto_scoring and REGISTRY[args.algorithm].mode=='rollout':
+                    assert 1<=stats['policy_autotune']['limit']<=4
+                    print('PASS auto scoring',stats['policy_autotune'],flush=True)
+                if mode == 'rollout' and os.getenv('MAH_POLICY_INSPECTOR') != '0':
+                    trace=client.get(f'/api/training/runs/{run_id}/policy-steps').json()['snapshot']
+                    assert trace['step']==stats['current_step'] and trace['rows'] and trace['tokens']>0
+                    assert trace['algorithm']==args.algorithm and 'pixel_values' not in json.dumps(trace)
+                    print('PASS VLM policy inspector', flush=True)
                 if args.holdout:
                     report = stats['policy_stats']
                     assert [entry['step'] for entry in report['history']] == [0, 1, 2]
@@ -209,6 +277,9 @@ def main():
                     assert first['config']['seed'] == args.seed
                     assert all(entry['tasks'][0]['name'] == 'color' for entry in report['history'])
                     assert report['groups'] == stats['generated_groups']
+                    if args.agent:
+                        assert set(report['curriculum']) == {'color-a','color-b'}
+                        assert sum(x['groups'] for x in report['curriculum'].values()) == report['groups']
                     if args.verify_controls:
                         assert stats['stop_reason'] == 'early_stopping'
                         assert report['tokens'] <= report['budget'] == 2048

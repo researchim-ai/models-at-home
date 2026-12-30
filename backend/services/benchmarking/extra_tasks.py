@@ -118,10 +118,9 @@ def stream_lcb(c,revision):
 
 def math500(lm,c,kwargs,output,cancelled):
     from datasets import load_dataset
-    from huggingface_hub import HfApi
     if version('math-verify')!='0.9.0':raise ValueError('Install Math-Verify 0.9.0 with the compatible ANTLR 4.9.3 runtime')
     from math_verify import parse,verify
-    revision=HfApi().dataset_info('HuggingFaceH4/MATH-500').sha
+    revision='6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be'  # Reproducible, including cached offline runs.
     data=load_dataset('HuggingFaceH4/MATH-500',split='test',revision=revision)
     records=[]
     for index,row in enumerate(data):
