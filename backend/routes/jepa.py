@@ -160,7 +160,9 @@ def stop(key: str):
 
 @router.post('/notebook')
 def notebook(req: Recipe, lang: Literal['ru','en'] = 'ru'):
+    from backend.services.pipeline_notebook.environment import environment, setup
     cfg = req.settings()
+    lock = environment('jepa', cfg)
     info = METHODS[req.method]
     cells = []
 
@@ -172,6 +174,8 @@ def notebook(req: Recipe, lang: Literal['ru','en'] = 'ru'):
 
     cell(f"# [{info['name']}]({info['paper']})\n\n{info[lang]}\n\n{info['formula']}\n\n"
          "Compact ViT · RGB 64×64 · 64D. Python 3.11+, torch, numpy, Pillow, safetensors, scipy.", 'markdown')
+    cell('Use INSTALL_DEPENDENCIES=True only in a clean kernel to install the pinned packages. Restart afterwards. Run All trains the encoder.', 'markdown')
+    cell(setup(lock, True))
     cell('config = ' + repr(cfg) + '\n# GPU indices are local to this kernel.\n'
          'if config["device"] == "cuda": config["device"] = f"cuda:{config[\'gpu\']}"')
     for source in ('model.py', 'runtime.py'):
@@ -185,6 +189,7 @@ def notebook(req: Recipe, lang: Literal['ru','en'] = 'ru'):
          "    sample = decode(samples(config)[0], config['frames'])\n"
          "    print(restored(sample[None]).shape)")
     return dict(nbformat=4, nbformat_minor=5, cells=cells, metadata=dict(
+        studio=dict(environment=lock,kind='jepa',run_all=True),
         kernelspec=dict(display_name='Python 3', language='python', name='python3')))
 
 

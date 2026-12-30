@@ -160,7 +160,7 @@ def run_unsloth_sft(
             ],
             bias="none",
             use_gradient_checkpointing="unsloth" if config.get('grad_checkpoint', True) else False,
-            random_state=42,
+            random_state=int(config.get("seed", 42)),
             max_seq_length=max_seq_length,
         )
     
@@ -349,7 +349,7 @@ def run_unsloth_sft(
         bf16=mixed_precision == "bf16" and is_bfloat16_supported(),
         fp16=mixed_precision == "fp16",
         optim={'adamw': 'adamw_torch', 'adamw_8bit': 'adamw_8bit'}[config.get('optimizer', 'adamw')],
-        seed=42,
+        seed=int(config.get("seed", 42)),
         max_grad_norm=config.get("max_grad_norm", 1.0),
         adam_beta1=config.get('betas', (0.9, 0.95))[0],
         adam_beta2=config.get('betas', (0.9, 0.95))[1],

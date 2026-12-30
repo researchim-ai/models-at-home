@@ -23,7 +23,7 @@ def simulator(cfg):
     return Gym({'env_id': name, 'image_size': cfg['image_size']})
 
 
-def demonstrations(root, name, seed):
+def demonstrations(root, name, seed, *, episodes=None):
     from backend.services.environments.collector import collect
 
     if name not in INSTRUCTIONS:
@@ -35,7 +35,7 @@ def demonstrations(root, name, seed):
     config = dict(
         adapter='grid' if grid else 'gymnasium',
         env_id=name,
-        episodes=12 if grid else 4,
+        episodes=episodes if episodes is not None else (12 if grid else 4),
         max_steps=12 if grid else 32,
         policy='expert',
         instruction=INSTRUCTIONS[name],
@@ -203,6 +203,11 @@ def evaluate(env, model, cfg, stats, device, step, metrics):
         success=sum(t.success for t in tests) / len(tests),
         mean_return=sum(t.total for t in tests) / len(tests),
     )
+    if cfg.get('compare_initial'):
+        row['episodes'] = [
+            dict(seed=(cfg['seed'] + 2**31 + i) % 2**32, success=e.success, total=e.total, steps=len(e.frames))
+            for i, e in enumerate(tests)
+        ]
     history = metrics.metrics.get('online_evaluation', [])
     records = [r for r in history if r['step'] != step] + [row]
     metrics.update(online_evaluation=records[:1] + records[1:][-99:])

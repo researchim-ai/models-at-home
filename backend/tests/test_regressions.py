@@ -6,7 +6,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException, WebSocketDisconnect
+from fastapi import HTTPException
 
 from backend.paths import safe_child, atomic_json
 from backend.routes import training, datasets, study, notebooks, vlm, chat
@@ -154,7 +154,7 @@ def test_process_manager_stops_owned_worker(workspace):
             proc.kill()
 
 
-def test_metrics_send_final_status_at_same_step(workspace, monkeypatch):
+def test_metrics_send_final_status_at_same_step(workspace):
     run = workspace / ".runs" / "metric-run"
     run.mkdir()
     atomic_json(run / "metrics.json", {"step": 1, "loss": 0.5, "status": "running"})
@@ -165,14 +165,26 @@ def test_metrics_send_final_status_at_same_step(workspace, monkeypatch):
         async def accept(self, **kwargs): pass
         async def close(self, **kwargs): pass
         async def send_json(self, value): sent.append(value)
-    async def tick(_):
-        if len(sent) == 1:
-            atomic_json(run / "metrics.json", {"step": 1, "loss": 0.5, "status": "completed"})
-        else:
-            raise WebSocketDisconnect()
-    monkeypatch.setattr(ws.asyncio, "sleep", tick)
+        async def receive(self):
+            if len(sent) == 1:
+                atomic_json(run / "metrics.json", {"step": 1, "loss": 0.5, "status": "completed"})
+                raise asyncio.TimeoutError
+            return {"type": "websocket.disconnect"}
     asyncio.run(ws.metrics_ws(Socket(), "metric-run"))
     assert [m["status"] for m in sent] == ["running", "completed"]
+
+
+def test_idle_metrics_disconnect_without_worker_updates(workspace):
+    class Socket:
+        headers = {}
+        url = SimpleNamespace(scheme="ws", netloc="localhost")
+        async def accept(self, **kwargs): pass
+        async def receive(self): return {"type": "websocket.disconnect"}
+
+    async def disconnect():
+        await asyncio.wait_for(ws.metrics_ws(Socket(), "idle"), timeout=0.5)
+
+    asyncio.run(disconnect())
 
 
 def test_jupyter_probe_uses_configured_port(monkeypatch):

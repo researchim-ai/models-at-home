@@ -60,6 +60,7 @@ def history(raw: dict, limit: int = 500) -> list[dict]:
         return []
     points = {}
     columns = {'loss': 'loss_history', 'learning_rate': 'lr_history', 'reward': 'reward_history',
+               'reward_std': 'reward_std_history',
                'kl_divergence': 'kl_history', 'grad_norm': 'grad_norm_history', 'val_loss': 'val_loss_history'}
     for index in range(max(0, len(steps) - limit), len(steps)):
         step = _number(steps[index])

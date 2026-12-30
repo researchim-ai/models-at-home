@@ -30,7 +30,7 @@ def verify_notebook(client, root, kind, settings):
         profile = metrics['training_profile']
         assert profile['steps'] == settings['max_steps']
         assert all(profile['mean']['phases_ms'][phase] > 0 for phase in ('prepare', 'gradients', 'optimizer'))
-    if settings['stage'] in ('sft', 'vlm_sft', 'pretrain', 'continual_pretrain', 'vlm_pretrain'):
+    if notebook['metadata']['studio']['stage'] in ('sft', 'vlm_sft', 'pretrain', 'continual_pretrain', 'vlm_pretrain'):
         assert metrics['loss_history']
         cfg = json.loads((path.parent/'config.json').read_text())
         assert cfg.get('peft_variant','lora') == settings.get('peft_variant','lora')

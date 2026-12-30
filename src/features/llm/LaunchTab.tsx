@@ -41,8 +41,10 @@ function MemoryEstimatorCard() {
         Math.max(1, (config.gpu_ids as number[] | undefined)?.length ?? 1),
       )
       if (version !== requestVersion.current) return
-      setResult(r)
-      if ('error' in r) setError(r.error as string)
+      if (r.error || r.method==='error' || Number(r.total_gb ?? r.vram_gb ?? 0)<=0) {
+        setResult(null)
+        setError(String(r.error || r.notes || (ru?'Нет оценки':'Estimate unavailable')))
+      } else setResult(r)
     } catch (e: unknown) {
       if (version === requestVersion.current) setError(String(e))
     } finally {
@@ -50,79 +52,48 @@ function MemoryEstimatorCard() {
     }
   }
 
-  const fmtGB = (v: number | undefined) =>
-    typeof v === 'number' ? `${v.toFixed(2)} GB` : '—'
+  const ru = useTranslation().i18n.language.startsWith('ru')
+  const fmt = (v: unknown) => typeof v === 'number' ? v.toFixed(2)+' GiB' : '—'
+  const detail = result?.detail ?? {}
+  const rl = result?.method === 'estimate_grpo'
+  const fields = result ? [
+    ['VRAM',fmt(result.total_gb ?? result.vram_gb)],
+    [ru?'Параметры':'Parameters', result.params_b ? result.params_b.toFixed(2)+'B' : formatNumber(result.params ?? result.total_params ?? 0)],
+    [rl ? (ru?'Постоянная память':'Static memory') : (ru?'Веса':'Weights'),fmt(detail.weights_gb ?? result.weights_gb)],
+    rl ? ['KV cache', fmt(detail.kv_cache_gb)] : [ru?'Градиенты':'Gradients',fmt(detail.grads_gb ?? result.grads_gb)],
+    rl ? [ru?'Пик':'Peak phase',detail.peak_phase] : [ru?'Оптимизатор':'Optimizer',fmt(detail.optim_state_gb ?? result.optim_gb)],
+    [ru?'Активации':'Activations',fmt(detail.train_act_gb ?? result.act_gb ?? result.activations_gb)],
+    [ru?'Резерв':'Buffer',fmt(result.buf_gb ?? result.buffer_gb)],
+    [rl ? (ru?'Режим':'Mode') : (ru?'Архитектура':'Architecture'),detail.mode ?? detail.architecture ?? result.architecture ?? '—'],
+  ] : []
 
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <div>
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Gauge className="h-4 w-4" />
-            VRAM Memory Estimator
-          </CardTitle>
-          <CardDescription>Приблизительная оценка для выбранной конфигурации</CardDescription>
-        </div>
-        <Button size="sm" variant="outline" onClick={handleEstimate} disabled={loading || config.model_type === 'blueprint'}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Estimate
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {config.model_type === 'blueprint' && (
-          <p className="text-xs text-muted-foreground">Оценка VRAM для произвольного графа пока недоступна.</p>
-        )}
-        {error && <div className="text-xs text-destructive mb-2">{error}</div>}
-        {!result && !loading && (
-          <p className="text-xs text-muted-foreground">Нажми Estimate чтобы посчитать</p>
-        )}
-        {result && (
-          <div className="grid grid-cols-4 gap-3 text-sm">
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Total VRAM</div>
-              <div className="font-mono font-bold text-lg">
-                {fmtGB((result.total_gb ?? result.vram_gb) as number)}
-              </div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Parameters</div>
-              <div className="font-mono font-bold text-lg">
-                {result.params_b
-                  ? `${(result.params_b as number).toFixed(2)}B`
-                  : result.total_params
-                  ? formatNumber(result.total_params as number)
-                  : '—'}
-              </div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Weights</div>
-              <div className="font-mono">{fmtGB(result.weights_gb as number)}</div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Gradients</div>
-              <div className="font-mono">{fmtGB(result.grads_gb as number)}</div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Optimizer</div>
-              <div className="font-mono">{fmtGB(result.optim_gb as number)}</div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Activations</div>
-              <div className="font-mono">{fmtGB(result.activations_gb as number)}</div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Buffer</div>
-              <div className="font-mono">{fmtGB(result.buffer_gb as number)}</div>
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3">
-              <div className="text-xs text-muted-foreground">Arch</div>
-              <div className="font-mono text-xs">{(result.architecture as string) ?? '—'}</div>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
+  return <Card>
+    <CardHeader className="flex-row items-center justify-between">
+      <div>
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Gauge className="h-4 w-4" />{ru?'Оценка видеопамяти':'VRAM estimate'}
+        </CardTitle>
+        <CardDescription>{config.stage!=='grpo' && config.use_lora
+          ? (ru?'Для сравнения показана оценка полного обучения без экономии от адаптеров.':'Full training estimate, excluding adapter savings.')
+          : (ru?'Примерный расход памяти на устройство.':'Estimated memory per device.')}</CardDescription>
+      </div>
+      <Button variant="outline" size="sm" onClick={handleEstimate} disabled={loading || config.model_type==='blueprint'}>
+        <RefreshCw size={14} className={loading?'animate-spin':''}/>{ru?'Рассчитать':'Estimate'}
+      </Button>
+    </CardHeader>
+    <CardContent>
+      {config.model_type==='blueprint' && <p className="text-xs text-muted-foreground">
+        {ru?'Для произвольного графа оценка пока недоступна.':'Estimates are unavailable for custom graphs.'}
+      </p>}
+      {error && <div role="alert" className="text-xs text-destructive">{error}</div>}
+      {result && <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 text-sm">
+        {fields.map(([name,value])=><div key={name} className="rounded-lg bg-muted/50 p-3">
+          <div className="text-xs text-muted-foreground">{name}</div>
+          <div className="font-mono">{value}</div>
+        </div>)}
+      </div>}
+    </CardContent>
+  </Card>
 }
 
 function ReadinessRow({ ok, label, value }: { ok: boolean; label: string; value: string }) {

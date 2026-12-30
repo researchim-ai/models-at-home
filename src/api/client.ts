@@ -3,6 +3,7 @@ import { jepaApi } from './endpoints/jepa'
 import { selectionApi } from './endpoints/selection'
 import { systemApi } from './endpoints/system'
 import { trainingApi } from './endpoints/training'
+import { workflowApi } from './endpoints/workflows'
 import { pipelinesApi } from './endpoints/pipelines'
 import { modelsApi } from './endpoints/models'
 import { datasetsApi } from './endpoints/datasets'
@@ -26,6 +27,7 @@ export const api = {
   ...systemApi,
   ...trainingApi,
   ...pipelinesApi,
+  ...workflowApi,
   ...selectionApi,
   ...modelsApi,
   ...datasetsApi,

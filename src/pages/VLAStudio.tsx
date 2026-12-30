@@ -15,7 +15,8 @@ import { Link } from 'react-router-dom'
 import { WorkspaceIntro } from '@/components/layout/WorkspaceIntro'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bot } from 'lucide-react'
+import {ActionPipeline, initialActionWorkflow} from '@/features/vla/ActionPipeline'
+import { Bot, Workflow, FlaskConical } from 'lucide-react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { api } from '@/api/client'
 import type { VLAPreflightReport } from '@/api/types'
@@ -33,7 +34,11 @@ import { RobotData } from '@/features/vla/RobotData'
 import { ActionPreview } from '@/features/vla/ActionPreview'
 
 export function VLAStudio() {
-  const {t}=useTranslation()
+  const {t,i18n}=useTranslation()
+  const ru=i18n.language.startsWith('ru')
+  const [pipeline,setPipeline]=useState(false)
+  const [draft,setDraft]=useState(initialActionWorkflow)
+  const [selectedPipeline,selectPipeline]=useState('')
   const handoff=useLabStore(state=>state.handoffs.vla)
   const [config, setConfig] = useState(()=>({ ...initial, ...presets.robotics,vision_component:handoff?.profile.vision_component??null,...(handoff?{
     research_diagnostics:true,architecture:'blueprint_vla',training_backend:'transformers',tuning_method:'full',device:'auto',mixed_precision:'no',model_blueprint_spec:handoff.blueprint,source_blueprint_spec:handoff.blueprint,model_blueprint:handoff.path,
@@ -142,6 +147,16 @@ export function VLAStudio() {
   const exportPath = current?.status === 'completed' && selectedRun?.process_running !== true
     ? current.final_model_dir ?? selectedRun?.final_model_path ?? '' : ''
 
+  const modes=!handoff && <div className="quick-modes" role="group" aria-label={ru?'Режим работы':'Workspace mode'}>
+    <button type="button" aria-pressed={pipeline} onClick={()=>setPipeline(true)}><Workflow size={15}/>{ru?'Пайплайн':'Pipeline'}</button>
+    <button type="button" aria-pressed={!pipeline} onClick={()=>setPipeline(false)}><FlaskConical size={15}/>{ru?'Исследование':'Research'}</button>
+  </div>
+  if(pipeline && !handoff) return <div className="studio-workspace flex h-full">
+    <main className="studio-workspace-main min-w-0 flex-1 overflow-auto p-6">
+      <WorkspaceIntro space="vla" actions={modes}/>
+      <ActionPipeline draft={draft} edit={setDraft} selected={selectedPipeline} select={selectPipeline}/>
+    </main>
+  </div>
   return <div className="studio-workspace flex h-full">
     <ConfigPanel className="studio-config w-80 shrink-0 overflow-auto border-r border-border p-4 space-y-5">
       <div className="space-y-1"><h2 className="text-sm font-semibold flex items-center gap-2"><Bot className="h-4 w-4" />{t('launch.model_step')}</h2>
@@ -235,7 +250,7 @@ export function VLAStudio() {
       </div>
     </ConfigPanel>
     <main className="studio-workspace-main min-w-0 flex-1 overflow-auto p-6 space-y-4">
-      <WorkspaceIntro space="vla" />
+      <WorkspaceIntro space="vla" actions={modes}/>
         <ContextLesson area="vla" id={offline ? method : standalone ? config.architecture : config.action_type} paper={offline?guides?.[method]?.paper:standalone?.paper}/>
       <Tabs value={tab} onValueChange={setTab}><TabsList className="flex-wrap"><TabsTrigger value="launch">{t('tabs.launch')}</TabsTrigger><TabsTrigger value="data">Среды и датасеты</TabsTrigger><TabsTrigger value="predict">Action preview</TabsTrigger><TabsTrigger value="history">История</TabsTrigger><TabsTrigger value="format">Формат данных</TabsTrigger></TabsList>
         <TabsContent value="launch"><div className="space-y-4">

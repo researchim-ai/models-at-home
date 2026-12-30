@@ -28,6 +28,13 @@ def main():
         from backend.services.accelerators.runtime import prepare_worker
         prepare_worker(config)
         configure(config)
+        if config.get('deterministic_training'):
+            import torch
+            torch.use_deterministic_algorithms(True)
+            torch.backends.cudnn.benchmark = False
+        if config['stage'] != 'vlm_grpo':
+            from accelerate.utils import set_seed
+            set_seed(int(config.get('seed', 42)))
         from homellm.training.vlm_common import MetricsLogger
         from importlib import import_module
         from backend.services.pipelines.stages import stage_for

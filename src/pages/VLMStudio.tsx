@@ -16,13 +16,19 @@ import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { api } from '@/api/client'
 import { toast } from 'sonner'
+import { Workflow, FlaskConical } from 'lucide-react'
+import { WorkflowBuilder, initialVisionWorkflow } from '@/features/llm/WorkflowBuilder'
 import { VLMConfigSidebar } from '@/features/vlm/ConfigSidebar'
 import { VLMLaunchTab } from '@/features/vlm/LaunchTab'
 import { VLMInferenceTab } from '@/features/vlm/InferenceTab'
 import { VLMHistoryTab } from '@/features/vlm/HistoryTab'
 
 export function VLMStudio() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const ru=i18n.language.startsWith('ru')
+  const [workflow,setWorkflow]=useState(initialVisionWorkflow)
+  const [selected,setSelected]=useState('')
+  const [pipeline,setPipeline]=useState(false)
   const handoff=useLabStore(state=>state.handoffs.vlm)
   const navigate=useNavigate()
   const [device,setDevice]=useState('auto')
@@ -38,7 +44,7 @@ export function VLMStudio() {
   const [model, setModel] = useState('')
   const [datasetPath, setDatasetPath] = useState('')
   const importedDataset=useAgentDataHandoff(s=>s.vlmPath)
-  useEffect(()=>{if(importedDataset){setDatasetPath(importedDataset);setStage('vlm_sft');useAgentDataHandoff.getState().clear()}},[importedDataset])
+  useEffect(()=>{if(importedDataset){setPipeline(false);setDatasetPath(importedDataset);setStage('vlm_sft');useAgentDataHandoff.getState().clear()}},[importedDataset])
   const [batchSize, setBatchSize] = useState(2)
   const [lr, setLr] = useState(handoff?3e-4:2e-5)
   const [maxSteps, setMaxSteps] = useState(500)
@@ -98,12 +104,20 @@ export function VLMStudio() {
       device,val_data_path:holdout,vision_component:visionComponent,vision_image_size:visionSize,vision_patch_size:patchSize,warmup_steps:0,save_every:Math.min(100,maxSteps)}:{}),
   }
 
+  const showPipeline=pipeline && !handoff
+  const modes=!handoff && <div className="quick-modes" role="group" aria-label={ru?'Режим работы':'Workspace mode'}>
+    <button type="button" aria-pressed={showPipeline} onClick={()=>{
+      if(!workflow.model_path && model) setWorkflow({...workflow,model_path:model,backend:backend==='unsloth'?'unsloth':'transformers'})
+      setPipeline(true)
+    }}><Workflow size={15}/>{ru?'Пайплайн':'Pipeline'}</button>
+    <button type="button" aria-pressed={!showPipeline} onClick={()=>setPipeline(false)}><FlaskConical size={15}/>{ru?'Исследование':'Research'}</button>
+  </div>
   return (
     <div className="studio-workspace flex h-full">
       {handoff?<BlueprintTrainingPanel encoder={<VisionComponentSelect value={visionComponent} onChange={setVisionComponent}/>} handoff={handoff} settings={{val_data_path:holdout,dataset_path:datasetPath,batch_size:batchSize,learning_rate:lr,max_steps:maxSteps,mixed_precision:precision,device,vision_image_size:visionSize,vision_patch_size:patchSize,research_diagnostics:researchDiagnostics}}
         patch={value=>{if(value.val_data_path!==undefined)setHoldout(value.val_data_path);if(value.research_diagnostics!==undefined)setResearchDiagnostics(value.research_diagnostics);if(value.dataset_path!==undefined)setDatasetPath(value.dataset_path);if(value.batch_size!==undefined)setBatchSize(value.batch_size);if(value.learning_rate!==undefined)setLr(value.learning_rate);if(value.max_steps!==undefined)setMaxSteps(value.max_steps);if(value.mixed_precision!==undefined)setPrecision(value.mixed_precision);if(value.device!==undefined)setDevice(value.device);if(value.vision_image_size!==undefined)setVisionSize(value.vision_image_size);if(value.vision_patch_size!==undefined)setPatchSize(value.vision_patch_size)}}
         example={async()=>{try{const data=await api.researchExamples();setDatasetPath(data.train);setHoldout(data.validation);setMaxSteps(20)}catch(e){toast.error(String(e))}}}
-        detach={()=>{useLabStore.getState().clearHandoff('vlm');setModel('');setTuningMethod('lora');setPrecision('bf16');navigate('/vlm')}} />:<VLMConfigSidebar
+        detach={()=>{useLabStore.getState().clearHandoff('vlm');setModel('');setTuningMethod('lora');setPrecision('bf16');navigate('/vlm')}} />:!showPipeline && <VLMConfigSidebar
         adapter={adapter} changeAdapter={patch=>setAdapter(old=>({...old,...patch}))}
         stage={stage} setStage={value=>{setStage(value);setAdapter({})}}
         model={model} setModel={setModel}
@@ -123,7 +137,8 @@ export function VLMStudio() {
         seqLen={seqLen} setSeqLen={setSeqLen} maxPixels={maxPixels} setMaxPixels={setMaxPixels} precision={precision} setPrecision={setPrecision}
       />}
       <div className="studio-workspace-main min-w-0 flex-1 p-6 overflow-auto">
-        <WorkspaceIntro space="vlm" />
+        <WorkspaceIntro space="vlm" actions={modes} />
+        {showPipeline?<WorkflowBuilder draft={workflow} edit={setWorkflow} selected={selected} select={setSelected}/>:<>
         {!handoff && (stage === 'vlm_grpo' ? <CurrentPolicy kind="vlm" id={algorithm}/> : <ContextLesson area="stages" id={stage}/>)}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="flex-wrap">
@@ -156,7 +171,7 @@ export function VLMStudio() {
           }} /></TabsContent>
           <TabsContent value="inference"><VLMInferenceTab /></TabsContent>
           <TabsContent value="history"><VLMHistoryTab /></TabsContent>
-        </Tabs>
+        </Tabs></>}
       </div>
     </div>
   )

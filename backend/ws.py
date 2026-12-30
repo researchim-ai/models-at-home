@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-import json
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
@@ -44,23 +43,30 @@ async def metrics_ws(websocket: WebSocket, run_id: str):
 
     try:
         while True:
-            if metrics_path.exists():
+            try:
                 stat = metrics_path.stat()
                 version = (stat.st_mtime_ns, stat.st_size)
                 if version != last_version:
-                    try:
-                        raw = await run_in_threadpool(metrics.read, metrics_path)
-                        if raw is None:
-                            await asyncio.sleep(1)
-                            continue
+                    raw = await run_in_threadpool(metrics.read, metrics_path)
+                    if raw is not None:
                         data = _normalize_metrics(raw)
                         last_version = version
                         if data != last_data:
                             await websocket.send_json(data)
                             last_data = data
-                    except (json.JSONDecodeError, IOError):
-                        pass
-            await asyncio.sleep(1)
+            except OSError:
+                # The worker may not have written its first snapshot yet.
+                pass
+            # Idle runs never send another frame. Observe disconnects even then.
+            try:
+                event = await asyncio.wait_for(websocket.receive(), timeout=1)
+            except asyncio.TimeoutError:
+                continue
+            if event['type'] == 'websocket.disconnect':
+                return
+            # This stream is server-only.
+            await websocket.close(code=1008)
+            return
     except WebSocketDisconnect:
         pass
     except Exception:

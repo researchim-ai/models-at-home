@@ -40,6 +40,13 @@ it('exports the current pipeline without launching training',async()=>{
   await waitFor(()=>expect(click).toHaveBeenCalledOnce())
   expect(create).toHaveBeenCalledWith('llm',config)
   expect(filename).toBe('studio-llm-rank_grpo.ipynb')
+  fireEvent.click(screen.getByText('Export · Check only'))
+  fireEvent.click(screen.getByLabelText(/Run the experiment/))
+  fireEvent.click(screen.getByLabelText(/Embed data and images/))
+  fireEvent.click(screen.getByRole('button',{name:'Download .ipynb'}))
+  await waitFor(()=>expect(click).toHaveBeenCalledTimes(2))
+  expect(create).toHaveBeenLastCalledWith('llm',config,{run_all:true,include_data:true})
+  expect(filename).toBe('studio-llm-rank_grpo-run.ipynb')
   expect(start).not.toHaveBeenCalled()
 })
 

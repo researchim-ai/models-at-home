@@ -106,6 +106,12 @@ def policy_metadata(record, config):
     return metadata
 
 
+def generation_prompt(processor, messages, config):
+    thinking = config.get('enable_thinking')
+    options = {} if thinking is None else {'enable_thinking': thinking}
+    return processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, **options)
+
+
 def runtime_types(config=None):
     config = config or {}
     import torch
@@ -195,12 +201,21 @@ def runtime_types(config=None):
                         if message['role'] != 'assistant':
                             continue
                         def prefix(messages, generation):
-                            text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=generation)
-                            result = self.processor(text=[text], images=[self._images_arg(images)], return_tensors='pt', padding=False)
-                            tokens = result['input_ids'][0]
-                            if not torch.equal(ids[row, :len(tokens)], tokens):
-                                raise ValueError('Chat template does not produce a stable prefix; assistant-only labels cannot be verified')
-                            return len(tokens)
+                            # Some templates tokenize the empty reasoning block differently
+                            # from the generation prefix. Only accept an exact token match.
+                            offset = int(batch['attention_mask'][row].nonzero()[0].item())
+                            if generation:
+                                candidates = [generation_prompt(self.processor, messages, config)]
+                                if config.get('enable_thinking') is None and '<think>' in candidates[0]:
+                                    candidates.append(generation_prompt(self.processor, messages, {'enable_thinking': False}))
+                            else:
+                                candidates = [self._build_text(messages)]
+                            for text in candidates:
+                                result = self.processor(text=[text], images=[self._images_arg(images)], return_tensors='pt', padding=False)
+                                tokens = result['input_ids'][0]
+                                if torch.equal(ids[row, offset:offset + len(tokens)], tokens):
+                                    return offset + len(tokens)
+                            raise ValueError('Chat template does not produce a stable prefix; assistant-only labels cannot be verified')
                         start = prefix(example['messages'][:index], True)
                         end = prefix(example['messages'][:index + 1], False)
                         labels[row, start:end] = ids[row, start:end]
@@ -216,11 +231,15 @@ def runtime_types(config=None):
 
 def apply_adapters(model, config):
     from homellm.training import vlm_common
+    if config.get('deterministic_training'):
+        # Loading/quantizing a checkpoint can consume RNG state before LoRA initialization.
+        from accelerate.utils import set_seed
+        set_seed(config['seed'])
     if config.get('training_backend') == 'unsloth':
         from unsloth import FastVisionModel
         if config['tuning_method'] != 'full':
             model = FastVisionModel.get_peft_model(model,
-                random_state=config.get('seed', 42) if config.get('stage') == 'vlm_grpo' else 3407,
+                random_state=config.get('seed', 42),
                 use_rslora=config.get('peft_variant')=='rslora',
                 r=config['lora_r'], lora_alpha=config['lora_alpha'],
                 lora_dropout=config['lora_dropout'],

@@ -25,6 +25,8 @@ class VLATrainingRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     research_diagnostics: bool = False
     online_env: Literal['','grid','FetchReach-v4','FetchPush-v4','FetchPickAndPlace-v4','FetchSlide-v4'] = ''
+    compare_initial: bool = False
+    online_learning_rate: float | None = Field(default=None, gt=0, le=.01)
     online_after: int = Field(default=10,ge=0)
     online_horizon: int = Field(default=16,ge=1,le=64)
     online_group: int = Field(default=4,ge=2,le=16)

@@ -4,7 +4,7 @@ import { PolicyReport } from '@/features/training/PolicyEvaluation'
 import { NGUMetrics } from '@/features/training/NGUPanel'
 import { TrainingProfiler } from '@/features/training/TrainingProfiler'
 import { RunResearchSignals } from '@/components/builder/RunResearchSignals'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -17,81 +17,7 @@ import { useTrainingRun, useRunLogs, useStopTraining } from '@/api/hooks'
 import { createMetricsWebSocket } from '@/api/client'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer, Legend } from 'recharts'
 
-function GRPOSamplesCard({ runId }: { runId: string }) {
-  const [samples, setSamples] = useState<Array<Record<string, unknown>>>([])
-  const [loading, setLoading] = useState(false)
-  const [expanded, setExpanded] = useState<number | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await api.grpoSamples(runId)
-      setSamples(r.samples ?? [])
-    } catch { /* ignore */ }
-    finally { setLoading(false) }
-  }, [runId])
-
-  useEffect(() => {
-    load()
-    const interval = setInterval(load, 5000)
-    return () => clearInterval(interval)
-  }, [load])
-
-  if (samples.length === 0 && !loading) return null
-
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <div>
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Sparkles className="h-4 w-4" />
-            GRPO Samples
-          </CardTitle>
-          <CardDescription>Rollouts с наградами из текущего run</CardDescription>
-        </div>
-        <Button size="icon" variant="ghost" onClick={load}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-2 max-h-96 overflow-auto">
-          {samples.map((s, i) => {
-            const reward = (s.reward ?? s.mean_reward) as number | undefined
-            const prompt = s.prompt as string | undefined
-            const completion = (s.completion ?? s.response) as string | undefined
-            const step = s.step as number | undefined
-            return (
-              <div
-                key={i}
-                className="rounded-lg border border-border p-2 text-xs cursor-pointer hover:bg-accent/30"
-                onClick={() => setExpanded(expanded === i ? null : i)}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <Badge variant="outline" className="text-[10px]">step {step ?? '—'}</Badge>
-                  {reward !== undefined && (
-                    <Badge variant={reward > 0 ? 'success' : 'secondary'} className="text-[10px]">
-                      reward: {reward.toFixed(3)}
-                    </Badge>
-                  )}
-                </div>
-                {prompt && (
-                  <div className="text-muted-foreground truncate">
-                    <span className="font-semibold">Q:</span> {prompt}
-                  </div>
-                )}
-                {completion && (
-                  <div className={expanded === i ? 'whitespace-pre-wrap' : 'truncate'}>
-                    <span className="font-semibold">A:</span> {completion}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
+import { GRPOSamplesCard } from './GRPOSamplesCard'
 
 function RunLogsCard({ runId }: { runId: string }) {
   const { t } = useTranslation()
@@ -134,6 +60,7 @@ export function MonitoringTab() {
   const { activeRunId, metricsHistory, currentMetrics, pushMetrics, hydrateMetrics } = useTrainingStore()
   const { data: runData, refetch } = useTrainingRun(activeRunId)
   const stop = useStopTraining()
+  const finished = runData?.status==='completed' || runData?.status==='error' || runData?.status==='stopped'
 
   useEffect(() => {
     if (!activeRunId) return
@@ -145,7 +72,10 @@ export function MonitoringTab() {
       api.runMetrics(activeRunId).then(result => {
         if (!cancelled) hydrateMetrics(activeRunId, result.history ?? [], result.metrics ?? null)
       }).catch(() => { /* Live WebSocket can still provide the current snapshot. */ })
-      createMetricsWebSocket(activeRunId, pushMetrics).then((ws) => {
+      // Fetch every logged step once more on completion, including short steps
+      // between WebSocket snapshots. Completed runs need no reconnect loop.
+      if (finished) return
+      createMetricsWebSocket(activeRunId, data=>{ if (!cancelled) pushMetrics(data) }).then((ws) => {
         if (cancelled) { ws.close(); return }
         websocket = ws
         ws.onclose = () => { if (!cancelled) reconnect = setTimeout(connect, 2000) }
@@ -157,7 +87,7 @@ export function MonitoringTab() {
       clearTimeout(reconnect)
       websocket?.close()
     }
-  }, [activeRunId])
+  }, [activeRunId, finished, hydrateMetrics, pushMetrics])
 
   const chartData = metricsHistory.map((m) => ({
     step: m.step,
@@ -166,6 +96,7 @@ export function MonitoringTab() {
     lr: m.learning_rate,
     grad_norm: m.grad_norm,
     reward: m.reward,
+    reward_std: m.reward_std,
     kl: m.kl_divergence,
   }))
 
@@ -194,6 +125,8 @@ export function MonitoringTab() {
   }
 
   const hasReward = chartData.some((d) => typeof d.reward === 'number')
+  const showSpread = isGrpo && chartData.some(point=>typeof point.reward_std==='number')
+  const noSpread = showSpread && chartData.length>=3 && chartData.slice(-3).every(point=>point.reward_std===0)
   const hasVal = chartData.some((d) => typeof d.val_loss === 'number')
 
   if (!activeRunId) {
@@ -209,15 +142,15 @@ export function MonitoringTab() {
       {/* Status + progress */}
       <Card>
         <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant={runData?.status === 'running' ? 'success' : 'secondary'}>
                 {t(`status.${runData?.status ?? 'initializing'}`)}
               </Badge>
               <span className="font-mono text-sm">{runData?.run_id ?? activeRunId}</span>
-              {isKD && runData?.process_running && <Button variant="destructive" size="sm" disabled={stop.isPending}
+              {runData?.process_running && <Button variant="destructive" size="sm" disabled={stop.isPending}
                 onClick={()=>stop.mutate(activeRunId,{onSuccess:()=>void refetch()})}>{t('button.stop_training')}</Button>}
-              {isKD && stop.error && <p role="alert">{String(stop.error)}</p>}
+              {stop.error && <p role="alert">{String(stop.error)}</p>}
             </div>
             <div className="text-sm text-muted-foreground">
               {t('status.step')} {step}{totalSteps > 0 ? `/${totalSteps}` : ''}
@@ -295,6 +228,11 @@ export function MonitoringTab() {
           {isGrpo && <PolicyInspector key={activeRunId} runId={activeRunId} live/>}
       <NGUMetrics data={currentMetrics?.ngu} />
       <TrainingProfiler profile={currentMetrics?.training_profile} showLimit={mode === 'rollout'} />
+      {noSpread && <p role="status" className="text-sm rounded-lg bg-muted p-3">
+        {i18n.language.startsWith('ru')
+          ? 'В трёх последних замерах награды внутри групп совпали. Посмотрите ответы и эталоны. Если все ответы верны, усложните задачи. Если все неверны, проверьте формат ответа и функцию награды.'
+          : 'Rewards within groups were identical for the last three measurements. Inspect answers and references. If all answers are correct, try harder tasks. If none are correct, check the answer format and reward function.'}
+      </p>}
       {/* Loss / reward chart */}
       <Card>
         <CardHeader className="pb-2">
@@ -316,14 +254,9 @@ export function MonitoringTab() {
                   }}
                 />
                 <Legend />
-                {isGrpo ? (
-                  <Line type="monotone" dataKey="reward" name="reward" stroke="var(--color-chart-training)" strokeWidth={2} dot={false} />
-                ) : (
-                  <>
-                    <Line type="monotone" dataKey="loss" name="train" stroke="var(--color-chart-training)" strokeWidth={2} dot={false} />
-                    {hasVal && <Line type="monotone" dataKey="val_loss" name="val" strokeDasharray="6 4" stroke="var(--color-chart-validation)" strokeWidth={1.5} dot={false} />}
-                  </>
-                )}
+                <Line type="monotone" dataKey={isGrpo?'reward':'loss'} name={isGrpo?t('metrics.reward'):'train'} stroke="var(--color-chart-training)" strokeWidth={2} dot={false} />
+                {showSpread && <Line type="linear" dataKey="reward_std" name={i18n.language.startsWith('ru')?'Разброс наград (σ)':'Reward spread (σ)'} stroke="var(--color-chart-validation)" strokeDasharray="5 4" strokeWidth={1.5} dot={false}/>}
+                {!isGrpo && hasVal && <Line type="monotone" dataKey="val_loss" name="val" strokeDasharray="6 4" stroke="var(--color-chart-validation)" strokeWidth={1.5} dot={false} />}
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -399,7 +332,7 @@ export function MonitoringTab() {
         </Card>
       )}
 
-      {(isGrpo || mode === 'online') && <GRPOSamplesCard runId={activeRunId} />}
+      {(isGrpo || mode === 'online') && <GRPOSamplesCard key={activeRunId} runId={activeRunId} finished={finished} />}
       <RunLogsCard runId={activeRunId} />
     </div>
   )

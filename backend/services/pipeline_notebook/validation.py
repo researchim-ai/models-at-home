@@ -3,6 +3,10 @@ from pathlib import Path
 
 
 def validate(kind, raw):
+    if kind == 'world':
+        from backend.routes.world_models import WorldRequest, normalized
+        cfg = normalized(WorldRequest.model_validate(raw))
+        return cfg, cfg.copy()
     from backend.routes import training, vlm, vla
     schema = {'llm': training.TrainingRequest, 'vlm': vlm.VLMTrainingRequest,
               'vla': vla.VLATrainingRequest}[kind]

@@ -210,3 +210,19 @@ def test_legacy_qwen3_vl_bnb_exclusions_preserve_float_mergers():
         cfg.quantization_config = other
         _normalize_visual_exclusions(cfg)
         assert cfg.quantization_config is other
+
+
+def test_thinking_prefix_requires_exact_match(example):
+    class ThinkingProcessor(Processor):
+        def apply_chat_template(self, messages, add_generation_prompt=False, **kwargs):
+            text = super().apply_chat_template(messages, add_generation_prompt)
+            if add_generation_prompt and kwargs.get('enable_thinking') is not False:
+                text += ' <think>'
+            return text
+
+    _, collator = runtime_types()
+    labels = collator(ThinkingProcessor(), max_length=100)([example])['labels']
+    assert labels[labels != -100].tolist() == [8, 2, 9, 2]
+    _, strict = runtime_types({'enable_thinking': True})
+    with pytest.raises(ValueError, match='stable prefix'):
+        strict(ThinkingProcessor(), max_length=100)([example])

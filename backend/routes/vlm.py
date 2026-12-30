@@ -79,6 +79,8 @@ class VLMTrainingRequest(PolicySettings):
     save_every: int = Field(default=100, gt=0)
     gradient_checkpointing: bool = True
     assistant_only_loss: bool | None = None
+    enable_thinking: bool | None = None
+    deterministic_training: bool = False
     freeze_vision_tower: bool | None = None
     freeze_projector: bool = False
     freeze_language_model: bool = False
@@ -147,6 +149,10 @@ def vlm_recipes():
 
 @router.post("/start")
 def start_vlm_training(req: VLMTrainingRequest):
+    return launch_training(req)
+
+
+def launch_training(req: VLMTrainingRequest, *, initial_adapter: str | None = None):
     run_id = "vlm_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:6]
     run_dir = safe_id(RUNS_DIR, run_id)
     config = req.model_dump()
@@ -156,6 +162,10 @@ def start_vlm_training(req: VLMTrainingRequest):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
+    if initial_adapter:
+        if req.stage!='vlm_grpo' or config['architecture']!='hf_vlm' or not config['use_lora']:
+            raise ValueError('Adapter handoff requires VLM LoRA post-training')
+        config['initial_adapter']=initial_adapter
     config["run_id"] = run_id
     config['vlm_worker_version'] = 3
     config['rl_engine'] = 'homellm_native' if config['stage'] == 'vlm_grpo' else None
@@ -170,6 +180,8 @@ def start_vlm_training(req: VLMTrainingRequest):
     (run_dir / "metrics.json").write_text(json.dumps({"status": "initializing", "step": 0, "loss": 0}))
 
     env = processes.single_device_env(req.gpu_ids)
+    if req.deterministic_training:
+        env.update(PYTHONHASHSEED=str(req.seed), CUBLAS_WORKSPACE_CONFIG=':4096:8')
     cmd = stage_for('vlm', req.stage).command(worker_python, run_dir)
 
     proc = processes.launch(run_dir, cmd, cwd=PROJECT_ROOT, env=env)

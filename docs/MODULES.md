@@ -13,12 +13,72 @@
    в процессе обучения. [policy.py](../backend/routes/policy.py) проверяет идентификаторы для обеих страниц.
 4. `PipelineDownload` отправляет параметры в `POST /api/training/notebook/{kind}`.
    В [pipeline_notebook](../backend/services/pipeline_notebook) модуль `validation.py` использует
-   схемы и нормализацию запуска из маршрутов LLM, VLM и VLA. Модуль `bundle.py` собирает
+   схемы и нормализацию запуска из маршрутов LLM, VLM, VLA и World Models. Модуль `bundle.py` собирает
    разрешённые исходники, `runtime.py` содержит код запуска, `builder.py` формирует ячейки.
 5. В ноутбуке выбранный алгоритм открыт для редактирования. Остальные зарегистрированные
    методы тоже включены, поскольку Python импортирует их при сборке реестра.
    Код запуска выполняется в отдельном процессе. Общие реализации функций потерь находятся
    в [homellm/training/rl](../models-at-home/homellm/training/rl).
+
+### Проверка воспроизводимости
+
+Параметры запроса `run_all` и `include_data` по умолчанию выключены. Они не входят в конфигурацию тренера.
+`environment.py` читает метаданные пакетов интерпретатора обучения, раскрывает транзитивные зависимости
+для текущей платформы и сохраняет версии без токенов и URL источников установки. `inputs.py` отвечает за
+вложенные данные и привязку локальных снимков Hugging Face к ревизии. Ключ `metadata.studio` содержит версии,
+проверяемые входы и контрольные суммы. Внешние таблицы до 64 МиБ проверяются по SHA-256. Для произвольных
+локальных каталогов моделей, больших внешних датасетов и удалённых сервисов проверка содержимого не выполняется.
+
+Для проверки на локальном текстовом чекпойнте запустите из корня проекта в окружении Studio
+
+```bash
+python -m pytest -q backend/tests/test_pipeline_export.py backend/tests/test_notebook_replay.py
+python scripts/smoke-notebook-parity.py /path/to/Qwen2.5-1.5B-Instruct --gpu 0 --steps 5
+```
+
+Скрипт обучает адаптер в Studio и через экспорт в IPython. Перед запуском ноутбука перемещает исходный
+учебный датасет и проверяет встроенную копию. Сравнивает нормализованные настройки, историю loss, награды
+GRPO и каждый тензор адаптера. Если ответы не дают различающихся наград, проверка обновления весов не пройдёт.
+
+## Последовательное обучение LLM, VLM и VLA
+
+Вкладка [Пайплайн](../src/features/llm/WorkflowBuilder.tsx) использует [API запусков](../backend/routes/workflows.py) под `/api/training/workflows`. В `.pipelines/<id>` остаются план, разбиение данных, прогресс и ответы. Этапы SFT и посттренинга сохраняют собственные записи в `.runs`. В истории видны последние 50 пайплайнов.
+
+- [workflow_plan.py](../backend/services/pipelines/workflow_plan.py) проверяет входы, собирает настройки через Quick Start и выбирает единый режим адаптера. Перед запуском и экспортом Studio сверяет отпечаток плана, включая данные и метаданные файлов модели.
+- [workflow_data.py](../backend/services/pipelines/workflow_data.py) строит оба обучающих JSONL и контрольную выборку. Для задач Reasoning Gym используется [тот же генератор](../backend/services/environments/short_answers.py), что и у Environments.
+- [workflow_vision.py](../backend/services/pipelines/workflow_vision.py) генерирует учебные изображения и читает локальные пары вопроса и ответа. Разбиение по хешу RGB-пикселей исключает перенос одного изображения между выборками. Ноутбук использует тот же код подготовки, загрузки модели и сравнения. Базовые веса загружаются отдельно.
+- [workflow_action.py](../backend/services/pipelines/workflow_action.py) собирает демонстрации и запускает Native VLA. Один процесс сохраняет состояние оптимизатора между BC и GRPO. Повтор доступен с начала. Сравниваем три оценки на фиксированных seed.
+- [workflow_benchmark.py](../backend/services/pipelines/workflow_benchmark.py) запускает выбранные задачи lm-eval для финального LLM-адаптера. Повтор бенчмарков проверяет контрольные суммы адаптеров и переносит готовое сравнение. Для просмотра трейсов API принимает `workflow_<id>` и проверяет наличие этапа в плане.
+- [WorkflowLibrary.tsx](../src/features/llm/WorkflowLibrary.tsx) работает с `/api/training/workflows/library`. Шаблоны в `.pipelines/library` содержат параметры запроса. Для запуска нужно заново получить идентификатор плана.
+- [workflow_run.py](../backend/services/pipelines/workflow_run.py) последовательно вызывает штатные тренеры. Ключ `initial_adapter` задаёт начальные веса политики. Чекпойнты оптимизатора между разными этапами не переносятся.
+- [workflow.py](../backend/services/pipeline_notebook/workflow.py) объединяет исходники выбранных этапов с тем же кодом оркестрации. Запрос экспорта принимает исходный запрос и идентификатор проверенного плана. Автозапуск и вложение данных включаются отдельно.
+- [smoke-workflow.py](../scripts/smoke-workflow.py) запускает Studio, повторяет сравнение на сохранённых адаптерах, затем выполняет экспорт в IPython. Сверяет все тензоры на обоих этапах, факт обновления политики и ответы моделей.
+
+```bash
+python scripts/smoke-workflow.py --action grid --save grid.ipynb
+python scripts/smoke-workflow.py --action FetchReach-v4
+# Заранее загрузите задачи в кэш Hugging Face и установите lm-eval.
+python scripts/smoke-workflow.py /path/to/Qwen2.5-1.5B-Instruct --gpu 0 --benchmark arc_easy --benchmark hellaswag --limit 3 --save text-eval.ipynb
+python scripts/smoke-workflow.py /path/to/Qwen2.5-1.5B-Instruct --gpu 0 --save example.ipynb
+python scripts/smoke-workflow.py /path/to/Qwen2.5-1.5B-Instruct --backend unsloth --gpu 0 --save text-unsloth.ipynb
+python scripts/smoke-workflow.py /path/to/Qwen3.5-4B --vision --backend transformers --gpu 0 --save vision.ipynb
+python scripts/smoke-workflow.py /path/to/Qwen3.5-4B --vision --backend unsloth --gpu 0 --save vision-unsloth.ipynb
+```
+
+### Проверка воспроизводимости 30 декабря 2026 года
+
+В каждом запуске сравнивались Studio и её экспорт в IPython на одной и той же видеокарте. Проверка требует точного совпадения тензоров адаптера по ключам после каждого этапа и всех контрольных ответов. Она также проверяет, что GRPO изменил веса SFT и норма градиента хотя бы на одном шаге была положительной.
+
+| Модель | Движок | GPU | Адаптер | Совпало после SFT | Совпало после GRPO | Верно до обучения → SFT → GRPO |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| Qwen2.5-1.5B-Instruct | Transformers | RTX 3090 Ti | LoRA | 112/112 | 112/112 | 1/4 → 1/4 → 1/4 |
+| Qwen2.5-1.5B-Instruct | Unsloth | RTX 3090 Ti | LoRA | 112/112 | 112/112 | 1/4 → 2/4 → 2/4 |
+| Qwen3.5-4B | Transformers | RTX 3090 Ti | QLoRA | 32/32 | 32/32 | 1/2 → 0/2 → 0/2 |
+| Qwen3.5-4B | Unsloth | RTX 3090 | LoRA | 32/32 | 32/32 | 0/2 → 0/2 → 0/2 |
+
+Параметры проверки зафиксированы в скрипте. Для LLM использованы 60 примеров умножения и по три шага каждого этапа. Для VLM взяты 22 изображения с кругами, два шага SFT и четыре шага GRPO. Seed равен 42. Контрольные выборки слишком малы для выводов о качестве модели. У VLM различались карты и режимы квантизации, поэтому сравнивать движки по этим баллам нельзя.
+
+Для VLM-пайплайна включены детерминированные операции PyTorch. При выборе Unsloth в этом режиме отключена компиляция блоков. В режиме с компиляцией на Qwen3.5-4B при повторе наблюдались расхождения уже на этапе SFT. На другом оборудовании или после изменения зависимостей проверку следует повторить.
 
 ## Карта проекта
 

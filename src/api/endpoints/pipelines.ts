@@ -2,6 +2,8 @@ import { request } from '../transport'
 import type { Notebook } from '../notebook-types'
 
 export type PipelineKind = 'llm' | 'vlm' | 'vla'
+export type ExportKind = PipelineKind | 'diffusion' | 'distillation' | 'selection' | 'world' | 'workflow'
+export interface ReplayOptions {run_all:boolean; include_data:boolean}
 
 export interface PolicyDefaults {
   grpo_kl_weight: number
@@ -131,8 +133,10 @@ export const pipelinesApi = {
   }),
   trainingGuides: () => request<Record<string, Record<string,{label:string; ru:Lesson; en:Lesson; paper?:string; actions?:string[]}>>>('/training/guides'),
   trainingObjectives: () => request<PolicyOption[]>('/training/objectives'),
-  pipelineNotebook: (kind: PipelineKind | 'diffusion' | 'distillation' | 'selection', config: object) =>
-    request<Notebook>('/training/notebook/' + kind, {
+  pipelineNotebook: (kind:ExportKind, config:object, options?:ReplayOptions) =>
+    request<Notebook>('/training/notebook/' + kind + (options ? '?'+new URLSearchParams({
+      run_all:String(options.run_all),include_data:String(options.include_data),
+    }) : ''), {
       method: 'POST',
       body: JSON.stringify(config),
     }),

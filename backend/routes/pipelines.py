@@ -103,9 +103,10 @@ def posttraining_objectives():
 
 
 @router.post('/notebook/{kind}')
-def export_pipeline(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selection'], config: dict):
+def export_pipeline(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selection', 'world', 'workflow'], config: dict,
+                    run_all: bool = False, include_data: bool = False):
     try:
-        return build(kind, config)
+        return build(kind, config, run_all=run_all, include_data=include_data)
     except (ValueError, OSError) as exc:
         raise HTTPException(400, str(exc)) from exc
 

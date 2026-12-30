@@ -218,7 +218,7 @@ class TrainingRequest(PolicySettings):
     grpo_reward_rules: list[dict] = []
     grpo_dataset_path: str = ""
     llm_grpo_worker_version: int = 1
-    seed: int = Field(default=42, ge=0)
+    seed: int = Field(default=42, ge=0, le=2**32-1)
     grpo_max_refill_rounds: int = Field(default=3, ge=0, le=100)
     grpo_overlong_buffer: int = Field(default=0, ge=0)
     grpo_overlong_penalty: float = Field(default=-1.0, le=0)
@@ -254,6 +254,10 @@ class TrainingRequest(PolicySettings):
 
 @router.post("/start")
 def start_training(req: TrainingRequest):
+    return launch_training(req)
+
+
+def launch_training(req: TrainingRequest, *, initial_adapter: str | None = None):
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:6]
     run_dir = safe_id(RUNS_DIR, run_id)
     config = req.model_dump()
@@ -270,6 +274,10 @@ def start_training(req: TrainingRequest):
         accel_config = _resolve_accel_config(req.parallel_mode)
         if not accel_config:
             raise HTTPException(400, f"Missing accelerate config for {req.parallel_mode}")
+    if initial_adapter:
+        if req.stage != 'grpo' or not config.get('llm_grpo_worker_version') or not config.get('use_lora'):
+            raise ValueError('Adapter handoff requires native post-training')
+        config['initial_adapter'] = initial_adapter
     config["run_id"] = run_id
     config["started_at"] = datetime.now().isoformat()
     config["ui_run_dir"] = str(run_dir)
@@ -600,8 +608,19 @@ def grpo_samples(run_id: str, limit: int = 20):
     samples: list = []
     samples_file = run_dir / "samples.jsonl"
     if samples_file.exists():
-        lines = samples_file.read_text().strip().split("\n")
-        for line in lines[-limit:]:
+        # Poll only the recent tail, even when a long run has collected GB of traces.
+        with samples_file.open('rb') as stream:
+            position = stream.seek(0, 2)
+            chunks = []
+            remaining = limit + 1
+            while position and remaining > 0:
+                size = min(position, 65536)
+                position -= size
+                stream.seek(position)
+                block = stream.read(size)
+                chunks.append(block)
+                remaining -= block.count(b'\n')
+        for line in b''.join(reversed(chunks)).splitlines()[-limit:]:
             try:
                 samples.append(json.loads(line))
             except Exception:

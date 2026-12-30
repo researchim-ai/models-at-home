@@ -58,6 +58,9 @@ class NativeVLMTrainer(PolicyUpdate):
         )
         self.processor = common.load_vlm_processor(config['base_model_path'], config)
         self.model = apply_adapters(load_model(config['base_model_path'], config, 'cuda'), config)
+        if config.get('initial_adapter') and not config.get('resume_from_checkpoint'):
+            from backend.services.native_checkpoints import initialize_adapter
+            initialize_adapter(self.model, config['initial_adapter'])
         if config['mixed_precision'] == 'fp16':
             # GradScaler needs fp32 master gradients; autocast still runs fp16.
             for parameter in self.model.parameters():
@@ -156,6 +159,10 @@ class NativeVLMTrainer(PolicyUpdate):
             payload['peft_variant'] = self.config['peft_variant']
             if self.config['peft_variant']=='loraplus':
                 payload['loraplus_ratio'] = self.config['loraplus_ratio']
+        if self.config.get('enable_thinking') is not None:
+            payload['enable_thinking'] = self.config['enable_thinking']
+        if self.config.get('deterministic_training'):
+            payload['deterministic_training'] = True
         # Preserve signatures of checkpoints created with the old fixed seed.
         if self.config.get('seed', 42) != 42:
             payload['seed'] = self.config['seed']
@@ -220,7 +227,8 @@ class NativeVLMTrainer(PolicyUpdate):
         self.model.config.use_cache = False
 
     def _encode(self, messages, images):
-        text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        from backend.services.vlm_runtime import generation_prompt
+        text = generation_prompt(self.processor, messages, self.config)
         result = self.processor(
             text=[text], images=[images], return_tensors='pt', return_token_type_ids=False
         )

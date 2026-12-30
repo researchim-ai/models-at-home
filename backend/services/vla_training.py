@@ -53,6 +53,8 @@ def signature(config):
     )
     payload = {key: config.get(key) for key in keys}
     if config.get('online_env'):
+        if config.get('online_learning_rate') is not None:
+            payload['online_learning_rate']=config['online_learning_rate']
         for key in ('online_env','online_after','online_horizon','online_group','online_eval','online_sigma'):
             payload[key] = config[key]
     if config.get('vision_component'):
@@ -196,7 +198,15 @@ def _train(config, metrics, env):
     def schedule(step):
         if step < config['warmup_steps']:
             return step / max(1, config['warmup_steps'])
-        ratio = (step - config['warmup_steps']) / max(1, config['max_steps'] - config['warmup_steps'])
+        end = config['max_steps']
+        if env is not None and config.get('online_learning_rate') is not None:
+            # Give GRPO its own cosine decay instead of starting in the tail of BC.
+            boundary = config['online_after']
+            if step >= boundary:
+                ratio = (step - boundary) / (end - boundary)
+                return config['online_learning_rate'] / config['learning_rate'] * .5 * (1 + np.cos(np.pi * min(1, ratio)))
+            end = boundary
+        ratio = (step - config['warmup_steps']) / max(1, end - config['warmup_steps'])
         return 0.5 * (1 + np.cos(np.pi * min(1, ratio)))
 
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule)
@@ -287,10 +297,11 @@ def _train(config, metrics, env):
     profile = TrainingProfile(device)
     if env is not None:
         from backend.services import vla_online
-        if step >= config['online_after']:
+        if step >= config['online_after'] or (not step and config.get('compare_initial')):
             vla_online.evaluate(env,model,config,stats,device,step,metrics)
     while step < config['max_steps']:
         profile.phase('prepare')
+        step_lr=optimizer.param_groups[0]['lr']
         model.train()
         if observer:
             observer.begin(step + 1)
@@ -360,7 +371,7 @@ def _train(config, metrics, env):
         step += 1
         metrics.metrics['training_profile'] = profile.finish(0)
         total_loss = float(total_loss)
-        metrics.log_step(step, total_loss, optimizer.param_groups[0]['lr'])
+        metrics.log_step(step, total_loss, step_lr)
         metrics.metrics.setdefault('grad_norm_history', []).append(float(norm))
         metrics.update(action_loss=total_loss, optimizer_step=step, action_phase='grpo' if online else config.get('offline_method','bc'))
         if env is not None and (step==config['online_after'] or

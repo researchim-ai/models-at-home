@@ -9,7 +9,7 @@ import sys
 import time
 from importlib.metadata import version
 from backend.paths import atomic_json
-from backend.services.lab import inventory,model_io
+from backend.services.lab import model_io
 from .catalog import TASKS,VERSION,REQUIREMENT,EXTRA_REQUIREMENTS
 from . import protocol as rules
 
@@ -56,10 +56,11 @@ def install(output,progress,cancelled):
 
 def run(c,output,progress,cancelled):
     from .traces import Writer
-    from .models import resolve
     output=Path(output);writer=Writer(output,c.get('max_trace_mb',128),c.get('log_samples',True))
     try:
-        c=resolve(c,output,progress,cancelled)
+        if c.get('model_repo_id'):
+            from .models import resolve
+            c=resolve(c,output,progress,cancelled)
         return _run(c,output,progress,cancelled,writer)
     finally:writer.close()
 

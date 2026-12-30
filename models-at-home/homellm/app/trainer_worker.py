@@ -360,9 +360,10 @@ def run_training(config: Dict[str, Any], metrics_path: Path):
     
     try:
         # Определяем адаптер для работы с моделью
-        if config.get("model_type") == "blueprint" and config.get("stage") == "pretrain":
-            from accelerate.utils import set_seed
-            set_seed(int(config.get("seed", 42)))
+        # Seed before dataset shuffling and randomly initialized LoRA / model weights.
+        # Accelerator restores saved RNG state later when resuming a checkpoint.
+        from accelerate.utils import set_seed
+        set_seed(int(config.get("seed", 42)))
         adapter = resolve_adapter(config)
         logger.info(f"Using adapter: {adapter.__class__.__name__}")
         

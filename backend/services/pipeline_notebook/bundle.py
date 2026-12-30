@@ -36,6 +36,8 @@ homellm.training.rl.rollout homellm.training.rl.rollout_engine homellm.training.
 
 
 def selected_modules(kind, cfg):
+    if kind == 'world':
+        return ['backend.services.' + name for name in ('world_data', 'world_model', 'world_training', 'world_worker')]
     stage = cfg['stage']
     spec = stage_for(kind, stage)
     worker = 'backend.services.' + spec.worker
@@ -114,6 +116,11 @@ def sources(kind, cfg):
     if not runtime:
         raise ValueError('Studio training runtime missing')
     modules = COMMON + [model.module for model in ARCHITECTURES]
+    if kind == 'world':
+        modules = ['backend.__init__', 'backend.paths', 'backend.routes.__init__','backend.routes.world_models',
+                   'backend.services.__init__', 'backend.services.launch_provenance', 'backend.services.processes','backend.services.world_resources',
+                   'backend.services.vlm_environment','backend.services.runtime_environment',
+                   'backend.services.jepa.__init__','backend.services.jepa.catalog','backend.services.vision_components']
     if kind in ('llm', 'vlm'):
         modules += ['backend.routes.policy', *source_modules(), 'backend.services.rewards.__init__',
                     'backend.services.rewards.registry', 'backend.services.rewards.blend',
@@ -123,7 +130,7 @@ def sources(kind, cfg):
     if kind == 'llm':
         modules += ['backend.routes.training', 'backend.services.text_environment',
                     'backend.services.sft', 'homellm.app.trainer_worker', 'homellm.training.unsloth_sft']
-    else:
+    elif kind != 'world':
         modules += ['backend.routes.' + kind, 'backend.services.vlm_environment',
                     'backend.services.vlm_runtime', 'backend.services.vlm_recipes']
         if kind == 'vlm':
@@ -136,7 +143,7 @@ def sources(kind, cfg):
                             'backend.vendor.openvla.configuration_prismatic',
                             'backend.vendor.openvla.modeling_prismatic',
                             'backend.vendor.openvla.processing_prismatic']
-    if kind == 'vla' or cfg.get('architecture') == 'blueprint_vlm':
+    if kind in ('world','vla') or cfg.get('architecture') == 'blueprint_vlm':
         modules += ['backend.services.trainers.__init__', 'backend.services.trainers.profile']
     if cfg.get('vision_component'):
         modules += ['backend.services.jepa.model', 'backend.services.vision_adapter']

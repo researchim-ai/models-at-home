@@ -5,7 +5,11 @@ import os
 
 def prepare_worker(config, *, return_logits=False):
     if config.get('training_backend') == 'unsloth':
-        if config.get('stage')=='vlm_grpo' and (
+        if config.get('deterministic_training'):
+            # Compiled vision blocks can follow different reduction paths across
+            # independent worker processes. Keep Unsloth adapters and train eagerly.
+            os.environ['UNSLOTH_COMPILE_DISABLE'] = '1'
+        elif config.get('stage')=='vlm_grpo' and (
             config.get('policy_auto_scoring') or config.get('grpo_scoring_batch_size',1)>1
         ):
             # Unsloth 2026.11.12 + Qwen3-VL BF16: compiled batch scoring can differ after

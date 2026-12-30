@@ -21,7 +21,7 @@ from starlette.responses import JSONResponse
 PROJECT_ROOT = get_project_root(Path(__file__).parent.parent / "models-at-home")
 
 from backend.routes import (
-    training, pipelines, models, datasets, chat, agent, system, vlm, vla, world_models, world_foundation, world_play, world_resources, study,
+    training, quick_start, workflows, pipelines, models, datasets, chat, agent, system, vlm, vla, world_models, world_foundation, world_play, world_resources, study,
     blueprints, notebooks, diffusion, environments, lab, jepa,
 )
 from backend.ws import router as ws_router
@@ -40,6 +40,7 @@ def warm_ml_imports():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_in_threadpool(warm_ml_imports)
+    await run_in_threadpool(processes.recover, PROJECT_ROOT / ".pipelines")
     await run_in_threadpool(processes.recover, PROJECT_ROOT / ".runs")
     lab.queue.start_scheduler(PROJECT_ROOT)
     try:
@@ -87,6 +88,8 @@ async def check_origin(request, call_next):
 app.include_router(system.router, prefix="/api/system", tags=["system"])
 app.include_router(pipelines.router, prefix="/api/training", tags=["training"])
 app.include_router(training.router, prefix="/api/training", tags=["training"])
+app.include_router(workflows.router, prefix="/api/training/workflows", tags=["training"])
+app.include_router(quick_start.router, prefix="/api/training/quick", tags=["training"])
 app.include_router(models.router, prefix="/api/models", tags=["models"])
 app.include_router(datasets.router, prefix="/api/datasets", tags=["datasets"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])

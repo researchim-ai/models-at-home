@@ -147,7 +147,8 @@ def inspect(config: dict) -> dict:
                             prompt, _ = prompt_and_answer(example)
                             prompt = initial_messages(example, config.get('policy_turns', 1), prompt)
                             images_for_prompt = [load_image(ref) for ref in refs]
-                            text = processor.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
+                            from backend.services.vlm_runtime import generation_prompt
+                            text = generation_prompt(processor,prompt,config)
                             prompt_inputs = processor(text=[text], images=[images_for_prompt], return_tensors='pt')
                             budget = config['grpo_max_new_tokens']
                             if 'state_images' in example['metadata']:

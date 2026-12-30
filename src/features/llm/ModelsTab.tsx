@@ -24,7 +24,7 @@ const MODEL_PRESETS: { label: string; repo: string; save: string }[] = [
   { label: 'ruGPT3-Small', repo: 'ai-forever/rugpt3small_based_on_gpt2', save: 'rugpt3small' },
 ]
 
-export function ModelsTab({ onNavigate }: { onNavigate: (tab: string) => void }) {
+export function ModelsTab({ onNavigate, onBase }: { onNavigate: (tab: string) => void; onBase?: (path:string)=>void }) {
   const { t } = useTranslation()
   const { data: localModels, isLoading: loadingLocal, refetch: refreshModels } = useModels()
   const { data: trainedModels, isLoading: loadingTrained } = useTrainedModels()
@@ -36,7 +36,8 @@ export function ModelsTab({ onNavigate }: { onNavigate: (tab: string) => void })
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
   const useAsBase = (m: any) => {
-    updateConfig({ base_model_path: m.path, model_path: m.path, model_type: 'hf' })
+    if (onBase) onBase(m.path)
+    else updateConfig({ base_model_path: m.path, model_path: m.path, model_type: 'hf' })
     toast.success(t('models.used_as_base'))
     onNavigate('launch')
   }

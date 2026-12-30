@@ -13,10 +13,14 @@ def load(c):
     if c.get('model_path')=='demo':
         model,tokenizer=demo()
     else:
-        path=Path(c['model_path']).expanduser().resolve()
+        artifact=Path(c['model_path']).expanduser().resolve()
+        adapter = artifact if c.get('_adapter_base') else None
+        path = Path(c['_adapter_base']) if adapter else artifact
         if not path.is_dir():raise ValueError('Choose a local model directory')
         if (path/'adapter_config.json').is_file() and not (path/'config.json').is_file():raise ValueError('Choose a full local model; adapter-only artifacts need their base model or a merged export')
         files=list(path.glob('*.safetensors'))+list(path.glob('pytorch_model*.bin'))
+        if adapter:
+            files.append(adapter/'adapter_model.safetensors')
         weight_bytes=sum(p.stat().st_size for p in files)
         if not files:raise ValueError('No local model weights were found')
         available=torch.cuda.mem_get_info()[0] if device=='cuda' else psutil.virtual_memory().available
@@ -32,7 +36,8 @@ def load(c):
         if required>available:raise ValueError('Insufficient free memory for conservative model loading; unload other models or choose a smaller checkpoint')
         from transformers import AutoModelForCausalLM,AutoTokenizer,PreTrainedModel
         import homellm.models
-        tokenizer=AutoTokenizer.from_pretrained(str(path),local_files_only=True,trust_remote_code=False)
+        tokens=adapter if adapter and (adapter/'tokenizer_config.json').is_file() else path
+        tokenizer=AutoTokenizer.from_pretrained(str(tokens),local_files_only=True,trust_remote_code=False)
         import json
         model_type=json.loads((path/'config.json').read_text()).get('model_type')
         loader=AutoModelForCausalLM
@@ -40,6 +45,9 @@ def load(c):
             from backend.services.custom_models import model_classes
             _,loader=model_classes(model_type)
         model=loader.from_pretrained(str(path),local_files_only=True,trust_remote_code=False,torch_dtype=torch.float32 if device=='cpu' else torch.float16)
+        if adapter:
+            from peft import PeftModel
+            model=PeftModel.from_pretrained(model,str(adapter),local_files_only=True,is_trainable=False)
     model.to(device);model.eval()
     return model,tokenizer,device
 

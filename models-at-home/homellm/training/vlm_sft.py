@@ -107,6 +107,8 @@ def run_vlm_sft(config: Dict[str, Any], metrics_logger: MetricsLogger) -> None:
     from transformers import Trainer, TrainerCallback, TrainingArguments
 
     training_args = TrainingArguments(
+        seed=int(config.get("seed", 42)),
+        data_seed=int(config.get("seed", 42)),
         output_dir=str(output_dir),
         num_train_epochs=num_epochs,
         per_device_train_batch_size=batch_size,

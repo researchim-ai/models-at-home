@@ -249,14 +249,8 @@ def generated(c,output=None,cancelled=lambda:False):
                 yield {'prompt':entry.prompt,'response':str(entry.answer),'reference_score':score,'environment_metadata':{'provider':'reasoning-core','task':c['core_task'],'difficulty':c['difficulty'],'seed':c['seed'],'index':index,'generation_date_utc':generation_date,'seed_control':'python_numpy_faker_gramforge'}}
         return
     if c['generator']=='reasoning-gym':
-        try:import reasoning_gym
-        except ImportError as error:raise ValueError('Reasoning Gym or one of its dependencies is unavailable: '+str(error)+'. Install requirements-environments.txt in the backend Python') from error
-        data=reasoning_gym.create_dataset(c['reasoning_task'],size=c['limit'],seed=c['seed'])
-        for row in data:
-            if cancelled():break
-            score=data.score_answer(answer=row['answer'],entry=row)
-            if not math.isfinite(float(score)) or score<.999:raise ValueError('Reasoning Gym rejected its reference answer')
-            yield {'prompt':row['question'],'response':row['answer'],'reference_score':float(score),'environment_metadata':{'provider':'reasoning-gym','task':c['reasoning_task'],'seed':c['seed']}}
+        from .short_answers import verified_examples
+        yield from verified_examples(c['reasoning_task'],c['limit'],c['seed'],cancelled)
         return
     for _ in range(c['limit']):
         a,b=rng.randint(-10000,10000),rng.randint(-10000,10000)

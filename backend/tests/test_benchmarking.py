@@ -163,3 +163,33 @@ def test_worker_gpu_measurement_overrides_physical_gpu_zero(monkeypatch):
     assert runtime.free_memory('cuda', 21.25) == 21.25
     assert runtime.free_memory('cuda', 0) == 0
     assert runtime.free_memory('cpu', 21) == 36
+
+
+def test_benchmark_studio_adapter_loads_local_base_and_accounts_for_both(client, workspace, monkeypatch):
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM
+    from backend.services.lab import model_io
+
+    base = checkpoint(workspace / 'models/tiny')
+    run = workspace / 'out/adapter_test'
+    path = run / 'final_model'
+    model = get_peft_model(
+        AutoModelForCausalLM.from_pretrained(base),
+        LoraConfig(task_type='CAUSAL_LM', r=2, target_modules=['c_attn'], fan_in_fan_out=True),
+    )
+    model.save_pretrained(path)
+    body = request(path)
+    endpoint = '/api/lab/benchmarking/preflight'
+    monkeypatch.setattr(runtime, 'runtime', lambda: {'ready': True})
+    assert client.post(endpoint, json=body).status_code == 400
+    config = workspace / '.runs/adapter_test/config.json'
+    atomic_json(config, {'stage': 'grpo', 'output_dir': str(run), 'base_model_path': str(base)})
+    result = client.post(endpoint, json=body)
+    assert result.is_success, result.text
+    sizes = [f.stat().st_size for p in (base, path) for f in p.glob('*.safetensors')]
+    assert result.json()['memory']['weight_bytes'] == sum(sizes)
+    cfg = lab.benchmark_config(lab.BenchmarkRequest(**body))
+    loaded, _, _ = model_io.load(cfg)
+    assert 'default' in loaded.peft_config
+    atomic_json(config, {'stage': 'grpo', 'output_dir': str(run), 'base_model_path': str(workspace)})
+    assert client.post(endpoint, json=body).status_code == 400

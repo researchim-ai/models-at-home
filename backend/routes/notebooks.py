@@ -20,6 +20,9 @@ from backend.paths import get_project_root, bundled_runtime_root
 from backend.services import processes
 
 router = APIRouter()
+# A training notebook can include 16 MiB of base64-encoded inputs plus editable modules.
+MAX_DOCUMENT_BYTES = 32 * 1024**2
+MAX_CELLS = 768
 
 PROJECT_ROOT = get_project_root(Path(__file__).parent.parent.parent / "models-at-home")
 NOTEBOOKS_DIR = PROJECT_ROOT / "notebooks"
@@ -314,8 +317,8 @@ def _library_paths():
 def _read_notebook(path: Path):
     if not path.is_file():
         raise HTTPException(404, 'Notebook not found')
-    if path.stat().st_size > 10_000_000:
-        raise HTTPException(413, 'Notebook exceeds the 10 MB editor limit')
+    if path.stat().st_size > MAX_DOCUMENT_BYTES:
+        raise HTTPException(413, 'Notebook exceeds the 32 MiB editor limit')
     raw = path.read_bytes()
     try:
         notebook = json.loads(raw)
@@ -329,8 +332,8 @@ def _validate_notebook(notebook):
     if not isinstance(notebook, dict) or notebook.get('nbformat') != 4:
         raise ValueError('Only nbformat 4 notebooks are supported')
     cells = notebook.get('cells')
-    if not isinstance(cells, list) or len(cells) > 500:
-        raise ValueError('Expected at most 500 cells')
+    if not isinstance(cells, list) or len(cells) > MAX_CELLS:
+        raise ValueError(f'Expected at most {MAX_CELLS} cells')
     if not isinstance(notebook.get('metadata'), dict):
         raise ValueError('Notebook metadata must be an object')
     for cell in cells:
@@ -401,8 +404,8 @@ def save_notebook(payload: NotebookWrite):
         _validate_notebook(payload.notebook)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc))
-    if len(json.dumps(payload.notebook).encode()) > 10_000_000:
-        raise HTTPException(413, 'Notebook exceeds the 10 MB editor limit')
+    if len(json.dumps(payload.notebook).encode()) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(413, 'Notebook exceeds the 32 MiB editor limit')
     with _document_lock:
         current = _notebook_path(payload.path)
         if current.exists():

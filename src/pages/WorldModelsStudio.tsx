@@ -3,7 +3,7 @@ import { VisionComponentSelect } from '@/features/jepa/VisionComponentSelect'
 import { SeriesBuilder } from '@/features/training/SeriesBuilder'
 import { ContextLesson } from '@/features/training/ContextLesson'
 import { useTranslation } from 'react-i18next'
-import { TrainingActions, TrainingWorkflow } from '@/features/training'
+import { PipelineDownload, TrainingActions, TrainingWorkflow } from '@/features/training'
 import { ConfigPanel, openTrainingSettings } from '@/components/layout/ConfigPanel'
 import { useEnvironmentHandoff } from '@/stores/environmentHandoff'
 import { WorldDatasets } from '@/components/world/WorldDatasets'
@@ -137,11 +137,14 @@ export function WorldModelsStudio() {
             onData={()=>openTrainingSettings('data')}
             parameters={`Batch ${config.batch_size} · ${t('training.max_steps')} ${config.max_steps}`}
             onParameters={()=>openTrainingSettings('parameters')}
-            actions={<TrainingActions
+            actions={<>
+            <TrainingActions
               onCheck={check} onStart={start} onStop={stop}
               monitor={active && {active: active.run_id, selected, select: setSelected}}
               busy={busy} running={!!active} ready={ready && !resourceBlocked} checkDisabled={!config.dataset_path}
-            />}
+            />
+            <PipelineDownload kind="world" config={payload} disabled={!config.dataset_path || busy}/>
+            </>}
           />
           <SeriesBuilder kind="world" config={payload}/>
           <WorldResources modelId={config.architecture} operation="train" config={payload} onBlockedChange={setResourceBlocked} />

@@ -9,9 +9,10 @@ def test_persisted_history_reloads_through_api(client, workspace):
     run.mkdir()
     atomic_json(run / 'config.json', {})
     atomic_json(run / 'metrics.json', {'current_step': 3, 'current_loss': 0.4, 'current_lr': 0.01,
-                'steps_history': [1, 2, 3], 'loss_history': [0.8, 0.6, 0.4], 'val_loss_history': [0.7],
+                'reward_std_history': [0, 0.5, 0], 'steps_history': [1, 2, 3], 'loss_history': [0.8, 0.6, 0.4], 'val_loss_history': [0.7],
                 'status': 'completed'})
     data = client.get('/api/training/runs/history/metrics', params={'limit': 2}).json()
+    assert [point['reward_std'] for point in data['history']] == [0.5, 0]
     assert data['metrics']['step'] == 3
     assert data['metrics']['loss'] == 0.4
     assert [point['step'] for point in data['history']] == [2, 3]
@@ -39,3 +40,12 @@ def test_sparse_validation_history_uses_its_own_step_numbers():
     assert 'val_loss' not in points[0] and 'val_loss' not in points[2]
     assert points[1]['val_loss'] == 0.95 and points[3]['val_loss'] == 0.75
     assert metrics.snapshot(data)['val_loss'] == 0.75
+
+
+def test_grouped_samples_at_end_of_large_trace(client, workspace):
+    folder = workspace / '.runs' / 'samples-run'
+    folder.mkdir()
+    rows = [{'prompt': 'x' * 90000}, {'prompt': 'задача' * 15000}, {'rewards': [0, 1, 0, 0]}]
+    (folder / 'samples.jsonl').write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows), encoding='utf8')
+    data = client.get('/api/training/runs/samples-run/grpo-samples?limit=2').json()
+    assert data['samples'] == rows[-2:]

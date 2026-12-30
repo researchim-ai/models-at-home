@@ -354,7 +354,7 @@ class ModelAdapter:
         Подготавливает модель для обучения.
         
         Выполняет:
-        - resize_token_embeddings если vocab изменился
+        - resize_token_embeddings при добавлении токенов за пределами словаря
         - tie_weights если нужно
         - use_cache = False
         - gradient_checkpointing если включен
@@ -388,8 +388,9 @@ class ModelAdapter:
                     f"quantization_config={getattr(model.config, 'quantization_config', 'N/A')}"
                 )
         
-        # Resize embeddings если vocab изменился (до LoRA)
-        if hasattr(model.config, 'vocab_size') and model.config.vocab_size != len(tokenizer):
+        # Keep padded vocabularies intact. Shrinking Qwen's embedding table makes PEFT
+        # save both embeddings and the head, incompatible with the original base.
+        if hasattr(model.config, 'vocab_size') and model.config.vocab_size < len(tokenizer):
             logger.info(f"Resizing token embeddings: {model.config.vocab_size} -> {len(tokenizer)}")
             model.resize_token_embeddings(len(tokenizer))
             model.config.vocab_size = len(tokenizer)

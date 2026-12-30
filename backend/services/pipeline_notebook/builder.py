@@ -1,6 +1,5 @@
 """Generate executable notebooks from trusted, explicitly listed Studio sources."""
 import hashlib
-from importlib.metadata import PackageNotFoundError, version
 import pprint
 import json
 import re
@@ -8,13 +7,19 @@ from typing import Literal
 
 from backend.services.posttraining import objective
 
-from .runtime import CHECK, DRIVER, IMPORTS, INSPECT, PREFERENCE_CHECK, REWARD_CHECK, RUN, SETUP
+from .runtime import MODEL_INPUTS, CHECK, DRIVER, IMPORTS, INSPECT, PREFERENCE_CHECK, REWARD_CHECK, RUN, SETUP
 from .bundle import sources
 from .validation import validate
+from .environment import environment, setup
+from .inputs import capture, snapshots
 
 
-def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selection'], raw: dict):
-    if kind in ('selection','distillation'):
+def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selection', 'world', 'workflow'], raw: dict,
+          *, run_all=False, include_data=False):
+    if kind == 'workflow':
+        from . import workflow
+        cfg, params, files, visible = workflow.prepare(raw)
+    elif kind in ('selection','distillation'):
         if kind == 'selection':
             from . import selection as pipeline
             from backend.services.selection.core import METHODS
@@ -38,7 +43,12 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     title = f"{kind.upper()} · {stage}" + (f" · {policy.label}" if policy else '')
     if re.search(r'(?i)"(?:api_key|access_token|password|hf_token|secret|authorization)"\s*:|hf_[A-Za-z0-9]{20,}|://[^/\s"]+@', json.dumps(params)):
         raise ValueError('Remove credentials from settings before exporting')
-    if kind in ('selection','distillation'):
+    if kind == 'workflow':
+        title = 'Native VLA' if params['modality']=='vla' else params['modality'].upper()+' · ' + ' → '.join('SFT' if k == 'sft' else policy.label for k in params['stages'])
+        files['driver.py'] = workflow.DRIVER
+        if not params['dataset_path']:
+            include_data = False
+    elif kind in ('selection','distillation'):
         title = 'LLM · ' + label
         files['driver.py'] = pipeline.DRIVER
     elif kind == 'diffusion':
@@ -47,6 +57,14 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     else:
         files['driver.py'] = DRIVER.format(imports=IMPORTS[kind], check=CHECK if kind != 'llm' else
         'settings = request.model_dump()\nnormalize(settings)\nprint("Configuration validated:", settings["stage"])')
+    models = snapshots(params)
+    target = params['modality'] if kind == 'workflow' else kind
+    lock = environment(target, cfg)
+    payload, inputs, size = capture(params,include_data,target)
+    if payload:
+        # Keep the number of cells independent of the number of image files.
+        files['embedded.json'] = json.dumps(payload, separators=(',',':'), ensure_ascii=True)
+    config_sha = hashlib.sha256(json.dumps(params,sort_keys=True,allow_nan=False).encode()).hexdigest()
     visible.append('driver.py')
     cells = []
 
@@ -65,11 +83,41 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     if cfg.get('peft_variant'):
         from backend.services.peft_methods import METHODS as adapter_methods
         title += ' · ' + adapter_methods[cfg['peft_variant']][0]
-    cell(f'# Models at Home · {title}\n\n'
-         'Используйте ядро Python из окружения Studio с установленными ML-зависимостями. '
-         'Сервер Studio не нужен. Модули обучения включены ниже. Датасеты и внешние чекпойнты остаются на диске. '
-         'Проверьте пути и GPU, особенно при переносе. Перед публикацией удалите личные пути. '
-         'Для обычной проверки выполните все ячейки. Обучение включается отдельно в конце.', True)
+    mode = ('**Run All запустит обучение после проверки.**' if run_all else
+            'Run All выполняет проверку. Чтобы обучить модель, выставьте START_TRAINING = True в конце.')
+    data_note = (f'В файл включены данные ({size:,} байт). Проверьте права на их публикацию.' if include_data
+                 else 'Данные остаются по указанным путям.')
+    if kind == 'workflow' and not params['dataset_path']:
+        data_note = 'Задачи генерируются внутри ноутбука.'
+    cell(f'# Models at Home · {title}\n\n{mode}\n\n{data_note} Внешние веса и чекпойнты остаются на диске. '
+         'Проверьте пути, выбранный GPU и доверие к исходному коду модели. Сервер Studio не требуется.\n\n'
+         '### 0. Окружение\n'
+         'Используйте ядро Python с IPython. Для установки зафиксированных пакетов в чистое совместимое ядро '
+         'задайте INSTALL_DEPENDENCIES = True в первой ячейке. Установка обращается к индексам pip и может '
+         'скачать несколько гигабайт. Затем перезапустите ядро и верните False. '
+         'REQUIRE_MATCH останавливает запуск при расхождении версий, настроек, модулей или проверяемых данных. '
+         'Для изменённого эксперимента можно отключить строгую проверку. Даже при одинаковом seed вычисления '
+         'на GPU и внешние генераторы могут давать разные результаты.', True)
+    if kind=='workflow' and target=='vla':
+        cell('### Проверка политики в симуляторе\nГенератор собирает демонстрации эксперта. До обучения, после BC и после GRPO проверяем одну и ту же серию стартов. Сравните долю успешных эпизодов и среднюю сумму наград.',True)
+    elif kind == 'workflow':
+        if params.get('benchmark'):
+            cell('### Автоматическая проверка lm-eval\nНа итоговом адаптере проверяем задания '+', '.join(params['benchmark']['tasks'])+'. Датасеты загружаются отдельно. Лимит примеров задаёт размер подвыборки. В папке workflow/benchmark сохраняются результаты и трассы.',True)
+        if target=='vlm':
+            cell('### Изображения\n\nРазделяем данные по содержимому изображений. Все вопросы к одному кадру '
+                 'попадают в одну выборку. holdout задаёт число отложенных изображений. '
+                 'На проверке процессор видит только кадр и вопрос.', True)
+        if target=='llm' and params['stages'].get('sft',{}).get('training_backend')=='unsloth':
+            cell('В режиме Unsloth текстовый SFT обучается на всём диалоге, включая вопрос.',True)
+        cell('### Этапы эксперимента\n\nПосле удаления повторов перемешиваем данные с фиксированным seed. '
+             'Контрольные примеры исключаются из обоих обучающих наборов. При включённых SFT и посттренинге '
+             'обучение политики начинается с весов адаптера SFT и нового оптимизатора. '
+             'При holdout > 0 сравниваем ответы моделей на одинаковых вопросах. '
+             'Метрика Exact Match проверяет совпадение после удаления пробелов по краям.', True)
+    if kind == 'world':
+        cell('### ' + cfg['architecture'] + '\n\nЭпизоды содержат T действий и T + 1 кадров. '
+             'Проверка декодирует кадры и отделяет валидационные эпизоды. Обучение использует те же '
+             'окна, нормализацию и оптимизатор, что и Studio. В final_model сохраняются world.json и веса.', True)
     if cfg.get('vision_component'):
         ref = cfg['vision_component']
         mode = 'заморожен' if ref['frozen'] else 'обучается вместе с моделью'
@@ -87,9 +135,7 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
              + '\n\n' + guide['formula'] + '\n\n' + guide['experiment'] + ' ' + guide['diagnostic']
              + '\n\nДля каждого перехода нужны reward и done. При done=false добавьте next_image и next_state. '
              'Терминальные переходы не используют прогноз будущей награды.', True)
-    packages = ['torch', 'transformers', 'accelerate', 'peft', 'datasets', 'fastapi', 'pydantic', 'regex']
     if kind == 'diffusion':
-        packages = ['torch','pydantic','pillow','numpy','safetensors']
         lesson = GUIDES[info['family']][1].localized('ru')
         cell(f"### [{info['name']}]({info['source']})\n\n" + '\n\n'.join(lesson.values()), True)
     if kind == 'selection':
@@ -106,24 +152,23 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     if cfg.get('optimizer') in optimizers:
         name, url, guide = optimizers[cfg['optimizer']]
         cell(f'### [{name}]({url})\n\n' + '\n\n'.join(guide.localized('ru').values()), True)
-    if cfg.get('online_env','').startswith('Fetch'):
-        packages += ['gymnasium-robotics','mujoco']
-    if cfg.get('policy_rollout_gpu') is not None:
-        packages.append(cfg.get('policy_rollout_engine','vllm'))
-    if cfg.get('training_backend') == 'unsloth':
-        packages += ['unsloth', 'unsloth-zoo']
-    if cfg.get('architecture') in ('act', 'smolvla', 'pi0'):
-        packages += ['lerobot']
-    versions = {}
-    for package in packages:
-        try:
-            versions[package] = version(package)
-        except PackageNotFoundError:
-            pass
-    cell(SETUP + '\n# Versions recorded at export time, not an installer.\n' +
-         'export_versions = ' + pprint.pformat(versions) + '\nprint(export_versions)')
+    if models:
+        cell('### Исходные веса\n'+'\n'.join(f"- {key} · {ref['repo']} · `{ref['revision']}`" for key,ref in models.items())
+             +'\n\nЕсли исходной папки нет, проверяется локальный кэш Hugging Face. '
+             'Для загрузки этой же ревизии из Hub разрешите FETCH_MODELS = True. '
+             'Проверка хеша весов может занять время.',True)
+    cell('FETCH_MODELS = False\n'+setup(lock,run_all) + '\n' + SETUP)
     cell('## 1. Настройки эксперимента\nИзменяйте поля config перед проверкой. '
          'Относительный output_dir создаётся в новой рабочей папке запуска.', True)
+    if kind=='workflow' and target=='vla' and cfg['device']=='cpu':
+        cell('Выбран CPU. Генератор демонстраций и обе фазы обучения выполняются локально.',True)
+        cell('WORKFLOW_GPU = None')
+    elif kind == 'workflow':
+        gpu = next(iter(params['stages'].values()))['gpu_ids'][0]
+        cell(f'В студии выбрана GPU {gpu}. Чтобы запустить все этапы на другой карте, укажите её номер '
+             'в WORKFLOW_GPU. Например, на машине с одной картой укажите 0. '
+             'Проверьте свободную память на этой карте. Смена устройства может повлиять на результат.', True)
+        cell('WORKFLOW_GPU = None')
     cell('config = ' + pprint.pformat(params, sort_dicts=False, width=100))
     if policy:
         guide = policy.guide.localized('ru')
@@ -205,8 +250,10 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     def module(name, hidden):
         source = files[name]
         if not name.endswith('.py') or not source.strip():
-            cell(f'files[{name!r}] = {{0: {source!r}}}', hidden=True)
-            counts[name] = 1
+            chunks = [source[i:i+64000] for i in range(0,len(source),64000)] or ['']
+            counts[name] = len(chunks)
+            for i,chunk in enumerate(chunks):
+                cell(f'files.setdefault({name!r}, {{}})[{i}] = {chunk!r}',hidden=True)
             return
         parts = []
         while len(source) > 80000:
@@ -220,7 +267,7 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
         for index, part in enumerate(parts):
             cell(f'%%studio_source {name} {index}\n' + part, hidden=hidden)
 
-    if policy and cfg.get('llm_grpo_worker_version') != 0:
+    if kind != 'workflow' and policy and cfg.get('llm_grpo_worker_version') != 0:
         if policy.mode == 'rollout':
             example = '' if policy.example_ru == guide['experiment'] else policy.example_ru
             cell('### Проверка сигнала награды\n' + example
@@ -261,11 +308,34 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
     elif kind == 'diffusion':
         cell('## 4. Проверка\nПроверяем устройство, формат обучающих данных и пересечение с валидацией.', True)
     else:
-        cell('## 4. Проверка\nДля LLM проверяются настройки и пути. VLM и VLA также выполняют preflight. '
+        cell('## 4. Проверка\nДля LLM проверяются настройки и пути. VLM, VLA и World Models также выполняют preflight. '
          'Проверка не гарантирует, что обучение поместится в память.', True)
-    example = (', rewards' if policy.mode == 'rollout' else ', example') if policy and cfg.get('llm_grpo_worker_version') != 0 else ''
-    cell('expected = ' + repr(counts) + '\n' + RUN + f'checked = pipeline("check"{example})')
-    if kind == 'selection':
+    example = (', rewards' if policy.mode == 'rollout' else ', example') if kind != 'workflow' and policy and cfg.get('llm_grpo_worker_version') != 0 else ''
+    # IPython clears indentation on whitespace-only lines, even inside docstrings.
+    # Restore the original lines before checking or writing the training modules.
+    blanks = {name:{i:line for i,line in enumerate(src.split('\n')) if line and not line.strip()}
+              for name,src in files.items() if name.endswith('.py')}
+    cell('blank_lines = {}',hidden=True)
+    for name,lines in blanks.items():
+        if lines:
+            cell(f'blank_lines[{name!r}] = {lines!r}',hidden=True)
+    source_sha = {k:hashlib.sha256(v.rstrip('\n').encode()).hexdigest() for k,v in files.items()}
+    cell('snapshots = {}',hidden=True)
+    for key,ref in models.items():
+        cell(f"snapshots[{key!r}] = "+repr({**ref,'files':{}}),hidden=True)
+        for i in range(0,len(ref['files']),100):
+            chunk = dict(list(ref['files'].items())[i:i+100])
+            cell(f"snapshots[{key!r}]['files'].update({chunk!r})",hidden=True)
+    cell(MODEL_INPUTS,hidden=True)
+    cell(f'config_sha = {config_sha!r}\ninputs = {inputs!r}\nsource_sha = {{}}',hidden=True)
+    names = list(source_sha)
+    for i in range(0,len(names),200):
+        cell('source_sha.update('+repr({k:source_sha[k] for k in names[i:i+200]})+')',hidden=True)
+    device_arg = ', gpu_override=WORKFLOW_GPU' if kind == 'workflow' else ''
+    cell('expected = ' + repr(counts) + '\n' + RUN + f'checked = pipeline("check"{example}{device_arg})')
+    if run_all:
+        cell('## 5. Выполнение\nЯчейка ниже запустит эксперимент. Для проверки без запуска установите START_TRAINING = False.', True)
+    elif kind == 'selection':
         cell('## 5. Отбор\nДля запуска измените START_TRAINING на True. Только STaR обновляет веса адаптера.', True)
     else:
         cell('## 5. Обучение\nПоменяйте False на True и выполните ячейку один раз. '
@@ -279,13 +349,31 @@ def build(kind: Literal['llm', 'vlm', 'vla', 'diffusion', 'distillation', 'selec
              'Сравните `old` и `current` только в позициях с `mask=True`. '
              'Вклад в loss уже учитывает вес ответа. Для больших батчей показаны первые 16 ответов.', True)
         cell(INSPECT)
-    cell('START_TRAINING = False\nif START_TRAINING:\n    result = pipeline("train")'
+    cell(f'START_TRAINING = {run_all!r}\nif START_TRAINING:\n    result = pipeline("train"{device_arg})'
          + ('\n    update = inspect_update(result)' if inspect else ''))
+    if kind=='workflow' and target=='vla':
+        cell('## 6. Проверка политики\nВ поле `policy` указан путь к сохранённым весам. Сравните результаты эпизодов с одинаковым seed до обучения, после BC и после GRPO.',True)
+        cell("if START_TRAINING:\n    steps = json.loads((result/'workflow/metrics.json').read_text(encoding='utf-8'))['completed']\n    print(steps['grpo']['policy'])\n    for row in steps['evaluate']['episodes']: print(row)")
+    elif kind == 'workflow':
+        if params.get('benchmark'):
+            cell("if START_TRAINING:\n    benchmark=json.loads((result/'workflow/benchmark/result.json').read_text(encoding='utf-8'))\n    for row in benchmark['rows']: print(row)")
+        cell('## 6. Результаты\nВ workflow/data лежат обучающие и отложенные примеры. '
+             'Пути к адаптерам записаны в workflow/metrics.json.', True)
+        cell("if START_TRAINING:\n    steps = json.loads((result/'workflow/metrics.json').read_text(encoding='utf-8'))['completed']"
+             "\n    for key, step in steps.items(): print(key, {k:v for k,v in step.items() if k!='image'})"
+             "\n    if 'evaluate' in steps:\n        comparison = json.loads((result/'workflow/comparison.json').read_text(encoding='utf-8'))"
+             "\n        for task in comparison['rows'][:5]:"
+             "\n            if task.get('thumbnail'):"
+             "\n                from IPython.display import Image, display"
+             "\n                import base64"
+             "\n                display(Image(data=base64.b64decode(task['thumbnail'].split(',',1)[1])))"
+             "\n            print({k:v for k,v in task.items() if k!='thumbnail'})")
     if kind == 'diffusion' and info['kind'] == 'image':
         cell('## 6. Результат\nПосле обучения откройте сгенерированный пример. Веса и чекпоинты находятся в папке out.', True)
         cell("if START_TRAINING:\n    from IPython.display import Image, display\n    display(Image(filename=str(result / 'preview/generated.png')))")
     notebook = dict(nbformat=4, nbformat_minor=5, cells=cells, metadata={
         'kernelspec': {'name':'python3', 'display_name':'Python 3', 'language':'python'},
         'studio': {'title':title, 'section':'Pipelines', 'kind':kind, 'stage':stage, 'objective':cfg['method'] if kind in ('selection','distillation') else cfg['model_id'] if kind == 'diffusion' else policy.id if policy else 'grpo' if cfg.get('online_env') else (cfg.get('offline_method') if cfg.get('offline_method') != 'bc' else None),
+                   'environment':lock,'snapshots':models,'run_all':run_all,'embedded_bytes':size,'inputs':inputs,'config_sha256':config_sha,
                    'sha256':{k:hashlib.sha256(v.encode()).hexdigest() for k,v in files.items()}}})
     return notebook

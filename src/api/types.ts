@@ -294,6 +294,7 @@ export interface MetricsSnapshot {
   gpu_stats?: GpuStats[]
   val_loss?: number | null
   reward?: number | null
+  reward_std?: number | null
   probe_before?: number
   probe_after?: number
   adalora_active_rank?: number

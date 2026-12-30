@@ -89,6 +89,10 @@ class NativeLLMTrainer(PolicyUpdate):
             status='loading_model', stage='grpo', rl_engine=ENGINE, native_algorithm=self.objective.id
         )
         self.model, self.tokenizer = self._load_policy(config)
+        if config.get('initial_adapter') and not config.get('resume_from_checkpoint'):
+            # Start a new optimizer on the SFT weights. Never restore SFT optimizer or RNG state.
+            from backend.services.native_checkpoints import initialize_adapter
+            initialize_adapter(self.model, config['initial_adapter'])
         if config['mixed_precision'] == 'fp16' and self.device == 'cuda':
             for parameter in self.model.parameters():
                 if parameter.requires_grad:
@@ -265,6 +269,16 @@ class NativeLLMTrainer(PolicyUpdate):
         if reference:
             model.requires_grad_(False).eval()
         return model, tokenizer
+
+    def _restore_adapter(self, weights):
+        from peft import set_peft_model_state_dict
+
+        result = set_peft_model_state_dict(self.model, weights)
+        missing = [key for key in result.missing_keys if 'lora_' in key or 'modules_to_save' in key]
+        if result.unexpected_keys or missing:
+            raise ValueError(
+                f'Adapter checkpoint keys differ: missing={missing}, unexpected={result.unexpected_keys}'
+            )
 
     def _training_mode(self):
         if self.config['training_backend'] == 'unsloth':
@@ -603,15 +617,9 @@ class NativeLLMTrainer(PolicyUpdate):
             }
             raise ValueError(f'Native LLM GRPO checkpoint settings/model/data differ: {differences}')
         if hasattr(self.model, 'peft_config'):
-            from peft import set_peft_model_state_dict
             from peft.utils.save_and_load import load_peft_weights
 
-            result = set_peft_model_state_dict(self.model, load_peft_weights(str(checkpoint)))
-            missing = [key for key in result.missing_keys if 'lora_' in key or 'modules_to_save' in key]
-            if result.unexpected_keys or missing:
-                raise ValueError(
-                    f'Adapter checkpoint keys differ: missing={missing}, unexpected={result.unexpected_keys}'
-                )
+            self._restore_adapter(load_peft_weights(str(checkpoint)))
         else:
             from safetensors.torch import load_file
 

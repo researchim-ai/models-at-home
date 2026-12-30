@@ -336,7 +336,11 @@ def benchmark_config(req):
         metadata=inspect(c['model_repo_id'],c['model_revision']);c.update(model_path='',model_revision=metadata['revision'],_model_metadata=metadata)
         return c
     c['model_path']=local(c['model_path'],False);folder=Path(c['model_path'])
-    if not (folder/'config.json').is_file():raise ValueError('Choose a full Hugging Face causal LM checkpoint; adapter-only and GGUF are not supported here')
+    if (folder/'adapter_config.json').is_file():
+        from backend.services.benchmarking.adapters import local_base
+        folder = local_base(PROJECT_ROOT, folder)
+        c['_adapter_base'] = str(folder)
+    if not (folder/'config.json').is_file():raise ValueError('Choose a full Hugging Face causal LM or a Studio text LoRA adapter')
     if not any(f.stat().st_size for pattern in ('*.safetensors','pytorch_model*.bin') for f in folder.glob(pattern)):raise ValueError('No full local model weights found; download or export a full checkpoint first')
     model_config=json.loads((folder/'config.json').read_text())
     if 'vision_config' in model_config or model_config.get('is_encoder_decoder') or any('ConditionalGeneration' in a for a in model_config.get('architectures',[])):
@@ -364,7 +368,14 @@ def benchmark_preflight(req:BenchmarkRequest):
             from backend.services.benchmarking.runtime import estimate_remote
             memory=estimate_remote(c['_model_metadata'],c['device'],c['context_tokens'],c['batch_size'],rt.get('cuda_free_gib'));native=c['_model_metadata']['config']
         else:
-            memory=estimate(c['model_path'],c['device'],c['context_tokens'],c['batch_size'],rt.get('cuda_free_gib'));native=json.loads((Path(c['model_path'])/'config.json').read_text())
+            base = c.get('_adapter_base', c['model_path'])
+            memory=estimate(base,c['device'],c['context_tokens'],c['batch_size'],rt.get('cuda_free_gib'))
+            native=json.loads((Path(base)/'config.json').read_text())
+            if '_adapter_base' in c:
+                size=(Path(c['model_path'])/'adapter_model.safetensors').stat().st_size
+                memory['weight_bytes']+=size
+                memory['estimated_memory_gib']+=round(2.5*size/2**30,3)
+                memory['appears_to_fit']=memory['estimated_memory_gib']<memory['free_memory_gib']
         maximum=native.get('max_position_embeddings',native.get('n_positions'))
         from backend.services.benchmarking.catalog import TASKS
         from backend.services.benchmarking.protocol import violations
@@ -428,6 +439,12 @@ def build_benchmark_sandbox():return checked(lambda:launch('benchmark_sandbox',{
 
 
 def benchmark_trace_folder(run_id):
+    if run_id.startswith('workflow_'):
+        from backend.routes.workflows import locate, read
+        folder = locate(run_id.removeprefix('workflow_'))
+        if not read(folder/'job.json')['plan'].get('benchmark'):
+            raise ValueError('This workflow has no benchmark')
+        return safe_id(folder, 'benchmark')
     folder=safe_id(PROJECT_ROOT/'.runs',run_id)
     if inventory.read(folder/'config.json').get('task') not in ('benchmarking','agent_benchmark'):raise ValueError('Not a benchmark job')
     return folder/'artifacts'
